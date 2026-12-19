@@ -1,0 +1,578 @@
+'use strict';
+/** Comandos de texto com IA: !Pesquisa, !Resumo, !Zoa, !Duelo e os "IA fofa" (!Traduza, !Piada...). */
+
+const { askAI } = require('../ai');
+const config = require('../config');
+const { readGroupToday } = require('../core/history');
+const { blockedCommandMessage, commandAllowed, refuseBlocked } = require('../core/permissions');
+const { enqueue } = require('../core/queue');
+const { consumeQuota, quotaStatusText, rateLimiter, refuseNoQuota } = require('../core/quota');
+const { getMentionedIds, isAdmin, normName, replyWithMention, senderId, shortId, stripDevice } = require('../core/whatsapp');
+
+/**
+ * Comandos "IA fofa" — IA local com personalidade (consome cota).
+ * `aliases` = grafias alternativas aceitas (ex.: !Decisão também como !decisao).
+ */
+const FUN_COMMANDS = {
+  traduza: { cmd: config.traduzaCommand, aliases: [] },
+  melhora: { cmd: config.melhoraCommand, aliases: [] },
+  decisao: { cmd: config.decisaoCommand, aliases: ['!decisao'] },
+  piada: { cmd: config.piadaCommand, aliases: [] },
+  horoscopo: { cmd: config.horoscopoCommand, aliases: ['!horoscopo'] },
+  receita: { cmd: config.receitaCommand, aliases: [] },
+  drink: { cmd: config.drinkCommand, aliases: [] },
+};
+
+/** Feedback "pensando" de cada comando (mostrado na hora). */
+const FUN_LABELS = {
+  traduza: 'traduzindo',
+  melhora: 'lapidando seu texto',
+  decisao: 'decidindo por você',
+  piada: 'pegando a piada',
+  horoscopo: 'consultando as estrelas',
+  receita: 'acendendo o fogo',
+  drink: 'chamando o barman',
+};
+
+/** Casa a mensagem com um comando "IA fofa" (ou null). Preserva o argumento original. */
+function matchFunCommand(lower, text) {
+  for (const [key, def] of Object.entries(FUN_COMMANDS)) {
+    for (const cmd of [def.cmd, ...def.aliases]) {
+      if (lower === cmd || lower.startsWith(cmd + ' ')) {
+        return { key, matched: cmd, arg: text.slice(cmd.length).trim() };
+      }
+    }
+  }
+  return null;
+}
+
+/** Signos canônicos — aceita grafia com ou sem acento (leão/leao, Áries/aries...). */
+const SIGNOS = {
+  aries: 'Áries',
+  touro: 'Touro',
+  gemeos: 'Gêmeos',
+  cancer: 'Câncer',
+  leao: 'Leão',
+  virgem: 'Virgem',
+  libra: 'Libra',
+  escorpiao: 'Escorpião',
+  sagitario: 'Sagitário',
+  capricornio: 'Capricórnio',
+  aquario: 'Aquário',
+  peixes: 'Peixes',
+};
+
+/** Normaliza o signo digitado (sem acento, maiúsculo etc.). Se não for signo, devolve como veio. */
+function normalizeSigno(arg) {
+  const limpo = (arg || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  return SIGNOS[limpo] || arg;
+}
+
+/** Pergunta + systemPrompt de cada comando "IA fofa". */
+function funQuestion(key, arg) {
+  switch (key) {
+    case 'traduza':
+      return {
+        question: `Texto: "${arg}"`,
+        systemPrompt:
+          'Você é um tradutor. Traduza o texto para o português do Brasil. ' +
+          'Se o texto JÁ estiver em português, traduza para o inglês. ' +
+          'Retorne APENAS a tradução, sem comentários, sem aspas, sem saudações. Mantenha o tom do original (formal ou informal).',
+      };
+    case 'melhora':
+      return {
+        question: `Texto: "${arg}"`,
+        systemPrompt:
+          'Você é um revisor profissional. Reescreva o texto em português do Brasil, claro, profissional e educado (estilo e-mail de trabalho), ' +
+          'corrigindo erros e removendo gírias, mas preservando o significado. ' +
+          'Retorne APENAS o texto reescrito, sem comentários, sem aspas, sem saudações.',
+      };
+    case 'decisao':
+      return {
+        question: arg
+          ? `Decisão em aberto: ${arg}`
+          : 'Decisão em aberto: (a pessoa nem deu opções — esculache a indecisão, invente 2 opções e escolha uma)',
+        systemPrompt:
+          'Você é o conselheiro cínico e sem paciência de um grupo de WhatsApp adulto. ' +
+          'Escolha UMA das opções e dê uma justificativa ácida, seca, sarcástica e com veneno — esculachando a indecisão de quem perguntou. ' +
+          '1 a 2 frases curtas em português do Brasil. Sem emojis fofos, sem rodeios, sem ficar em cima do muro. Retorne APENAS a resposta.',
+      };
+    case 'piada':
+      return {
+        question: arg ? `Piada sobre: ${arg}` : 'Piada livre (qualquer tema)',
+        systemPrompt:
+          'Conte UMA piada de humor ácido, cínico e adulto (nível boteco / stand-up sem filtro leve) em português do Brasil. ' +
+          'PROIBIDO: trocadilho bobo, piada de tiozão infantil, piada de "o pontinho" ou moral da história. ' +
+          'Máximo 3 linhas, direto no punchline. Nada de discriminação nem ataques sobre saúde/família/deficiência. Retorne APENAS a piada.',
+      };
+    case 'horoscopo':
+      return {
+        question: arg ? `Horóscopo para: ${normalizeSigno(arg)}` : 'Horóscopo universal do dia',
+        systemPrompt:
+          'Escreva um horóscopo do dia ÁCIDO, cínico e cruelmente sincero em português do Brasil — como quem não aguenta mais ler gente culpando os astros pelos próprios fracassos. ' +
+          'Se um signo foi informado, esculache o estereótipo desse signo; senão, esculache o grupo inteiro. ' +
+          'Máximo 4 linhas, sem emojis fofos e sem "mas vai ficar tudo bem". Retorne APENAS o horóscopo.',
+      };
+    case 'receita':
+      return {
+        question: arg ? `Receita com/para: ${arg}` : 'Receita rápida livre',
+        systemPrompt:
+          'Sugira uma receita rápida e fácil com ingredientes comuns no Brasil (máx. 6 ingredientes, preparo em 3-4 passos), ' +
+          'mas narrada por um chef rabugento, sarcástico e convencido de que a pessoa não sabe nem ferver água. ' +
+          'A receita precisa ser REAL e funcional; o tempero é a humilhação culinária. Sem fofura. Retorne APENAS a receita.',
+      };
+    case 'drink':
+      return {
+        question: arg ? `Drink com/para: ${arg}` : 'Drink livre',
+        systemPrompt:
+          'Sugira um drink fácil de fazer em casa (ingredientes e preparo em 3-4 passos), ' +
+          'narrado por um bartender cínico que já viu gente demais estragando bebida boa pra esquecer as próprias escolhas ruins. ' +
+          'A receita precisa ser REAL e boa; o tom é seco e debochado. Retorne APENAS o drink.',
+      };
+    default:
+      return { question: arg || '', systemPrompt: '' };
+  }
+}
+
+async function handleSummary(msg, userName, chat) {
+  // Limite de usos/dia por PESSOA (admin/dono é ilimitado)
+  const sender = senderId(msg);
+  if (await refuseNoQuota(msg, userName)) return;
+
+  // Feedback imediato (com aviso de zoeira)
+  await msg.reply(`📋 ${userName}, lendo as pérolas de hoje...`);
+  await chat.sendStateTyping().catch(() => {});
+
+  // lê o histórico enquanto espera a vez na fila (antes travava a fila da IA fazendo isso)
+  const conversaPromise = buildTodayTranscript(chat, msg);
+  conversaPromise.catch(() => {});
+
+  const result = await enqueue(async () => {
+    try {
+      let conversa;
+      try {
+        conversa = await conversaPromise;
+      } catch (err) {
+        console.error('Erro ao ler histórico do grupo:', err.message);
+        throw new Error('Não consegui ler o histórico do grupo agora.');
+      }
+
+      if (!conversa.transcript) {
+        return { noContent: true, mediaCount: conversa.mediaCount };
+      }
+
+      const answer = await askAI(
+        'Resuma a conversa de HOJE no grupo, conforme o seu estilo.\n\n' +
+          `CONVERSA (hora — autor: texto):\n${conversa.transcript}` +
+          (conversa.mediaCount > 0
+            ? `\n\n(Obs.: rolaram também ${conversa.mediaCount} mensagem(ns) de mídia/sticker sem texto — use isso na zoeira.)`
+            : ''),
+        { systemPrompt: config.summaryPrompt }
+      );
+
+      consumeQuota(msg);
+      console.log(`✅ Resumo gerado para ${userName} (${quotaStatusText(msg)})`);
+      return { answer };
+    } catch (err) {
+      console.error(`❌ Falha no resumo para ${userName}: ${err.message}`);
+      return null;
+    }
+  });
+
+  if (!result) {
+    await replyWithMention(
+      msg,
+      '😔 Não consegui resumir agora — a IA local deve estar ocupada. Tente de novo em instantes (sua cota de hoje NÃO foi consumida).'
+    );
+    return;
+  }
+
+  // Dia silencioso: zoar o silêncio
+  if (result.noContent) {
+    const extra =
+      result.mediaCount > 0
+        ? ` (mas rolaram ${result.mediaCount} mídia/sticker no meio 🤨)`
+        : '';
+    await replyWithMention(
+      msg,
+      `🤷 ${userName}, o grupo está em silêncio absoluto hoje...${extra}\n` +
+        `Ou ninguém se aguenta mais aqui, ou resolveram trabalhar pelo menos um dia.`
+    );
+    return;
+  }
+
+  await replyWithMention(msg, `@${shortId(sender)}\n${result.answer}`);
+}
+
+/**
+ * Monta a transcrição das mensagens de HOJE no grupo (fuso local),
+ * ignorando as respostas do próprio bot. Também conta mídias/stickers.
+ */
+async function buildTodayTranscript(chat, msg) {
+  const { msgs, mediaCount } = await readGroupToday(chat, msg);
+  // as mais recentes primeiro na prioridade; o arquivo do dia já tem nome e hora de cada uma
+  const ordered = msgs.slice().sort((a, b) => a.ts - b.ts).slice(-config.resumoMaxMessages);
+  const linhas = ordered.map((m) => `${m.hora} — ${m.nome || 'Alguém'}: ${String(m.texto).slice(0, 300)}`);
+
+  // Limita o tamanho para não estourar o contexto da IA (mantém as mais recentes)
+  let transcript = linhas.join('\n');
+  const MAX_CHARS = 6000;
+  if (transcript.length > MAX_CHARS) {
+    transcript = '[...trecho anterior cortado...]\n' + transcript.slice(transcript.length - MAX_CHARS);
+  }
+
+  return { transcript: transcript || null, mediaCount };
+}
+
+/**
+ * Handler genérico dos comandos "IA fofa" (!Traduza, !Melhora, !Decisão, !Piada, !Horóscopo, !Receita, !Drink).
+ * Mesmo fluxo do !Pesquisa/!Resumo: cota → fila → askAI (systemPrompt próprio) → consome cota SOMENTE no sucesso.
+ */
+async function handleFunAI(msg, userName, chat, label, question, systemPrompt) {
+  const sender = senderId(msg);
+  if (await refuseNoQuota(msg, userName)) return;
+
+  await msg.reply(`🤖 ${userName}, ${label}...`);
+  await chat.sendStateTyping().catch(() => {});
+
+  const result = await enqueue(async () => {
+    try {
+      const answer = await askAI(question, { systemPrompt });
+      if (!answer || !answer.trim()) throw new Error('A IA retornou uma resposta vazia.');
+      consumeQuota(msg);
+      console.log(`✅ ${label} para ${userName} (${quotaStatusText(msg)})`);
+      return { answer };
+    } catch (err) {
+      console.error(`❌ Falha (${label}) para ${userName}: ${err.message}`);
+      return null;
+    }
+  });
+
+  if (!result) {
+    await replyWithMention(
+      msg,
+      `😔 Não consegui ${label} agora — a IA local deve estar ocupada. Tente de novo em instantes (sua cota de hoje NÃO foi consumida).`
+    );
+    return;
+  }
+
+  await replyWithMention(msg, `@${shortId(sender)}\n${result.answer.trim()}`);
+}
+
+/**
+ * !Zoa @pessoa — zoeira individual do dia (IA local, consome cota).
+ * - Alvo: menção do WhatsApp (msg.mentionedIds) ou nome digitado (sem acento ok)
+ * - Fonte: log diário em arquivo (data/historia/AAAA-MM-DD.jsonl)
+ * - Pessoa que NÃO falou hoje → zoeira de silêncio (sem IA/cota)
+ */
+async function handleZoa(msg, userName, chat, alvo) {
+  const mentionJid = getMentionedIds(msg)[0] || null;
+
+  const { msgs: entries } = await readGroupToday(chat, msg);
+  const alvoNorm = normName(alvo);
+  const dele = entries.filter((e) => {
+    if (!e.texto) return false;
+    if (mentionJid) return stripDevice(e.autor) === mentionJid;
+    const nomeNorm = normName(e.nome);
+    return alvoNorm.length >= 3 ? nomeNorm.includes(alvoNorm) : false;
+  });
+
+  const sender = senderId(msg);
+
+  // Silêncio total = zoeira pronta, sem gastar IA
+  if (!dele.length) {
+    await replyWithMention(
+      msg,
+      `Nem aqui essa criatura entrega alguma coisa. Ou tá fingindo que trabalha, ou tá com medo de abrir a boca e piorar a própria reputação.`
+    );
+    return;
+  }
+
+  // Transcrição enxuta (máx. 60 mensagens, 200 chars cada, teto de ~6000 chars)
+  const linhas = [];
+  let total = 0;
+  for (const e of dele.slice(-60)) {
+    const l = `${e.texto}`.slice(0, 200);
+    if (total + l.length > 6000) break;
+    linhas.push(`- ${l}`);
+    total += l.length;
+  }
+  const nomeAlvo = dele[dele.length - 1].nome || alvo;
+  const question =
+    `Pessoa: ${nomeAlvo}\nTotal de mensagens hoje: ${dele.length}\n\nMensagens dela:\n${linhas.join('\n')}`;
+  const systemPrompt =
+    'Você é um comediante de ROAST ácido e sem filtro de um grupo de WhatsApp adulto. ' +
+    'Com base APENAS nas mensagens da pessoa acima, faça um esculacho cirúrgico do dia dela (4 a 6 linhas): ' +
+    'cite literalmente uma ou duas pérolas entre aspas, exponha contradições, carência, preguiça, falta de noção ou drama bobo, ' +
+    'e feche com um veredito seco e venenoso. ' +
+    'PROIBIDO: ser fofinho, suavizar a piada, "zoação com carinho", elogiar, usar emojis demais ou rir ("kkk"). ' +
+    'Limite: nada de discriminação nem ataques sobre saúde, deficiência, aparência física sensível, família, raça, religião ou orientação sexual. ' +
+    'Português do Brasil. Retorne APENAS o roast.';
+
+  if (await refuseNoQuota(msg, userName)) return;
+
+  await msg.reply(`🔥 ${userName}, investigando o dia de ${nomeAlvo}...`);
+  await chat.sendStateTyping().catch(() => {});
+
+  const result = await enqueue(async () => {
+    try {
+      const answer = await askAI(question, { systemPrompt });
+      if (!answer || !answer.trim()) throw new Error('A IA retornou uma resposta vazia.');
+      consumeQuota(msg);
+      console.log(`✅ Zoeira de ${nomeAlvo} para ${userName} (${quotaStatusText(msg)})`);
+      return answer.trim();
+    } catch (err) {
+      console.error(`❌ Falha na zoeira para ${userName}: ${err.message}`);
+      return null;
+    }
+  });
+
+  if (!result) {
+    await replyWithMention(
+      msg,
+      `😔 A IA local não conseguiu zoar agora (deve estar ocupada). Tente de novo em instantes — sua cota NÃO foi consumida.`
+    );
+    return;
+  }
+
+  await replyWithMention(msg, `@${shortId(sender)}\n\n🔥 ${result}`);
+}
+
+/**
+ * !Duelo @a @b — IA julga quem venceu a discussão (IA local, consome cota).
+ * - Lutadores: duas menções do WhatsApp (msg.mentionedIds)
+ * - Fonte: log diário em arquivo (data/historia/AAAA-MM-DD.jsonl)
+ * - Os dois em silêncio → veredito pronto (sem IA/cota)
+ */
+async function handleDuelo(msg, userName, chat, text, jid1, jid2) {
+  const { msgs: entries } = await readGroupToday(chat, msg);
+  const l1 = entries.filter((e) => e.texto && stripDevice(e.autor) === jid1);
+  const l2 = entries.filter((e) => e.texto && stripDevice(e.autor) === jid2);
+
+  // Nomes: do log de hoje → do texto do comando (!duelo @A @B) → "Lutador N"
+  const tokens = (text || '')
+    .split(/\s+/)
+    .slice(1)
+    .map((t) => t.replace(/^@/, '').trim())
+    .filter(Boolean);
+  const nomePara = (lista, fallback, padrao) => {
+    if (lista.length && lista[lista.length - 1].nome) return lista[lista.length - 1].nome;
+    const t = (fallback || '').trim();
+    return t.length >= 2 ? t : padrao;
+  };
+  const nome1 = nomePara(l1, tokens[0], 'Lutador 1');
+  const nome2 = nomePara(l2, tokens[1], 'Lutador 2');
+
+  // Silêncio dos dois lados = veredito pronto, sem gastar IA
+  if (!l1.length && !l2.length) {
+    await replyWithMention(
+      msg,
+      `⚖️ *DUELO:* ${nome1} vs ${nome2}\n\n` +
+        `Nenhum dos dois falou uma única palavra hoje. Perderam até pra própria irrelevância.\n` +
+        `Veredito: empate técnico por covardia.`
+    );
+    return;
+  }
+
+  // Transcrições enxutas (máx. 60 msgs cada, 200 chars por msg, ~3000 chars por lutador)
+  const transcricao = (lista, nome) => {
+    if (!lista.length) return `@${nome} não falou NADA hoje (covardia total)`;
+    const linhas = [];
+    let total = 0;
+    for (const e of lista.slice(-60)) {
+      const l = `${e.texto}`.slice(0, 200);
+      if (total + l.length > 3000) break;
+      linhas.push(`- ${l}`);
+      total += l.length;
+    }
+    return `@${nome} (${lista.length} mensagens hoje):\n${linhas.join('\n')}`;
+  };
+  const question =
+    `Duelo do dia no grupo.\n\n${transcricao(l1, nome1)}\n\n${transcricao(l2, nome2)}`;
+  const systemPrompt =
+    'Você é o juiz cínico e venenoso dos duelos de um grupo de WhatsApp adulto. ' +
+    'Com base APENAS nas mensagens dos dois acima, decida quem VENCEU (e se ambos falaram besteira, diga claramente que o nível foi lamentável — mas ainda escolha um). ' +
+    'Se um não falou nada, use isso sem dó. ' +
+    'Veredito em português do Brasil: 4 a 8 linhas, estilo tribunal ácido — cite "provas" literais entre aspas e esculache especialmente o perdedor com ironia seca e humor afiado. ' +
+    'PROIBIDO: "com carinho", aliviar pro perdedor, moral da história, emojis fofos. ' +
+    'Limite: nada de discriminação nem ataques sobre saúde, deficiência, aparência física sensível, família, raça, religião ou orientação sexual. ' +
+    'Comece com "⚖️ *VEREDITO*" e termine com "VENCEDOR: <nome>". Retorne APENAS o texto do veredito.';
+
+  if (await refuseNoQuota(msg, userName)) return;
+
+  await msg.reply(`⚖️ ${userName}, o tribunal está se reunindo para julgar ${nome1} vs ${nome2}...`);
+  await chat.sendStateTyping().catch(() => {});
+
+  const result = await enqueue(async () => {
+    try {
+      const answer = await askAI(question, { systemPrompt });
+      if (!answer || !answer.trim()) throw new Error('A IA retornou uma resposta vazia.');
+      consumeQuota(msg);
+      console.log(`⚖️ Duelo ${nome1} x ${nome2} julgado para ${userName} (${quotaStatusText(msg)})`);
+      return answer.trim();
+    } catch (err) {
+      console.error(`❌ Falha no duelo para ${userName}: ${err.message}`);
+      return null;
+    }
+  });
+
+  if (!result) {
+    await replyWithMention(
+      msg,
+      `😔 O tribunal saiu pro lanche e não voltou (IA ocupada). Tente de novo em instantes — sua cota NÃO foi consumida.`
+    );
+    return;
+  }
+
+  await chat.sendMessage(`${result}`, { mentions: [jid1, jid2] });
+}
+
+// ===== Comandos deste módulo (a ordem geral fica em commands/index.js) =====
+const commands = [
+  // ===== Comando !Resumo — resumo engraçado do dia =====
+  {
+    name: 'resumo',
+    match: (lower) => lower === config.resumoCommand || lower.startsWith(config.resumoCommand + ' '),
+    async run(ctx) {
+      const { msg, chat, userName, chatName } = ctx;
+      if (await refuseBlocked(ctx, 'resumo', config.resumoCommand)) return;
+      console.log(`🤖 [${chatName}] ${userName}: ${config.resumoCommand}`);
+      await handleSummary(msg, userName, chat);
+    },
+  },
+  // ===== Comando !Zoa @pessoa — zoeira individual do dia (IA local, consome cota) =====
+  // Aceita menção (!Zoa @Fulano) ou nome simples (!Zoa fulano). !Zoar = alias.
+  {
+    name: 'zoa',
+    match: (lower) => lower === config.zoaCommand || lower.startsWith(config.zoaCommand + ' ') || lower === config.zoaCommand + 'r' || lower.startsWith(config.zoaCommand + 'r '),
+    async run(ctx) {
+      const { msg, text, lower, chat, userName, chatName } = ctx;
+      const isAliasR = lower === config.zoaCommand + 'r' || lower.startsWith(config.zoaCommand + 'r ');
+      const alvo = isAliasR ? text.slice(config.zoaCommand.length + 1).trim() : text.slice(config.zoaCommand.length).trim();
+      if (!alvo) {
+        await replyWithMention(
+          msg,
+          `😅 ${userName}, manda assim: ${config.zoaCommand} @pessoa\nEx.: ${config.zoaCommand} @Dudu (ou só o nome: ${config.zoaCommand} dudu)`
+        );
+        return;
+      }
+      if (await refuseBlocked(ctx, 'zoa', config.zoaCommand)) return;
+      console.log(`🤖 [${chatName}] ${userName}: ${config.zoaCommand} ${alvo}`);
+      await handleZoa(msg, userName, chat, alvo);
+    },
+  },
+  // ===== Comando !Duelo @a @b — IA julga quem venceu a discussão (IA local, consome cota) =====
+  {
+    name: 'duelo',
+    match: (lower) => lower === config.dueloCommand || lower.startsWith(config.dueloCommand + ' '),
+    async run(ctx) {
+      const { msg, text, chat, userName, chatName } = ctx;
+      if (await refuseBlocked(ctx, 'duelo', config.dueloCommand)) return;
+      const mentions = getMentionedIds(msg);
+      if (mentions.length < 2) {
+        await replyWithMention(
+          msg,
+          `🥊 ${userName}, duelo precisa de DOIS lutadores!\n` +
+            `Assim: ${config.dueloCommand} @lutador1 @lutador2 (mencione os dois)\n` +
+            `Ex.: ${config.dueloCommand} @Dudu @Jhon`
+        );
+        return;
+      }
+      if (mentions[0] === mentions[1]) {
+        await replyWithMention(
+          msg,
+          `🥊 ${userName}, duelo contra si mesmo? Corajoso, mas o tribunal não aceita. Mencione duas pessoas diferentes 😏`
+        );
+        return;
+      }
+      console.log(`🤖 [${chatName}] ${userName}: ${config.dueloCommand} ${mentions[0]} vs ${mentions[1]}`);
+      await handleDuelo(msg, userName, chat, text, mentions[0], mentions[1]);
+    },
+  },
+  // ===== Comandos "IA fofa": !Traduza, !Melhora, !Decisão, !Piada, !Horóscopo, !Receita, !Drink =====
+  {
+    name: 'fun',
+    match: (lower, text) => matchFunCommand(lower, text),
+    async run(ctx) {
+      const { msg, text, lower, chat, userName, chatName } = ctx;
+      const fun = matchFunCommand(lower, text);
+      const { key, matched, arg } = fun;
+      if ((key === 'traduza' || key === 'melhora') && !arg) {
+        const exemplo = key === 'traduza' ? '"see you later alligator"' : '"cara preciso falar com o chefe hoje"';
+        await replyWithMention(msg, `😅 ${userName}, manda assim: ${matched} <texto>\nEx.: ${matched} ${exemplo}`);
+        return;
+      }
+      if (!commandAllowed(msg, key)) {
+        console.log(`🤖 [${chatName}] ${userName}: ${matched}${arg ? ' ' + arg : ''} (não liberado neste grupo)`);
+        await replyWithMention(msg, blockedCommandMessage(msg, userName, matched));
+        return;
+      }
+      console.log(`🤖 [${chatName}] ${userName}: ${matched}${arg ? ' ' + arg : ''}`);
+      const { question, systemPrompt } = funQuestion(key, arg);
+      await handleFunAI(msg, userName, chat, FUN_LABELS[key], question, systemPrompt);
+    },
+  },
+  // ===== Comando principal (!Pesquisa) — por último: casa qualquer "!pesquisa..." =====
+  {
+    name: 'pesquisa',
+    match: (lower) => lower.startsWith(config.command),
+    async run(ctx) {
+      const { msg, text, chat, userName, chatName } = ctx;
+      if (await refuseBlocked(ctx, 'pesquisa', config.command)) return;
+
+      const question = text.slice(config.command.length).trim();
+      console.log(`🤖 [${chatName}] ${userName}: ${question || '(sem pergunta)'}`);
+
+      // Comando sem pergunta -> dica de uso
+      if (!question) {
+        const hint =
+          `Olá, ${userName}! 📚\n` +
+          `Como usar: ${config.command} <sua pergunta>\n` +
+          `Ex.: ${config.command} o que é computação quântica?\n` +
+          `Quer ver tudo o que eu faço? Manda ${config.helpCommand} 😉\n\n` +
+          `Sua cota de hoje: ${isAdmin(msg) ? 'ilimitada (admin)' : `${rateLimiter.remaining(senderId(msg))}/${config.rateLimit.maxPerDay}`}`;
+        await msg.reply(hint);
+        return;
+      }
+
+      // Limite de usos/dia por PESSOA (admin/dono é ilimitado)
+      const sender = senderId(msg);
+      if (await refuseNoQuota(msg, userName)) return;
+
+      // Feedback imediato
+      await msg.reply(`🔎 ${userName}, pesquisando...`);
+      await chat.sendStateTyping().catch(() => {});
+
+      // Processa em fila (uma por vez)
+      const result = await enqueue(async () => {
+        try {
+          const answer = await askAI(question);
+          consumeQuota(msg);
+          console.log(`✅ Resposta gerada para ${userName} (${quotaStatusText(msg)})`);
+          return answer;
+        } catch (err) {
+          console.error(`❌ Falha na IA para ${userName}: ${err.message}`);
+          return null;
+        }
+      });
+
+      // Falha na IA: avisa no grupo (a cota da pessoa NÃO foi consumida)
+      if (!result) {
+        await replyWithMention(
+          msg,
+          `😔 ${userName}, a IA local não conseguiu gerar a resposta agora (ela pode estar ocupada com outro uso do Ollama). Tente novamente em alguns segundos — sua cota de hoje NÃO foi consumida.`
+        );
+        return;
+      }
+
+      // Resposta final, mencionando quem perguntou
+      await replyWithMention(msg, `@${shortId(sender)} ${result}`);
+    },
+  },
+];
+
+module.exports = { commands };

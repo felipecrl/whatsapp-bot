@@ -1,28 +1,19 @@
-const fs = require('fs');
-const path = require('path');
 const config = require('./config');
 const comfyui = require('./memeComfyui');
+const comfyClient = require('./comfyuiClient');
 const { unloadModel } = require('./ai');
 
 /**
- * 🎨 Geração de imagem para o !Meme.
+ * 🎨 Geração de imagem para o !Meme e !Figurinha.
  *
- * Provider único: ComfyUI + Flux no PC Windows (RTX 4090, via Tailscale).
- *
- * ⚠️ SWAP DE MEMÓRIA (o Windows não cabe Ollama 27B + Flux ao mesmo tempo):
- *   1. Check se o ComfyUI está online (SÓ então descarrega o Ollama)
- *   2. unloadModel() → Ollama libera RAM/VRAM (keep_alive=0)
- *   3. ComfyUI carrega o Flux e gera a imagem
- *   4. freeMemory() → ComfyUI libera VRAM+RAM (no finally, sempre)
- *   5. A próxima request de texto recarrega o Ollama automaticamente (~10-30s)
- *
- * Segurança:
- * - O prompt viaja como JSON no corpo da API REST do ComfyUI (sem shell)
- *   → nenhum caractere do grupo vira "comando" (sem shell injection).
+ * Modelos no Windows (RTX 4090, via Tailscale):
+ *   - qwen21 (padrão t2i): Qwen Image 2.1
+ *   - flux3  (rápido t2i): FLUX 3 Image Klein
+ *   - flux1  (legado / img2img com foto base): Flux 1 Dev
  */
 
 /** Gera via ComfyUI (Windows). Resolve com o caminho absoluto do PNG. */
-async function generateComfyui({ prompt, outputPath, imagePath = null }) {
+async function generateComfyui({ prompt, outputPath, imagePath = null, model = null }) {
   return comfyui.generate({
     prompt,
     width: config.comfyui.width,
@@ -31,57 +22,32 @@ async function generateComfyui({ prompt, outputPath, imagePath = null }) {
     denoise: imagePath ? config.comfyui.imageStrength : 1.0,
     localImagePath: imagePath,
     outputPath,
+    model,
   });
 }
 
 /**
- * Gera a imagem do meme com swap de memória:
- * descarrega o Ollama → gera no ComfyUI → libera a memória do ComfyUI.
+ * Gera a imagem com swap de memória:
+ * descarrega o Ollama → gera no ComfyUI → libera a memória do ComfyUI (/api/free).
  */
-async function generateMemeImage({ prompt, outputPath, imagePath = null }) {
-  // 1. Só descarrega o Ollama se o ComfyUI estiver de fato online
-  if (!(await comfyui.isAvailable())) {
-    throw new Error(
-      'ComfyUI (Windows) está offline. Verifique se o PC Windows está ligado, ' +
-      'o Tailscale está conectado e o ComfyUI está rodando (COMFYUI_BASE_URL no .env).'
-    );
-  }
+async function generateMemeImage({ prompt, outputPath, imagePath = null, model = null }) {
+  await comfyClient.assertAvailable();
 
-  // 2. Libera a memória do Ollama para o Flux caber
-  await unloadModel();
+  const effectiveModel = comfyui.resolveImageModel(model, Boolean(imagePath));
+  await unloadModel(`ComfyUI/${effectiveModel}`);
 
   try {
-    // 3. Gera a imagem (o Flux carrega na demanda)
-    const out = await generateComfyui({ prompt, outputPath, imagePath });
-    console.log('🖥️  !Meme: imagem gerada no Windows (ComfyUI/Flux)');
+    const out = await generateComfyui({ prompt, outputPath, imagePath, model: effectiveModel });
+    console.log(`🖥️  !Meme/!Figurinha: imagem gerada no Windows (ComfyUI/${effectiveModel})`);
     return out;
   } finally {
-    // 4. Sempre libera a memória do ComfyUI (mesmo em falha)
-    await comfyui.freeMemory();
+    await comfyui.freeMemory(effectiveModel);
   }
 }
 
 /** 🧹 Remove memes gerados com mais de 24h (a pasta só acumula o dia). */
 function cleanOldMemes(maxAgeMs = 24 * 60 * 60 * 1000) {
-  let removed = 0;
-  try {
-    const now = Date.now();
-    for (const f of fs.readdirSync(config.comfyui.outputDir)) {
-      const full = path.join(config.comfyui.outputDir, f);
-      try {
-        const st = fs.statSync(full);
-        if (st.isFile() && now - st.mtimeMs > maxAgeMs) {
-          fs.unlinkSync(full);
-          removed += 1;
-        }
-      } catch {
-        /* ignora arquivo individual problemático */
-      }
-    }
-  } catch {
-    /* pasta ainda não existe — nada a limpar */
-  }
-  return removed;
+  return comfyClient.cleanOldFiles(config.comfyui.outputDir, maxAgeMs);
 }
 
 module.exports = { generateMemeImage, generateComfyui, cleanOldMemes };

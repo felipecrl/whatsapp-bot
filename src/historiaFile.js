@@ -37,13 +37,15 @@ const nomesCache = new Map();
 async function logGroupMessage(msg) {
   const chatId = msg.fromMe ? msg.to : msg.from;
   const autor = stripDevice(msg.author || msg.from);
-  let nome = nomesCache.get(autor);
+  let nome = nomesCache.get(autor) || (msg._data && msg._data.notifyName) || '';
   if (!nome) {
     try {
       nome = (await msg.getContact()).pushname || 'Alguém';
     } catch {
       nome = 'Alguém';
     }
+  }
+  if (!nomesCache.has(autor)) {
     if (nome !== 'Alguém') {
       if (nomesCache.size > 2000) nomesCache.clear();
       nomesCache.set(autor, nome);
@@ -102,4 +104,32 @@ async function cleanup() {
   return removidos;
 }
 
-module.exports = { append, logGroupMessage, readToday, cleanup };
+/**
+ * Completa o arquivo do dia com mensagens que o bot não viu ao vivo (ele estava desligado),
+ * vindas do histórico do WhatsApp. Grava só as que ainda não estão no arquivo (pelo id).
+ */
+async function appendMissing(chatId, fileEntries, cache) {
+  const jaTem = new Set(fileEntries.map((e) => e.id).filter(Boolean));
+  const novas = [];
+  for (const m of cache.msgs || []) {
+    if (m.id && !jaTem.has(m.id)) novas.push({ id: m.id, chatId, ts: m.ts, autor: m.autor, nome: m.nome, texto: m.texto, midia: false });
+  }
+  for (const m of cache.mediaMsgs || []) {
+    if (m.id && !jaTem.has(m.id)) novas.push({ id: m.id, chatId, ts: m.ts, autor: m.autor, nome: m.nome || 'Alguém', texto: '', midia: true });
+  }
+  if (!novas.length) return 0;
+  novas.sort((a, b) => a.ts - b.ts);
+  fs.mkdirSync(DIR, { recursive: true });
+  await fs.promises.appendFile(
+    path.join(DIR, `${localDateKey()}.jsonl`),
+    novas.map((e) => JSON.stringify(e)).join('\n') + '\n'
+  );
+  return novas.length;
+}
+
+/** Nome de exibição já visto para esse autor (sem consultar o WhatsApp); '' se não houver. */
+function cachedName(autor) {
+  return nomesCache.get(stripDevice(autor)) || '';
+}
+
+module.exports = { append, logGroupMessage, readToday, cleanup, cachedName, appendMissing, localDateKey };

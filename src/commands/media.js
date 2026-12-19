@@ -1,0 +1,752 @@
+'use strict';
+/** Comandos de mídia (IA + ComfyUI): !Meme, !Figurinha/!Sticker, !Musica e !Video. */
+
+const path = require('path');
+const { MessageMedia } = require('whatsapp-web.js');
+const { askAI } = require('../ai');
+const comfyClient = require('../comfyuiClient');
+const config = require('../config');
+const meme = require('../meme');
+const memeCaption = require('../memeCaption');
+const musica = require('../musica');
+const sticker = require('../sticker');
+const video = require('../video');
+const { readGroupToday } = require('../core/history');
+const { IMAGE_SHORTCUTS, MUSIC_SHORTCUTS, downloadCommandImage, extractModelPrefix, trackTempFile } = require('../core/media');
+const { refuseBlocked } = require('../core/permissions');
+const { enqueue } = require('../core/queue');
+const { consumeQuota, quotaStatusText, refuseNoQuota } = require('../core/quota');
+const { getMentionedIds, replyWithMention, resolveMentionNames, senderId, stripDevice, waRun } = require('../core/whatsapp');
+
+/**
+ * 🎨 !Meme <tema> — meme local em 2 atos:
+ * 1. IA local (Ollama) escreve a legenda (PT-BR) + prompt de imagem (EN) em JSON;
+ * 2. ComfyUI (Windows) desenha o PNG (~20-60s) e o bot manda imagem + legenda no grupo.
+ * Consome cota (IA + compute local). Falhou = cota NÃO consumida.
+ */
+// Camisas dos clubes mais pedidos (meme, figurinha e vídeo): modelos de imagem não sabem desenhar
+// uma camisa só pelo nome do time
+const CLUB_JERSEYS =
+  'Flamengo = red and black horizontal stripes; ' +
+  'Fluminense = vertical stripes of maroon and green separated by thin white stripes; ' +
+  'Vasco = black shirt with a white diagonal sash and a small red cross crest; ' +
+  'Botafogo = black and white vertical stripes with a white star crest; ' +
+  'Corinthians = plain white shirt with black collar and trim; ' +
+  'Palmeiras = solid green shirt with white details; ' +
+  'São Paulo = white shirt with horizontal red and black bands across the chest; ' +
+  'Santos = plain all-white shirt; ' +
+  'Atlético Mineiro = black and white vertical stripes; ' +
+  'Cruzeiro = solid royal blue shirt; ' +
+  'Grêmio = vertical stripes of sky blue, black and white; ' +
+  'Internacional = solid red shirt with white details; ' +
+  'Brazil national team = bright yellow shirt with green collar and trim.';
+
+// Regras da legenda (valem para os dois memes): a versão antiga pedia "nunca descreva o pedido" e
+// dava exemplos prontos (NASA) que a IA copiava — saíam legendas sem sentido e com erro de português.
+const MEME_CAPTION_RULES =
+  '- "caption": a piada do meme, UMA frase curta em português do Brasil (máximo 60 caracteres). ' +
+  'Ela comenta a situação pedida e precisa fazer sentido sozinha para quem olha a imagem. ' +
+  'Humor seco, irônico e ácido; não repita o pedido palavra por palavra e não explique a piada. ' +
+  'Ortografia correta, sem palavras em inglês, sem emojis, sem markdown. ' +
+  'Se o pedido trouxer um texto, slogan ou frase para o meme (entre aspas ou como título), use esse texto como legenda, exatamente.\n';
+
+const MEME_SYSTEM_PROMPT =
+  'Você é o artista de memes ácido e sem filtro de um grupo de WhatsApp adulto, ativado pelo comando !Meme. ' +
+  'Dado um pedido, produza as DUAS partes do meme. Responda SOMENTE com JSON válido (sem markdown, sem cercas de código, sem texto fora do JSON) no formato exato: ' +
+  '{"caption":"...","prompt":"..."}\n' +
+  MEME_CAPTION_RULES +
+  '- "prompt": descrição detalhada em INGLÊS (2 a 4 frases) da imagem. A imagem mostra EXATAMENTE a cena pedida: ' +
+  'todas as pessoas, animais, ações, objetos, roupas e lugares citados no pedido, nada trocado e nenhum elemento importante a mais. ' +
+  'Pessoas citadas pelo nome viram personagens genéricos com o que o pedido diz delas (ex.: "o João atrasado" → "a man arriving late"). ' +
+  'Camisa de time: descreva as cores e o padrão reais; para estes clubes use exatamente: ' +
+  CLUB_JERSEYS +
+  ' Depois acrescente expressão, cenário, luz e estilo artístico, com a parte de cima da imagem simples e sem detalhes ' +
+  '(céu, parede ou fundo desfocado) para caber a legenda — nunca uma faixa branca ou vazia. ' +
+  'NÃO descreva celebridades. ' +
+  'TERMINE SEMPRE o campo "prompt" com: ", no text, no letters, no words, no watermark".';
+
+/** Variante com FOTO anexada: usa FLUX 3 Klein (ReferenceLatent + Prompt Upsampler vendo image 1). */
+const MEME_SYSTEM_PROMPT_PHOTO =
+  'Você é o criador de memes ácido e sem filtro de um grupo de WhatsApp adulto, ativado pelo comando !Meme. ' +
+  'O usuário mandou uma FOTO de uma pessoa ("image 1") com o PEDIDO de transformação na legenda. ' +
+  'Responda SOMENTE com JSON válido (sem markdown, sem cercas de código, sem texto fora do JSON) no formato exato: ' +
+  '{"caption":"...","prompt":"..."}\n' +
+  MEME_CAPTION_RULES +
+  '- "prompt": 2 a 3 frases em INGLÊS começando OBRIGATORIAMENTE com "Transform the person from image 1 into " seguido da cena pedida ' +
+  '(ex.: "...into an astronaut on the Moon, wearing a white spacesuit with the helmet visor open..."). ' +
+  'Inclua TODOS os elementos do pedido (ação, roupa, objetos, outras pessoas, lugar) e nada que contradiga o pedido; ' +
+  'a expressão do rosto combina com a situação (chorando, gritando, assustado...). ' +
+  'Camisa de time: use as cores e o padrão reais; para estes clubes use exatamente: ' +
+  CLUB_JERSEYS +
+  ' ' +
+  'Regras visuais críticas: a pessoa de image 1 tem que continuar reconhecível. Você NÃO vê a foto, então não descreva o rosto e não mude ' +
+  'o cabelo, a barba ou o que ela já usa no rosto (óculos, óculos escuros, brincos), a menos que o pedido peça: nada de "remove the glasses", "unobstructed face" ou "wide eyes"; ' +
+  'descreva só a roupa, a ação, os objetos e o lugar. Não ACRESCENTE nada que cubra o rosto (máscara, viseira ou capacete fechado). ' +
+  'Enquadre a pessoa da cintura para cima, com o rosto grande e nítido no centro ou na metade de baixo (corpo inteiro só se o pedido exigir), ' +
+  'com a parte de cima simples (céu, parede ou fundo desfocado) para a legenda. ' +
+  'TERMINE SEMPRE o campo "prompt" com: ", no text, no letters, no words, no watermark".';
+
+/** Extrai {caption, prompt} da resposta da IA — tolera cercas de código e texto extra. */
+function parseMemeAI(raw, fallbackTema) {
+  let text = String(raw || '').trim();
+  // remove apenas os marcadores de cerca de código (``` / ```json), mantendo o conteúdo
+  text = text.replace(/```[a-zA-Z]*/g, '').trim();
+  const first = text.indexOf('{');
+  const last = text.lastIndexOf('}');
+  if (first !== -1 && last > first) {
+    try {
+      const obj = JSON.parse(text.slice(first, last + 1));
+      const caption = String(obj.caption || obj.legenda || '').trim();
+      const prompt = String(obj.prompt || obj.image_prompt || obj.imagem || '').trim();
+      if (caption && prompt) return { caption, prompt };
+    } catch {
+      /* JSON malformado → tenta extração lenient abaixo */
+    }
+  }
+  // Extração lenient (lida o 1º valor de cada campo, mesmo com aspas mal escapadas)
+  const capMatch = /"caption"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text);
+  const prMatch = /"prompt"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text);
+  if (capMatch && prMatch) {
+    const unescape = (s) => s.replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    const caption = unescape(capMatch[1]).trim();
+    const prompt = unescape(prMatch[1]).trim();
+    if (caption && prompt) return { caption, prompt };
+  }
+  // Fallback: evita jogar JSON quebrado ou texto gigante na imagem
+  const firstLine = text
+    .split('\n')
+    .map((s) => s.trim())
+    .find((s) => s && !s.startsWith('{') && !s.startsWith('"'));
+  const caption =
+    firstLine && firstLine.length <= 120
+      ? firstLine
+      : 'Mais um dia normal nessa bagunça';
+  const prompt = `funny cartoon meme illustration about ${fallbackTema}, exaggerated comedic expression, vibrant colors, single clear subject, no text, no letters, no words, no watermark in the image`;
+  return { caption, prompt };
+}
+
+async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, imageModel = null) {
+  // Limite de usos/dia por PESSOA (admin/dono é ilimitado)
+  if (await refuseNoQuota(msg, userName)) return;
+
+  await msg.reply(
+    photoPath
+      ? `🎨 ${userName}, recebi a foto e o pedido... o pintor tá transformando`
+      : `🎨 ${userName}, a IA tá rascunhando a piada e o pintor tá esquentando a tela...`
+  );
+  await chat.sendStateTyping().catch(() => {});
+
+  // Em fila: a IA local atende 1 por vez; a geração de imagem também é pesada
+  const result = await enqueue(async () => {
+    try {
+      await comfyClient.assertAvailable(); // antes de gastar a IA num meme que não vai sair
+      const sysPrompt = photoPath ? MEME_SYSTEM_PROMPT_PHOTO : MEME_SYSTEM_PROMPT;
+      const raw = await askAI(`Tema solicitado no grupo: "${tema}"`, { systemPrompt: sysPrompt });
+      const { caption, prompt } = parseMemeAI(raw, tema);
+      const imagePath = trackTempFile(msg, path.join(
+        config.comfyui.outputDir,
+        `meme-${Date.now()}-${Math.floor(Math.random() * 1e6)}.png`
+      ));
+      await meme.generateMemeImage({ prompt, outputPath: imagePath, imagePath: photoPath, model: imageModel });
+      // queima a legenda NA imagem (estilo meme). Se falhar, segue sem texto
+      try {
+        await memeCaption.burnCaption(imagePath, caption);
+      } catch (e) {
+        console.log(`⚠️  !Meme: falha ao queimar a legenda na imagem (${e.message}) — envio sem texto`);
+      }
+      consumeQuota(msg);
+      console.log(`✅ Meme do "${tema}"${photoPath ? ' (baseado na foto)' : ''} pronto para ${userName} (${quotaStatusText(msg)})`);
+      return { caption, imagePath };
+    } catch (err) {
+      console.error(`❌ Falha no !Meme para ${userName}: ${err.message}`);
+      return err.code === 'COMFY_OFFLINE' ? { offline: true } : null;
+    }
+  });
+
+  if (result && result.offline) {
+    await replyWithMention(msg, comfyOfflineMessage(userName));
+    return;
+  }
+  if (!result) {
+    await replyWithMention(
+      msg,
+      `🖼️ ${userName}, o pintor local derrubou as tintas... não consegui gerar o meme agora (a IA pode estar ocupada ou o ComfyUI deu ruim). Tente de novo em instantes — sua cota NÃO foi consumida.`
+    );
+    return;
+  }
+
+  // Envia SOMENTE a imagem (a legenda já está queimada nela)
+  try {
+    // v1.34.8: não existe chat.sendImage — mídia vai via sendMessage + MessageMedia
+    const media = MessageMedia.fromFilePath(result.imagePath);
+    await waRun('enviar o meme', () => chat.sendMessage(media));
+  } catch (err) {
+    console.error(`❌ Falha ao enviar a imagem do meme: ${err.message}`);
+    await replyWithMention(
+      msg,
+      `😅 ${userName}, o meme saiu do forno mas o WhatsApp recusou a entrega... tenta de novo em instantes!`
+    );
+  }
+}
+
+/**
+ * 🏷️ !Figurinha / !Sticker:
+ * - Com foto anexada/respondida: redimensiona (512x512) + legenda opcional e envia como sticker (grátis, sem cota).
+ * - Só com texto: IA escreve legenda+prompt → ComfyUI desenha → 512x512 + legenda → envia como sticker (consome cota).
+ */
+async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = null, imageModel = null) {
+  const stickerPath = trackTempFile(msg, path.join(
+    config.comfyui.outputDir,
+    `sticker-${Date.now()}-${Math.floor(Math.random() * 1e6)}.png`
+  ));
+
+  // Modo rápido e grátis: foto já enviada (com ou sem texto em cima)
+  if (photoPath) {
+    try {
+      await sticker.prepareSticker({ inputPath: photoPath, outputPath: stickerPath, caption: arg });
+      const media = MessageMedia.fromFilePath(stickerPath);
+      await waRun('enviar a figurinha', () =>
+        chat.sendMessage(media, {
+          sendMediaAsSticker: true,
+          stickerName: 'Bot Zoeira',
+          stickerAuthor: 'WhatsApp Bot',
+        })
+      );
+    } catch (err) {
+      console.error(`❌ Falha no !Figurinha (foto) para ${userName}: ${err.message}`);
+      await replyWithMention(
+        msg,
+        `😔 ${userName}, deu ruim ao montar a figurinha com essa imagem.`
+      );
+    }
+    return;
+  }
+
+  // Modo IA + ComfyUI: gera arte + legenda do zero e converte em sticker
+  if (await refuseNoQuota(msg, userName)) return;
+
+  await msg.reply(`🏷️ ${userName}, desenhando sua figurinha...`);
+  await chat.sendStateTyping().catch(() => {});
+
+  const result = await enqueue(async () => {
+    try {
+      await comfyClient.assertAvailable();
+      const raw = await askAI(`Tema solicitado no grupo: "${arg}"`, { systemPrompt: MEME_SYSTEM_PROMPT });
+      const { caption, prompt } = parseMemeAI(raw, arg);
+      const rawImagePath = trackTempFile(msg, path.join(
+        config.comfyui.outputDir,
+        `meme-${Date.now()}-${Math.floor(Math.random() * 1e6)}.png`
+      ));
+      await meme.generateMemeImage({ prompt, outputPath: rawImagePath, model: imageModel });
+      await sticker.prepareSticker({ inputPath: rawImagePath, outputPath: stickerPath, caption });
+      consumeQuota(msg);
+      console.log(`✅ Figurinha do "${arg}" pronta para ${userName} (${quotaStatusText(msg)})`);
+      return { stickerPath };
+    } catch (err) {
+      console.error(`❌ Falha no !Figurinha para ${userName}: ${err.message}`);
+      return err.code === 'COMFY_OFFLINE' ? { offline: true } : null;
+    }
+  });
+
+  if (result && result.offline) {
+    await replyWithMention(msg, comfyOfflineMessage(userName));
+    return;
+  }
+  if (!result) {
+    await replyWithMention(
+      msg,
+      `🏷️ ${userName}, não consegui gerar a figurinha agora (IA ou ComfyUI indisponível). Sua cota NÃO foi consumida.`
+    );
+    return;
+  }
+
+  try {
+    const media = MessageMedia.fromFilePath(result.stickerPath);
+    await waRun('enviar a figurinha', () =>
+      chat.sendMessage(media, {
+        sendMediaAsSticker: true,
+        stickerName: 'Bot Zoeira',
+        stickerAuthor: 'WhatsApp Bot',
+      })
+    );
+  } catch (err) {
+    console.error(`❌ Falha ao enviar a figurinha: ${err.message}`);
+    await replyWithMention(
+      msg,
+      `😅 ${userName}, a figurinha ficou pronta mas o WhatsApp recusou o envio.`
+    );
+  }
+}
+
+// Fidelidade em 1º lugar: a versão antiga trazia cenas prontas (chefe cobrando, atestado falso,
+// café de 3 horas) que puxavam TODA letra para esse assunto, e regras de rima tão rígidas que a IA
+// passava minutos testando rimas até estourar o limite e não entregar nada.
+const MUSICA_SYSTEM_PROMPT =
+  'Você é um compositor brasileiro que escreve músicas engraçadas para um grupo de amigos. ' +
+  'Escreva a letra de uma música em português do Brasil, no estilo pedido, sobre EXATAMENTE o pedido do usuário.\n' +
+  'Responda SOMENTE com JSON válido (sem markdown, sem cercas) no formato: {"title":"...","lyrics":"..."}\n' +
+  'FIDELIDADE AO PEDIDO (o mais importante):\n' +
+  '- A letra inteira fala do pedido: use os nomes, apelidos, lugares, objetos, slogans e acontecimentos citados. ' +
+  'Se o pedido trouxer um slogan ou uma frase, coloque-a no refrão.\n' +
+  '- Não troque de assunto nem acrescente temas que ninguém pediu.\n' +
+  '- Se o pedido citar uma música ou artistas famosos, use só o clima e o estilo deles: escreva uma letra nova, nunca a letra original.\n' +
+  '- Exagere para fazer graça, mas sempre dentro da situação pedida.\n' +
+  'COMO ESCREVER:\n' +
+  '- Frases com sentido completo, na ordem natural do português falado: cada verso se entende sozinho. Nada de palavra colocada só para rimar.\n' +
+  '- Versos curtos (5 a 9 palavras), com ortografia e acentuação corretas ("tá", "não", "irmão").\n' +
+  '- Em cada estrofe, o 2º e o 4º verso rimam (ex.: "paixão / razão", "cerveja / peleja"); rima aproximada vale. ' +
+  'Escreva de primeira, sem testar várias versões.\n' +
+  '- Estrutura:\n[Verse]\n(4 versos que começam a história do pedido)\n[Chorus]\n(4 versos de refrão chiclete com o tema)\n' +
+  '[Verse 2]\n(4 versos com cenas novas do mesmo pedido)\n[Chorus]\n(repita o refrão exatamente igual)\n' +
+  '- O título resume o pedido em poucas palavras.';
+
+const JINGLE_SYSTEM_PROMPT =
+  'Você é um publicitário brasileiro especialista em jingles de rádio e TV super chicletes (com humor ácido quando combinar). ' +
+  'Crie um JINGLE CURTO (~22 segundos) em português do Brasil.\n' +
+  'Responda SOMENTE com JSON válido (sem markdown, sem cercas) no formato: {"title":"...","lyrics":"..."}\n' +
+  'REGRAS DO JINGLE:\n' +
+  '1. ACENTUAÇÃO CORRETA em português.\n' +
+  '2. CURTÍSSIMO E MARCANTE: exatamente 4 a 6 linhas curtas no total (4 a 7 palavras por linha), usando apenas [Chorus].\n' +
+  '3. SLOGAN CHICLETE: cite claramente o nome/produto/pessoa pedido, com rima fácil e repetição do gancho final para grudar na cabeça. ' +
+  'Use os detalhes do pedido (nome, apelido, cidade, cargo, slogan): se ele trouxer um slogan, ele é o gancho do jingle.\n' +
+  '4. Frases com sentido completo e ordem natural do português; nada de palavra só para rimar.\n' +
+  '5. EXEMPLO DE FORMATO (não copie as palavras):\n' +
+  '"[Chorus]\\nFurou o pneu na madrugada?\\nNão fica parado na estrada!\\nBorracharia do Zé resolve já\\nBorracharia do Zé, pode chamar!"';
+
+/**
+ * 🎵 !Musica [hq|rapido] [estilo] [tema ou @pessoa]
+ * - Se passar tema: compõe sobre o tema.
+ * - Se não passar tema (ou só passar @pessoa): usa as mensagens de hoje da pessoa (ou do grupo).
+ */
+async function handleMusica(msg, userName, chat, rawArg, sender) {
+  if (await refuseNoQuota(msg, userName)) return;
+
+  const { model: musicModel, rest: cleanedArg } = extractModelPrefix(rawArg, MUSIC_SHORTCUTS);
+  const effectiveMusicModel = musica.resolveMusicModel(musicModel);
+  const parsedStyle = musica.parseStyleAndTheme(cleanedArg);
+  const { theme } = parsedStyle;
+  // null = o estilo não veio no começo/fim do pedido: a IA escolhe dentro da fila, lendo o pedido
+  // inteiro ("faça um jingle...", artistas citados). Antes era sorteado.
+  let style = parsedStyle.style;
+  const mentionJids = getMentionedIds(msg);
+  const onlyMentionInTheme = theme && /^(@\S+\s*)+$/.test(theme);
+
+  let pedidoTexto = ''; // o que a letra deve contar (o estilo entra depois de escolhido)
+  let styleRequest = ''; // texto usado para escolher o estilo
+  let avisoFonte = '';
+
+  if (!theme || onlyMentionInTheme) {
+    if (!style) style = musica.randomStyle();
+    const { msgs } = await readGroupToday(chat, msg);
+    const targetJid = mentionJids[0] || sender;
+    const personMsgs = msgs.filter((m) => m.texto && stripDevice(m.autor) === targetJid);
+
+    if (personMsgs.length) {
+      const targetNome = personMsgs[personMsgs.length - 1].nome || userName;
+      const sample = personMsgs.slice(-25).map((m) => `- ${m.texto.slice(0, 160)}`).join('\n');
+      pedidoTexto =
+        `Alvo da música: ${targetNome}\n` +
+        `Baseie a letra nas coisas que ${targetNome} falou hoje no grupo:\n${sample}`;
+      avisoFonte = `sobre o dia de ${targetNome}`;
+    } else if (!mentionJids.length && msgs.length) {
+      const sample = msgs.slice(-25).map((m) => `- ${m.nome}: ${m.texto.slice(0, 140)}`).join('\n');
+      pedidoTexto =
+        `Quem pediu (${userName}) não falou nada hoje, então faça a música zoando a conversa de hoje do grupo (e a preguiça de ${userName}):\n${sample}`;
+      avisoFonte = 'sobre o grupo hoje';
+    } else {
+      await replyWithMention(
+        msg,
+        `🎵 ${userName}, ninguém falou nada hoje por aqui ainda. Me dá um tema: *${config.musicaCommand} ${style} <tema>*`
+      );
+      return;
+    }
+  } else {
+    // Troca @123456789 (LID) pelo nome legível
+    const cleanTheme = await resolveMentionNames(msg, theme);
+    pedidoTexto = `Pedido do usuário (siga à risca): ${cleanTheme}`;
+    styleRequest = cleanTheme;
+    avisoFonte = style ? `no estilo ${style}` : 'no estilo que combina com o pedido';
+  }
+
+  const modoTexto = effectiveMusicModel === 'minimax' ? ' (MiniMax HQ — pode levar um pouco mais)' : '';
+  await waRun('responder', () =>
+    msg.reply(`🎵 ${userName}, compondo e gravando sua música (${avisoFonte})${modoTexto}...`)
+  );
+  await chat.sendStateTyping().catch(() => {});
+
+  const result = await enqueue(async () => {
+    try {
+      await comfyClient.assertAvailable(); // a letra leva minutos: não escreve se não dá pra cantar
+      if (!style) {
+        style = await musica.inferStyle(styleRequest);
+        console.log(`🎵 !Musica: estilo escolhido pela IA a partir do pedido: ${style}`);
+      }
+      const styleProfile = musica.getStyleProfile(style);
+      const contextoPrompt =
+        `Estilo musical: ${style}\n` + `Guia do estilo "${style}": ${styleProfile.lyricGuide}\n` + pedidoTexto;
+      const sysPrompt = styleProfile.isJingle ? JINGLE_SYSTEM_PROMPT : MUSICA_SYSTEM_PROMPT;
+      // 1ª tentativa com raciocínio curto (letra melhor). Se a IA travar ou fugir do formato,
+      // o plano B é a mesma IA sem raciocínio (~3s) — nunca mais a letra pronta genérica.
+      let song = null;
+      try {
+        const raw = await askAI(contextoPrompt, {
+          systemPrompt: sysPrompt,
+          maxTokens: 8192,
+          maxRetries: 0,
+          reasoningEffort: 'low',
+        });
+        song = musica.parseMusicaAI(raw, style, theme || userName);
+      } catch (err) {
+        console.log(`⚠️  !Musica: a IA não entregou a letra (${err.message})`);
+      }
+      if (!song || song.fallback) {
+        console.log('🔄 !Musica: tentando de novo sem raciocínio...');
+        const raw = await askAI(contextoPrompt, { systemPrompt: sysPrompt, maxTokens: 2048, reasoningEffort: 'none' });
+        song = musica.parseMusicaAI(raw, style, theme || userName);
+        if (song.fallback) throw new Error('a IA não devolveu uma letra no formato esperado');
+      }
+      const issue = styleProfile.isJingle ? null : musica.findLyricIssues(song.lyrics, pedidoTexto);
+      if (issue) {
+        console.log(`🔄 !Musica: letra repetitiva detectada (${issue}) — pedindo revisão...`);
+        const fixPrompt =
+          `${contextoPrompt}\n\n` +
+          `Sua tentativa anterior ficou repetitiva (${issue}):\n${song.lyrics}\n\n` +
+          `Reescreva mantendo o JSON {"title":"...","lyrics":"..."}, eliminando repetições e usando rimas com palavras DIFERENTES e versos inéditos no [Verse 2].`;
+        try {
+          const rawFixed = await askAI(fixPrompt, {
+            systemPrompt: sysPrompt,
+            maxTokens: 8192,
+            maxRetries: 0,
+            reasoningEffort: 'low',
+          });
+          const fixed = musica.parseMusicaAI(rawFixed, style, theme || userName);
+          if (!fixed.fallback && !musica.findLyricIssues(fixed.lyrics, pedidoTexto)) song = fixed;
+        } catch (err) {
+          console.log(`⚠️  !Musica: revisão falhou (${err.message}) — fico com a 1ª letra`);
+        }
+      }
+      const audioPath = trackTempFile(msg, await musica.generateSongAudio(song, { model: effectiveMusicModel }));
+      consumeQuota(msg);
+      console.log(`✅ Música "${song.title}" (${style}/${effectiveMusicModel}) pronta para ${userName} (${quotaStatusText(msg)})`);
+      return { song, audioPath };
+    } catch (err) {
+      console.error(`❌ Falha no !Musica para ${userName}: ${err.message}`);
+      return err.code === 'COMFY_OFFLINE' ? { offline: true } : null;
+    }
+  });
+
+  if (result && result.offline) {
+    await replyWithMention(msg, comfyOfflineMessage(userName));
+    return;
+  }
+  if (!result) {
+    await replyWithMention(
+      msg,
+      `🎵 ${userName}, o estúdio pegou fogo (IA ou ComfyUI indisponível). Sua cota NÃO foi consumida.`
+    );
+    return;
+  }
+
+  try {
+    const media = MessageMedia.fromFilePath(result.audioPath);
+    await waRun('enviar a música', () => chat.sendMessage(media));
+    await waRun('enviar a letra', () =>
+      chat.sendMessage(`🎵 *${result.song.title}* _(${style})_\n\n${result.song.lyrics}`)
+    );
+  } catch (err) {
+    console.error(`❌ Falha ao enviar a música: ${err.message}`);
+    await replyWithMention(
+      msg,
+      `😅 ${userName}, gravei a música mas o WhatsApp recusou o envio.`
+    );
+  }
+}
+
+const VIDEO_SYSTEM_PROMPT =
+  'You are an expert prompt engineer for Wan 2.2 text-to-video generation. ' +
+  'Convert the user request (which may be in Portuguese) into ONE concise, vivid English video prompt (max 60 words). ' +
+  'Describe the main subject, clear action/motion over 5 seconds, camera movement (e.g., slow tracking shot, handheld pan), lighting, and cinematic style. ' +
+  'Output ONLY the English prompt text, no quotes, no markdown, no explanations.';
+
+// 📸 !Video com foto: o vídeo COMEÇA na foto (Wan 2.2 TI2V 5B). A IA não vê a foto,
+// então descreve só o que ACONTECE com quem já está nela — sem inventar aparência.
+
+// Foto → vídeo em 2 etapas: (1) "edit" muda a foto com FLUX 3 Klein (roupa, objetos, cenário),
+// (2) "motion" é o prompt do Wan 2.2, que só anima o que JÁ está na foto.
+const VIDEO_FROM_PHOTO_SYSTEM_PROMPT =
+  'You plan a 2-step pipeline that turns a photo sent by the user into a 5-second video. ' +
+  'You cannot see the photo. The user request may be in Portuguese.\n' +
+  'STEP 1 "edit": an English image-editing instruction applied to the photo BEFORE animating. ' +
+  'The video model can only animate what is already in the photo, so EVERY visual change asked by the user goes here: ' +
+  'clothes, accessories, objects to hold or add, hair, background, setting or location, weather, time of day, art style. ' +
+  'Write it as a direct instruction (e.g., "Dress the man in ..."). Change ONLY what the user asked; do not invent other changes ' +
+  '(e.g., do not change clothes when only the place was asked). Keep the request\'s intent, including the theme of a party or place. ' +
+  'Describe visually anything an image model may not know by name (a famous place: what it looks like). ' +
+  'For a football club jersey, describe its real colors and pattern; for these clubs use exactly: ' +
+  CLUB_JERSEYS +
+  ' For other clubs describe colors only if you are sure. ' +
+  'End it with "Keep the faces, identity, body shape and pose of the people exactly the same." ' +
+  'If the request asks ONLY for actions or motion, use "". ' +
+  'Never write an edit that removes clothes, adds nudity or sexual content, or shows injuries; use "" instead.\n' +
+  'STEP 2 "motion": ONE concise English prompt (max 50 words) for the video model describing the action and motion over 5 seconds, ' +
+  'plus a simple camera movement. Refer to people generically (e.g., "the man", "the two people") and you may mention what the edit added ' +
+  '(e.g., "the man in the striped jersey"). Do NOT add new characters. End with "keeping their exact faces and appearance". ' +
+  'If the request is sexual or asks to undress someone, answer {"edit": "", "motion": ""}.\n' +
+  'Output ONLY a JSON object, no markdown: {"edit": "...", "motion": "..."}';
+
+/** Lê o JSON {edit, motion} da IA; se ela responder fora do formato, usa o texto todo como movimento. */
+function parsePhotoVideoPlan(raw) {
+  const text = String(raw || '').trim();
+  const match = text.match(/\{[\s\S]*\}/);
+  if (match) {
+    try {
+      const plan = JSON.parse(match[0]);
+      return {
+        edit: String(plan.edit || '').trim(),
+        motion: String(plan.motion || '').trim(),
+      };
+    } catch {
+      /* cai no texto puro abaixo */
+    }
+  }
+  return { edit: '', motion: text.replace(/^["'\s]+|["'\s]+$/g, '') };
+}
+
+const PHOTO_VIDEO_DEFAULT_PROMPT =
+  'The photo comes to life with natural, subtle motion: people breathe, blink and move slightly, ' +
+  'gentle slow camera push-in, keeping their exact faces and appearance';
+
+/**
+ * 🎬 !Video [hq|rapido] [horizontal|vertical] <cena>  (+ foto opcional, anexada ou respondida)
+ * Sem foto: texto → vídeo, Wan 2.2 14B (Lightning 4 passos ~1m, ou 20 passos ~7m).
+ * Com foto: o vídeo começa na foto — Wan 2.2 I2V 14B se instalado (rápido 4 passos / hq 20),
+ * senão TI2V 5B (~1m rápido / ~3m hq); tamanho segue a proporção da foto.
+ * Pedido que muda a foto (roupa, cenário...): a IA gera {edit, motion}; o FLUX 3 Klein edita antes de animar.
+ */
+async function handleVideo(msg, userName, chat, { prompt, fastMode, width, height, photoPath = null }) {
+  if (await refuseNoQuota(msg, userName)) return;
+
+  // Foto: 14B se instalado no ComfyUI, senão 5B (VIDEO_PHOTO_MODEL)
+  const photoModel = photoPath ? await video.resolvePhotoModel() : null;
+  // Tempos no Windows (RTX 4090): foto 5B ~1 min (rápido) / ~3 min (hq), medidos;
+  // texto 14B ~1 min / ~7 min; foto 14B ~47s (rápido) / ~5,6 min (hq) — todos medidos
+  const photoHqEta = photoModel === '14b' ? '~6 min' : '~3 min';
+  const etaText = photoPath
+    ? fastMode ? 'animando sua foto, ~1 min' : `animando sua foto em qualidade, ${photoHqEta}`
+    : `${fastMode ? 'modo rápido ~1 min' : 'modo qualidade ~7 min'}, ${width}x${height}`;
+  await waRun('responder', () =>
+    msg.reply(`🎬 ${userName}, gerando vídeo (${etaText})... segura a ansiedade que já mando!`)
+  );
+  await chat.sendStateTyping().catch(() => {});
+
+  const result = await enqueue(async () => {
+    try {
+      await comfyClient.assertAvailable();
+      let videoPrompt;
+      let editPrompt = '';
+      if (photoPath && !prompt) {
+        // Foto sem texto: só dá vida à foto, sem inventar ação
+        videoPrompt = PHOTO_VIDEO_DEFAULT_PROMPT;
+      } else if (photoPath) {
+        const plan = parsePhotoVideoPlan(
+          await askAI(`Pedido: "${prompt}"`, {
+            systemPrompt: VIDEO_FROM_PHOTO_SYSTEM_PROMPT,
+            reasoningEffort: 'low',
+            maxTokens: 800,
+          })
+        );
+        editPrompt = plan.edit;
+        videoPrompt = plan.motion;
+        if (!videoPrompt || videoPrompt.length < 10) {
+          // IA recusou (pedido sexual) ou respondeu fora do formato: só dá vida à foto
+          editPrompt = '';
+          videoPrompt = PHOTO_VIDEO_DEFAULT_PROMPT;
+        }
+        console.log(`🎬 !Video com foto | edição: ${editPrompt || '(nenhuma)'} | movimento: ${videoPrompt}`);
+      } else {
+        videoPrompt = await askAI(`Cena pedida: "${prompt}"`, {
+          systemPrompt: VIDEO_SYSTEM_PROMPT,
+          reasoningEffort: 'low',
+          maxTokens: 600,
+        });
+        videoPrompt = String(videoPrompt || '').replace(/^["'\s]+|["'\s]+$/g, '').trim();
+        if (!videoPrompt || videoPrompt.length < 10) {
+          videoPrompt = `cinematic dynamic motion scene: ${prompt}, smooth camera movement, natural lighting, high detail`;
+        }
+      }
+      const out = await video.generateVideo({
+        prompt: videoPrompt,
+        fastMode,
+        width,
+        height,
+        imagePath: photoPath,
+        editPrompt,
+        photoModel,
+      });
+      trackTempFile(msg, out.videoPath);
+      consumeQuota(msg);
+      console.log(
+        `✅ Vídeo${photoPath ? ` da foto [${out.photoModel}${out.edited ? ', editada' : ''}]` : ''} (${fastMode ? 'rapido' : 'hq'}, ${out.elapsedSec}s) pronto para ${userName} (${quotaStatusText(msg)})`
+      );
+      return out;
+    } catch (err) {
+      console.error(`❌ Falha no !Video para ${userName}: ${err.message}`);
+      return err.code === 'COMFY_OFFLINE' ? { offline: true } : null;
+    }
+  });
+
+  if (result && result.offline) {
+    await replyWithMention(msg, comfyOfflineMessage(userName));
+    return;
+  }
+  if (!result) {
+    await replyWithMention(
+      msg,
+      `🎬 ${userName}, deu ruim na filmagem (IA ou ComfyUI indisponível). Sua cota NÃO foi consumida.`
+    );
+    return;
+  }
+
+  const photoTag = result.edited ? 'foto editada, ' : result.fromPhoto ? 'da foto, ' : '';
+  const modeTag = `${photoTag}${result.fastMode ? 'rápido' : 'hq'}`;
+  const caption = `🎬 *${userName}*: ${prompt || 'foto animada'} _(${modeTag}, ${result.elapsedSec}s)_`;
+  const media = MessageMedia.fromFilePath(result.videoPath);
+
+  // Se a aba do WhatsApp Web morrer, o waRun reinicia o cliente (sessão salva) e reenvia.
+  // page.reload() não serve: o reload passa pelo próprio frame morto e falha igual.
+  try {
+    await waRun('enviar o vídeo', () => chat.sendMessage(media, { caption }));
+    return;
+  } catch (err) {
+    console.error(`❌ Falha ao enviar o vídeo: ${err.message}`);
+  }
+
+  // Fallback: manda o MP4 como documento (pula o preparo de prévia do vídeo no navegador)
+  try {
+    console.log('📎 Tentando enviar o vídeo como documento (.mp4)...');
+    await waRun('enviar o vídeo como documento', () =>
+      chat.sendMessage(media, { caption, sendMediaAsDocument: true })
+    );
+    return;
+  } catch (docErr) {
+    console.error(`❌ Falha também como documento: ${docErr.message}`);
+  }
+
+  await replyWithMention(
+    msg,
+    `😅 ${userName}, gerei o vídeo (${path.basename(result.videoPath)}) mas o WhatsApp recusou o envio.`
+  ).catch(() => {});
+}
+
+/** Pedido de imagem/vídeo/música com o PC do ComfyUI fora do ar (checado antes de gastar a IA). */
+function comfyOfflineMessage(userName) {
+  return (
+    `🔌 ${userName}, o PC que gera imagem, vídeo e música está desligado ou fora da rede agora. ` +
+    `Tenta mais tarde — sua cota NÃO foi consumida.`
+  );
+}
+
+// ===== Comandos deste módulo (a ordem geral fica em commands/index.js) =====
+const commands = [
+  // ===== !Meme <tema> — IA escreve a piada + prompt; ComfyUI (Windows) desenha a imagem (IA local, consome cota) =====
+  {
+    name: 'meme',
+    match: (lower) => lower === config.memeCommand || lower.startsWith(config.memeCommand + ' '),
+    async run(ctx) {
+      const { msg, text, chat, userName, chatName } = ctx;
+      if (await refuseBlocked(ctx, 'meme', config.memeCommand)) return;
+      const rawArg = text.slice(config.memeCommand.length).trim();
+      const { model: imageModel, rest: tema } = extractModelPrefix(rawArg, IMAGE_SHORTCUTS);
+
+      // 📸 Foto anexada (ou respondida/quoted) no comando → vira a BASE do meme (img2img)
+      const photoPath = await downloadCommandImage(msg, '!Meme', { forComfy: true });
+
+      if (!tema && !photoPath) {
+        await replyWithMention(
+          msg,
+          `🎨 ${userName}, manda assim: ${config.memeCommand} <tema> (ou anexa/responde uma FOTO!)\n` +
+            `Atalho rápido: *${config.memeCommand} rapido <tema>* (FLUX 3 Klein)\nEx.: ${config.memeCommand} dia de segunda-feira`
+        );
+        return;
+      }
+      // @menções chegam como número: troca pelo nome antes de mandar para a IA
+      const temaEfetivo = (await resolveMentionNames(msg, tema)) || 'a foto que mandaram';
+      console.log(`🤖 [${chatName}] ${userName}: ${config.memeCommand} ${temaEfetivo}${photoPath ? ' (com foto)' : ''}${imageModel ? ` [${imageModel}]` : ''}`);
+      await handleMeme(msg, userName, chat, temaEfetivo, senderId(msg), photoPath, imageModel);
+    },
+  },
+  // ===== !Figurinha / !Sticker — foto (+ legenda opcional) vira sticker grátis; só texto gera via IA + ComfyUI =====
+  {
+    name: 'figurinha',
+    match: (lower) => lower === config.figurinhaCommand || lower.startsWith(config.figurinhaCommand + ' ') || lower === '!sticker' || lower.startsWith('!sticker '),
+    async run(ctx) {
+      const { msg, text, lower, chat, userName, chatName } = ctx;
+      if (await refuseBlocked(ctx, 'figurinha', config.figurinhaCommand)) return;
+      const matchedCmd = lower.startsWith('!sticker') ? '!sticker' : config.figurinhaCommand;
+      const rawArg = text.slice(matchedCmd.length).trim();
+      const photoPath = await downloadCommandImage(msg, '!Figurinha');
+      const extracted = photoPath ? { model: null, rest: rawArg } : extractModelPrefix(rawArg, IMAGE_SHORTCUTS);
+      const arg = await resolveMentionNames(msg, extracted.rest);
+      const imageModel = extracted.model;
+
+      if (!arg && !photoPath) {
+        await replyWithMention(
+          msg,
+          `🏷️ ${userName}, anexa/responde uma foto com *${config.figurinhaCommand}* (opcional: texto em cima), ou manda *${config.figurinhaCommand} <tema>* pra eu criar uma do zero.`
+        );
+        return;
+      }
+
+      console.log(`🏷️ [${chatName}] ${userName}: ${matchedCmd}${arg ? ' ' + arg : ''}${photoPath ? ' (com foto)' : ''}${imageModel ? ` [${imageModel}]` : ''}`);
+      await handleFigurinha(msg, userName, chat, arg, senderId(msg), photoPath, imageModel);
+    },
+  },
+  // ===== !Musica / !Música — IA compõe letra + ACE-Step 1.5 (ComfyUI) canta em MP3 =====
+  {
+    name: 'musica',
+    match: (lower) => lower === config.musicaCommand || lower.startsWith(config.musicaCommand + ' ') || lower === '!música' || lower.startsWith('!música '),
+    async run(ctx) {
+      const { msg, text, lower, chat, userName, chatName } = ctx;
+      if (await refuseBlocked(ctx, 'musica', config.musicaCommand)) return;
+      const matchedCmd = lower.startsWith('!música') ? '!música' : config.musicaCommand;
+      const rawArg = text.slice(matchedCmd.length).trim();
+      console.log(`🎵 [${chatName}] ${userName}: ${matchedCmd}${rawArg ? ' ' + rawArg : ''}`);
+      await handleMusica(msg, userName, chat, rawArg, senderId(msg));
+    },
+  },
+  // ===== !Video / !Vídeo — Wan 2.2 14B (ComfyUI) gera MP4 a partir de descrição =====
+  {
+    name: 'video',
+    match: (lower) => lower === config.videoCommand || lower.startsWith(config.videoCommand + ' ') || lower === '!vídeo' || lower.startsWith('!vídeo '),
+    async run(ctx) {
+      const { msg, text, lower, chat, userName, chatName } = ctx;
+      if (await refuseBlocked(ctx, 'video', config.videoCommand)) return;
+      const matchedCmd = lower.startsWith('!vídeo') ? '!vídeo' : config.videoCommand;
+      const rawArg = text.slice(matchedCmd.length).trim();
+      const parsed = video.parseVideoOptions(rawArg);
+      parsed.prompt = await resolveMentionNames(msg, parsed.prompt); // @número → nome
+
+      // 📸 Foto anexada (ou respondida/quoted) → o vídeo começa NA foto e anima quem está nela
+      const photoPath = await downloadCommandImage(msg, '!Video', { forComfy: true });
+
+      if (!parsed.prompt && !photoPath) {
+        await replyWithMention(
+          msg,
+          `🎬 ${userName}, descreva a cena pro vídeo: *${config.videoCommand} <cena>*\n` +
+            `📸 Ou mande uma *foto* com *${config.videoCommand} <o que acontece>* na legenda (ou responda a uma foto) — o vídeo começa na foto\n` +
+            `Atalhos opcionais: *hq* (mais qualidade, mais demorado), *horizontal*, *vertical*\n` +
+            `Ex.: ${config.videoCommand} um cachorro de terno bebendo café num escritório`
+        );
+        return;
+      }
+      const sizeTag = photoPath ? 'proporção da foto' : `${parsed.width}x${parsed.height}`;
+      console.log(
+        `🎬 [${chatName}] ${userName}: ${matchedCmd} [${parsed.fastMode ? 'rapido' : 'hq'}, ${sizeTag}]` +
+          `${photoPath ? ' (com foto)' : ''} ${parsed.prompt || '(sem texto)'}`
+      );
+      await handleVideo(msg, userName, chat, { ...parsed, photoPath });
+    },
+  },
+];
+
+module.exports = { commands };

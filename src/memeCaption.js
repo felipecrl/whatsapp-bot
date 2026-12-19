@@ -83,17 +83,21 @@ async function burnCaption(imagePath, caption) {
   // Arial Black é larga: ~0.68em por caractere em média (estimativa segura)
   const sizeFor = (size) => Math.floor(maxW / (size * 0.68));
 
-  // No máx 3 linhas — reduz a fonte se precisar
-  let size = Math.max(32, Math.round(width / 21)); // 1024 → 48px
+  // Tenta caber em até 2 linhas primeiro (visual mais limpo); só cai pra 3 linhas se for longa
+  let size = Math.max(30, Math.round(width / 22)); // 1024 → 46px
   let lines = wrap(text, sizeFor(size));
-  while (lines.length > 3 && size > 30) {
+  while (lines.length > 2 && size > 32) {
+    size -= 2;
+    lines = wrap(text, sizeFor(size));
+  }
+  while (lines.length > 3 && size > 26) {
     size -= 2;
     lines = wrap(text, sizeFor(size));
   }
   lines = balance(lines, sizeFor(size));
 
-  const lh = Math.round(size * 1.22);
-  const top = Math.round(height * 0.045);
+  const lh = Math.round(size * 1.18);
+  const top = Math.round(height * 0.032);
   const strokeW = Math.max(3, Math.round(size / 8));
   const texts = lines
     .map(

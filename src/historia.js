@@ -17,42 +17,50 @@ function stripDevice(jid) {
 }
 
 /**
- * Mensagens de HOJE no grupo (fuso local), normalizadas:
+ * Mensagens de HOJE no grupo vindas do WhatsApp (fuso local), normalizadas:
  * { id, autor, nome, texto, hora, ts } — ignora as respostas do próprio bot.
+ * Busca aos poucos (200 → 500 → ... → limit) e para assim que alcança mensagens de ontem:
+ * pedir 5000 de uma vez carregava semanas de histórico na aba a cada comando.
+ * `cachedName(autor)` evita consultar o contato de quem já tem nome conhecido.
  */
-async function todayMessages(chat, limit = 5000) {
-  const all = await chat.fetchMessages({ limit });
-
+async function todayMessages(chat, limit = 5000, { cachedName = () => '' } = {}) {
   const inicioDoDia = new Date();
   inicioDoDia.setHours(0, 0, 0, 0);
+  const inicioMs = inicioDoDia.getTime();
+
+  let all = [];
+  const etapas = [200, 500, 1000, 2000, 5000].filter((n) => n < limit).concat(limit);
+  for (const lim of etapas) {
+    all = await chat.fetchMessages({ limit: lim });
+    const maisAntiga = all.reduce((min, m) => Math.min(min, m.timestamp * 1000), Infinity);
+    if (all.length < lim || maisAntiga < inicioMs) break; // acabou o histórico ou já chegou em ontem
+  }
 
   const nomes = new Map();
   const msgs = [];
   const mediaMsgs = [];
 
   for (const m of all) {
-    if (m.timestamp * 1000 < inicioDoDia.getTime()) continue; // só hoje
+    if (m.timestamp * 1000 < inicioMs) continue; // só hoje
     if (m.fromMe) continue; // ignora o bot
 
     // ⚠️ Em grupo, m.from é o grupo; o remetente real é m.author
     const autor = stripDevice(m.author || m.from);
-    let nome;
-    if (nomes.has(autor)) {
-      nome = nomes.get(autor);
-    } else {
+    let nome = nomes.get(autor) || cachedName(autor) || (m._data && m._data.notifyName) || '';
+    if (!nome) {
       try {
         nome = (await m.getContact()).pushname || 'Alguém';
       } catch {
         nome = 'Alguém';
       }
-      if (nome !== 'Alguém') nomes.set(autor, nome);
     }
+    if (nome !== 'Alguém') nomes.set(autor, nome);
 
     const id = m.id && m.id._serialized ? m.id._serialized : undefined;
     const texto = (m.body || '').trim().replace(/\s+/g, ' ');
     const hora = new Date(m.timestamp * 1000).toTimeString().slice(0, 5);
     if (texto) msgs.push({ id, autor, nome, texto, hora, ts: m.timestamp });
-    else mediaMsgs.push({ id, autor, ts: m.timestamp });
+    else mediaMsgs.push({ id, autor, nome, ts: m.timestamp });
   }
 
   return { msgs, mediaCount: mediaMsgs.length, mediaMsgs };
