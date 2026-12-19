@@ -48,6 +48,8 @@ e o bot consulta a **IA local (Ollama)** e responde no grupo, mencionando quem p
 | `!Comandos` | Todos | Ajuda: lista os comandos disponíveis (**livre, não consome cota**) |
 | `!Grupos` | ⚠️ **Só o dono do bot** | Lista os grupos onde o bot está (nome, ID e nº de membros) — útil para preencher `ALLOWED_GROUPS` |
 
+> 🙅 `!Meme` e `!Video` **com foto** recusam pedidos de nudez, roupa íntima ou sexo (não gastam cota), com qualquer modelo de IA: a trava fica no código, antes e depois da IA (`src/commands/media.js`). Montagem que põe uma pessoa real em cena íntima é crime (Código Penal, art. 216-B). Roupa de praia (sunga, biquíni) passa.
+
 > `!Resumo`, `!Zoa`, `!Duelo`, `!Quiz` e `!Meme` também consomem 1 uso da cota diária de quem chamar (`!Comandos`, `!Clima`, `!Mega`, `!10seg` e `!Votação` não).
 >
 > 🎉 O bot também dá **boas-vindas quando alguém entra no grupo** e faz **choro falso quando alguém sai** (mensagens fixas, sem IA — desligue com `WELCOME_GOODBYE=false`).
@@ -96,6 +98,18 @@ e o bot consulta a **IA local (Ollama)** e responde no grupo, mencionando quem p
    ```env
    OLLAMA_MODEL=<o-id-listado-acima>
    ```
+   Versão sem censura do Qwen 3.8 27B (mesma qualidade e tamanho; responde palavrão e humor negro): no Windows, `ollama pull orcarouter/Qwen3.8-27B-Uncensored:q4_K_M` e depois crie uma cópia com a aceleração do modelo oficial (`draft_num_predict 4`; sem ela fica ~2× mais lento):
+   ```
+   FROM orcarouter/Qwen3.8-27B-Uncensored:q4_K_M
+   PARAMETER draft_num_predict 4
+   PARAMETER temperature 1
+   PARAMETER top_k 20
+   PARAMETER top_p 0.95
+   PARAMETER min_p 0
+   PARAMETER repeat_penalty 1
+   PARAMETER presence_penalty 0
+   ```
+   (salve como `Modelfile` e rode `ollama create qwen3.8-27b-sem-censura -f Modelfile`; use `OLLAMA_MODEL=qwen3.8-27b-sem-censura`).
 
 5. **Rodar o bot**
    ```bash

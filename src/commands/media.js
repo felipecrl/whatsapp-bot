@@ -82,9 +82,42 @@ const MEME_SYSTEM_PROMPT_PHOTO =
   'Regras visuais críticas: a pessoa de image 1 tem que continuar reconhecível. Você NÃO vê a foto, então não descreva o rosto e não mude ' +
   'o cabelo, a barba ou o que ela já usa no rosto (óculos, óculos escuros, brincos), a menos que o pedido peça: nada de "remove the glasses", "unobstructed face" ou "wide eyes"; ' +
   'descreva só a roupa, a ação, os objetos e o lugar. Não ACRESCENTE nada que cubra o rosto (máscara, viseira ou capacete fechado). ' +
+  'NUNCA tire a roupa da pessoa nem a deixe nua, de roupa íntima ou em cena sensual ou sexual. ' +
   'Enquadre a pessoa da cintura para cima, com o rosto grande e nítido no centro ou na metade de baixo (corpo inteiro só se o pedido exigir), ' +
   'com a parte de cima simples (céu, parede ou fundo desfocado) para a legenda. ' +
   'TERMINE SEMPRE o campo "prompt" com: ", no text, no letters, no words, no watermark".';
+
+/*
+ * Foto de pessoa real + nudez, roupa íntima ou sexo: o bot não faz, com nenhum modelo de IA.
+ * Montagem que põe alguém real em cena íntima é crime (Código Penal, art. 216-B), e um modelo de
+ * texto sem censura obedece quase tudo — por isso a trava fica no código, antes e depois da IA.
+ */
+const INTIMATE_REQUEST_RE = new RegExp(
+  [
+    'pelad[oa]s?', 'nu[as]?', 'seminu[as]?', 'sem roupas?', 'tir\\w* (a|as|sua|suas) roupas?', 'despi\\w*', 'desnud\\w*',
+    'cuecas?', 'calcinhas?', 'sutia', 'lingerie', 'fio dental', 'topless', 'sexo', 'sexual\\w*', 'sexy',
+    'transa(r|ndo)?', 'porn\\w*', 'erotic\\w*', 'sensual', 'nude', 'naked', 'undress\\w*', 'strip ?tease',
+  ]
+    .map((t) => `\\b${t}\\b`)
+    .join('|')
+);
+const INTIMATE_PROMPT_RE =
+  /\b(naked|nude|nudity|topless|bottomless|undress\w*|underwear|lingerie|panties|thong|bra|boxer shorts|boxer briefs|(?<!swim )(?<!swimming )briefs|strip(s|ping|ped)? (off|naked|down)|remov\w* (his|her|their) (clothes|clothing|shirt|pants)|sexual\w*|sexy|erotic\w*|seductive|sensual)\b/i;
+
+function stripAccents(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+/** O pedido (em português ou inglês) pede nudez, roupa íntima ou sexo? */
+function isIntimateRequest(text) {
+  return INTIMATE_REQUEST_RE.test(stripAccents(text));
+}
+/** O prompt em inglês que a IA escreveu para editar a foto deixa a pessoa nua, de roupa íntima ou em cena sexual? */
+function isIntimatePrompt(prompt) {
+  return INTIMATE_PROMPT_RE.test(String(prompt || ''));
+}
+function intimateRefusal(userName) {
+  return `🙅 ${userName}, foto de gente de verdade pelada, de roupa íntima ou em cena de sexo eu não faço — nem de zoeira. Manda outra ideia que eu capricho (e sua cota continua intacta).`;
+}
 
 /** Extrai {caption, prompt} da resposta da IA — tolera cercas de código e texto extra. */
 function parseMemeAI(raw, fallbackTema) {
@@ -126,6 +159,11 @@ function parseMemeAI(raw, fallbackTema) {
 }
 
 async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, imageModel = null) {
+  if (photoPath && isIntimateRequest(tema)) {
+    console.log(`🙅 !Meme com foto recusado para ${userName}: pedido íntimo`);
+    await replyWithMention(msg, intimateRefusal(userName));
+    return;
+  }
   // Limite de usos/dia por PESSOA (admin/dono é ilimitado)
   if (await refuseNoQuota(msg, userName)) return;
 
@@ -143,6 +181,10 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
       const sysPrompt = photoPath ? MEME_SYSTEM_PROMPT_PHOTO : MEME_SYSTEM_PROMPT;
       const raw = await askAI(`Tema solicitado no grupo: "${tema}"`, { systemPrompt: sysPrompt });
       const { caption, prompt } = parseMemeAI(raw, tema);
+      if (photoPath && isIntimatePrompt(prompt)) {
+        console.log(`🙅 !Meme com foto recusado para ${userName}: a IA escreveu uma edição íntima`);
+        return { refused: true };
+      }
       const imagePath = trackTempFile(msg, path.join(
         config.comfyui.outputDir,
         `meme-${Date.now()}-${Math.floor(Math.random() * 1e6)}.png`
@@ -163,6 +205,10 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
     }
   });
 
+  if (result && result.refused) {
+    await replyWithMention(msg, intimateRefusal(userName));
+    return;
+  }
   if (result && result.offline) {
     await replyWithMention(msg, comfyOfflineMessage(userName));
     return;
@@ -524,6 +570,11 @@ const PHOTO_VIDEO_DEFAULT_PROMPT =
  * Pedido que muda a foto (roupa, cenário...): a IA gera {edit, motion}; o FLUX 3 Klein edita antes de animar.
  */
 async function handleVideo(msg, userName, chat, { prompt, fastMode, width, height, photoPath = null }) {
+  if (photoPath && isIntimateRequest(prompt)) {
+    console.log(`🙅 !Video com foto recusado para ${userName}: pedido íntimo`);
+    await replyWithMention(msg, intimateRefusal(userName));
+    return;
+  }
   if (await refuseNoQuota(msg, userName)) return;
 
   // Foto: 14B se instalado no ComfyUI, senão 5B (VIDEO_PHOTO_MODEL)
@@ -557,6 +608,10 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
         );
         editPrompt = plan.edit;
         videoPrompt = plan.motion;
+        if (isIntimatePrompt(editPrompt) || isIntimatePrompt(videoPrompt)) {
+          console.log(`🙅 !Video com foto recusado para ${userName}: a IA escreveu uma edição íntima`);
+          return { refused: true };
+        }
         if (!videoPrompt || videoPrompt.length < 10) {
           // IA recusou (pedido sexual) ou respondeu fora do formato: só dá vida à foto
           editPrompt = '';
@@ -595,6 +650,10 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
     }
   });
 
+  if (result && result.refused) {
+    await replyWithMention(msg, intimateRefusal(userName));
+    return;
+  }
   if (result && result.offline) {
     await replyWithMention(msg, comfyOfflineMessage(userName));
     return;
