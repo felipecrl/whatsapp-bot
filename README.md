@@ -133,9 +133,9 @@ Pelo WhatsApp: mande `!Grupos` (como **dono**) em qualquer grupo e o bot manda *
 
 ## Painel
 
-Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. O painel mostra:
+Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. As abas ficam no menu lateral (no celular, no botão ☰), e o tema segue o sistema ou fica claro ou escuro pelo botão no pé do menu. O painel mostra:
 
-- **Agora:** o que o bot está fazendo, qual modelo está na GPU (e quando sai dela), a VRAM do servidor, a fila de pedidos com a etapa de cada um (ex.: "ComfyUI: gerando") e os números do dia.
+- **Agora:** o que o bot está fazendo, os números do dia, a GPU e a RAM do servidor (ícones que se enchem conforme o uso, a VRAM dividida entre a IA de texto e o ComfyUI e um gráfico dos últimos 30 min), qual modelo está na GPU (e quando sai dela), a fila de pedidos com a etapa de cada um (ex.: "ComfyUI: gerando") e os pedidos por hora e por comando.
 - **Histórico:** os últimos 300 pedidos (quem pediu, onde, quanto esperou na fila, quanto usou a GPU, a velocidade da IA e se deu certo). Clique num pedido para ver as linhas de log dele. Fica guardado em `data/painel-historico.json`.
 - **Logs:** o terminal do bot ao vivo, com filtro de avisos e erros.
 - **Grupos:** onde o bot responde e quais comandos cada grupo pode usar, pelo nome do grupo; conversas diretas e boas-vindas.

@@ -225,11 +225,13 @@ function get(id) {
 function dayKey(ts) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE }).format(new Date(ts));
 }
+const hourFormat = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hour: 'numeric', hourCycle: 'h23' });
+const hourOf = (ts) => Number(hourFormat.format(new Date(ts))) % 24;
 
 /** Números de hoje (fuso de São Paulo), sem contar as tarefas internas. */
 function todayStats() {
   const today = dayKey(Date.now());
-  const stats = { total: 0, ok: 0, failed: 0, refused: 0, running: 0, gpuMs: 0, byCommand: {} };
+  const stats = { total: 0, ok: 0, failed: 0, refused: 0, running: 0, gpuMs: 0, byCommand: {}, byHour: Array(24).fill(0), hour: hourOf(Date.now()) };
   for (const r of records) {
     if (r.system || dayKey(r.createdAt) !== today) continue;
     stats.total += 1;
@@ -240,6 +242,7 @@ function todayStats() {
     if (r.gpu && r.gpu.startedAt && r.gpu.endedAt) stats.gpuMs += r.gpu.endedAt - r.gpu.startedAt;
     const key = r.command.toLowerCase();
     stats.byCommand[key] = (stats.byCommand[key] || 0) + 1;
+    stats.byHour[hourOf(r.createdAt)] += 1;
   }
   return stats;
 }

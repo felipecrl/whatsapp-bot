@@ -196,12 +196,32 @@ async function namesFor(ids) {
   return out;
 }
 
+// ===== Histórico de VRAM e RAM do servidor (os gráficos da aba Agora) =====
+// Uma amostra a cada 10 s, também com o painel fechado, para o gráfico já abrir com os últimos 30 min.
+const HW_EVERY_MS = 10000;
+const HW_KEEP = 180;
+const hwHistory = []; // [quando, VRAM em uso (MB), RAM em uso (MB)]; null = servidor sem resposta
+const mb = (bytes) => Math.round(bytes / 1048576);
+function noteHardware(status) {
+  const now = Date.now();
+  const last = hwHistory[hwHistory.length - 1];
+  if (last && now - last[0] < HW_EVERY_MS - 1500) return;
+  const g = status && status.ok ? status.gpu : null;
+  const r = status && status.ok ? status.ram : null;
+  hwHistory.push([now, g && g.vramTotal ? mb(g.vramTotal - g.vramFree) : null, r && r.total ? mb(r.total - r.free) : null]);
+  if (hwHistory.length > HW_KEEP) hwHistory.splice(0, hwHistory.length - HW_KEEP);
+}
+function sampleHardware() {
+  return cached('comfy', 1500, () => comfy.getStatus()).then(noteHardware, () => noteHardware(null));
+}
+
 // ===== Respostas da API =====
 async function buildState() {
   const [iaServer, comfyServer] = await Promise.all([
     cached('ia', 1500, () => ai.getServerStatus()),
     cached('comfy', 1500, () => comfy.getStatus()),
   ]);
+  noteHardware(comfyServer);
   const activity = ai.getActivity();
   const loaded = iaServer.ok ? iaServer.running : [];
   // o llama-swap tira o modelo da GPU depois de `ttl` segundos sem pedidos (estimativa: conta
@@ -233,6 +253,7 @@ async function buildState() {
       unloadedForMedia: activity.unloadedForMedia,
     },
     comfy: { server: hostOf(config.comfyui.baseUrl), ...comfyServer },
+    hardware: { everyMs: HW_EVERY_MS, history: hwHistory },
     today: tasks.todayStats(),
     recent: tasks.list(12),
   };
@@ -657,6 +678,8 @@ function startPainel(client) {
   server.listen(port, host, () => {
     const shown = isLoopback(host) ? 'localhost' : host === '0.0.0.0' || host === '::' ? os.hostname() : host;
     console.log(`🖥️  Painel: http://${shown}:${port}${password ? ' (com senha)' : ' (só neste Mac)'}`);
+    sampleHardware();
+    setInterval(sampleHardware, HW_EVERY_MS).unref();
   });
   if (server.unref) server.unref();
   return server;

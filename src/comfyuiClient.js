@@ -420,6 +420,8 @@ async function getStatus() {
             name: String(gpu.name || '').replace(/^cuda:\d+\s*/, '').replace(/\s*:.*$/, ''),
             vramTotal: Number(gpu.vram_total) || 0,
             vramFree: Number(gpu.vram_free) || 0,
+            // reservada pelo PyTorch do ComfyUI; o resto da VRAM em uso é a IA de texto e os contextos CUDA
+            vramComfy: Number(gpu.torch_vram_total) || 0,
           }
         : null,
       ram: { total: Number(sys.ram_total) || 0, free: Number(sys.ram_free) || 0 },
