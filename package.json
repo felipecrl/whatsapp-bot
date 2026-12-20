@@ -2,6 +2,7 @@
   "name": "whatsapp-pesquisa-bot",
   "version": "1.0.0",
   "description": "Bot de WhatsApp que responde ao comando !Pesquisa usando IA local (llama-swap no servidor Ubuntu)",
+  "license": "MIT",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

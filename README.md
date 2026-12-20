@@ -206,3 +206,7 @@ src/*.js                 integrações: ai (llama-swap), comfyuiClient, memeComf
 ```
 
 **Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota.
+
+## Licença
+
+[MIT](LICENSE). A fonte das legendas do `!Meme` (Archivo Black, em `assets/fonts/`) tem licença própria, a [SIL Open Font License](assets/fonts/OFL.txt).
