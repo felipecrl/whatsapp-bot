@@ -9,7 +9,23 @@ const { readGroupToday } = require('../core/history');
 const { refuseBlocked } = require('../core/permissions');
 const { enqueue } = require('../core/queue');
 const { consumeQuota, refuseNoQuota } = require('../core/quota');
+const prompts = require('../core/prompts');
 const { getMentionedIds, normName, replyWithMention, sendToChat, senderId } = require('../core/whatsapp');
+
+// Prompt do !Quiz (o painel edita). A mensagem leva só o tema; o formato fica aqui no prompt.
+prompts.define('quiz', {
+  label: '!Quiz',
+  group: 'Jogos',
+  help: 'Recebe o tema pedido (ou "Tema livre"). O jogo aceita como certa a "resposta" do JSON.',
+  json: ['pergunta', 'resposta'],
+  sample: 'Tema: "futebol brasileiro"',
+  text:
+    'Você é um gerador de perguntas de quiz de cultura geral para um grupo de WhatsApp. ' +
+    'Gere UMA pergunta divertida e objetiva, com resposta única e curta. ' +
+    'Se vier um tema, a pergunta é SOBRE esse tema; em "Tema livre", escolha o assunto (contexto brasileiro é bem-vindo). ' +
+    'Responda SOMENTE com JSON válido, sem markdown e sem texto extra, no formato ' +
+    '{"pergunta":"...","resposta":"...resposta curta e canônica..."}',
+});
 
 // ===== Timers de apuração do !Votação e !Impostor (um por chat) =====
 const votacaoTimers = new Map(); // chatJid → NodeJS.Timeout
@@ -283,15 +299,7 @@ const commands = [
       await msg.reply(`🧠 ${userName}, preparando a pergunta...`);
       const result = await enqueue(async () => {
         try {
-          const raw = await askAI(
-            tema
-              ? `Gere UMA pergunta de cultura geral SOBRE O TEMA "${tema}" para um grupo de WhatsApp (divertida, objetiva, com resposta única e curta). Responda SOMENTE com JSON válido no formato {"pergunta":"...","resposta":"...resposta curta e canônica..."}, sem markdown.`
-              : `Gere UMA pergunta de cultura geral divertida para um grupo de WhatsApp (contexto brasileiro é bem-vindo), com resposta única e curta. Responda SOMENTE com JSON válido no formato {"pergunta":"...","resposta":"...resposta curta e canônica..."}, sem markdown.`,
-            {
-              systemPrompt:
-                'Você é um gerador de perguntas de quiz. Responda APENAS com o objeto JSON pedido, sem texto extra.',
-            }
-          );
+          const raw = await askAI(tema ? `Tema: "${tema}"` : 'Tema livre', { systemPrompt: prompts.get('quiz') });
           const m = String(raw).match(/\{[\s\S]*\}/);
           if (!m) throw new Error('JSON não encontrado na resposta da IA');
           const parsed = JSON.parse(m[0]);

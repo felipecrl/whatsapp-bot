@@ -2,6 +2,7 @@
 /** Quais comandos cada grupo pode usar (GROUP_COMMANDS) e a resposta de "não liberado aqui". */
 
 const config = require('../config');
+const tasks = require('./tasks');
 const { chatId, replyWithMention } = require('./whatsapp');
 
 // ===== Permissões de comandos por grupo (GROUP_COMMANDS no .env) =====
@@ -68,6 +69,7 @@ function blockedCommandMessage(msg, userName, cmdLabel) {
  */
 async function refuseBlocked({ msg, userName, chatName }, key, cmdLabel) {
   if (commandAllowed(msg, key)) return false;
+  tasks.refuse('comando bloqueado neste grupo');
   console.log(`🤖 [${chatName}] ${userName}: ${cmdLabel} (não liberado neste grupo)`);
   await replyWithMention(msg, blockedCommandMessage(msg, userName, cmdLabel));
   return true;

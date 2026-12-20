@@ -1,4 +1,5 @@
 const config = require('./config');
+const tasks = require('./core/tasks');
 
 /**
  * IA de texto: llama-swap no servidor Ubuntu (AI_BASE_URL, ex.: http://meu-servidor:8080/v1), no
@@ -60,16 +61,40 @@ async function getLoadedModels() {
   }
 }
 
-function logLoaded(startedAt) {
+// Para o painel: quando o bot falou com o modelo pela última vez (o llama-swap tira o modelo da
+// GPU depois de `ttl` segundos parado) e como foi a última resposta
+let lastUseAt = 0;
+let lastResult = null;
+
+/** Anota a resposta da IA no pedido e no painel: tokens gerados e velocidade. */
+function noteResult(json, startedAt, coldSince, model) {
+  const usage = json.usage || {};
+  const timings = json.timings || {};
+  lastResult = {
+    at: Date.now(),
+    model,
+    tokens: Number(usage.completion_tokens) || null,
+    tps: Number(timings.predicted_per_second) ? Math.round(timings.predicted_per_second * 10) / 10 : null,
+    sec: Math.round((Date.now() - (coldSince || startedAt)) / 100) / 10,
+    coldLoad: !!coldSince,
+  };
+  tasks.aiCall(lastResult);
+}
+
+function logLoaded(startedAt, model = config.ai.model) {
   const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
-  console.log(`✅ Swap → llama-swap: "${config.ai.model}" carregado e respondeu em ${sec}s`);
+  console.log(`✅ Swap → llama-swap: "${model}" carregado e respondeu em ${sec}s`);
 }
 
 /** Se o modelo ainda não está na GPU, avisa no log e devolve a hora do início (para medir a carga). */
-async function noteColdLoad() {
+async function noteColdLoad(model) {
   const loaded = await getLoadedModels();
-  if (!Array.isArray(loaded) || loaded.includes(config.ai.model)) return null;
-  console.log(`🔄 Swap → llama-swap: carregando "${config.ai.model}" na GPU...`);
+  if (!Array.isArray(loaded) || loaded.includes(model)) {
+    tasks.stage(`IA de texto (${model})`);
+    return null;
+  }
+  console.log(`🔄 Swap → llama-swap: carregando "${model}" na GPU...`);
+  tasks.stage(`Carregando ${model} na GPU`);
   return Date.now();
 }
 
@@ -78,9 +103,9 @@ async function noteColdLoad() {
  * template (chat_template_kwargs). 'low'/'medium' não têm equivalente no llama.cpp: o modelo pensa
  * no padrão dele, e a repetição sem raciocínio do askAI cobre o caso de ele gastar o teto pensando.
  */
-function buildBody({ systemPrompt, question, maxTokens, effort }) {
+function buildBody({ model, systemPrompt, question, maxTokens, effort }) {
   return {
-    model: config.ai.model,
+    model,
     temperature: config.ai.temperature,
     max_tokens: maxTokens,
     stream: false,
@@ -99,13 +124,13 @@ function cleanContent(raw) {
 }
 
 /** Dica para os erros HTTP que têm causa conhecida na configuração. */
-function httpHint(status, body) {
+function httpHint(status, body, model = config.ai.model) {
   if (status === 401) return ' — chave recusada: confira AI_API_KEY no .env';
   if (status === 403 && /host/i.test(body)) {
     return ' — chame o servidor pelo nome liberado em STRATA_ALLOWED_HOSTS (ex.: http://meu-servidor:8080/v1 em AI_BASE_URL)';
   }
   if ((status === 400 || status === 404) && /model|handler/i.test(body)) {
-    return ` — o modelo "${config.ai.model}" existe no servidor? Confira AI_MODEL (npm run models)`;
+    return ` — o modelo "${model}" existe no servidor? Confira AI_MODEL (npm run models)`;
   }
   return '';
 }
@@ -130,13 +155,15 @@ async function askAI(
     systemPrompt = config.systemPrompt,
     maxTokens = config.ai.maxTokens,
     reasoningEffort = null,
+    model = null, // outro modelo só nesta chamada (o "Testar" do painel); padrão: AI_MODEL
   } = {}
 ) {
-  if (!config.ai.model) {
+  const modelName = model || config.ai.model;
+  if (!modelName) {
     throw new Error('AI_MODEL não definido no arquivo .env');
   }
 
-  const coldSince = await noteColdLoad();
+  const coldSince = await noteColdLoad(modelName);
 
   const totalTentativas = maxRetries + 1;
   let ultimoErro = null;
@@ -145,6 +172,7 @@ async function askAI(
   let tetoTentativa = maxTokens;
   let effort = reasoningEffort;
   for (let tentativa = 1; tentativa <= totalTentativas; tentativa++) {
+    const tentativaInicio = Date.now();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -152,13 +180,13 @@ async function askAI(
       const res = await fetch(`${config.ai.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(buildBody({ systemPrompt, question, maxTokens: tetoTentativa, effort })),
+        body: JSON.stringify(buildBody({ model: modelName, systemPrompt, question, maxTokens: tetoTentativa, effort })),
         signal: controller.signal,
       });
 
       if (!res.ok) {
         const body = await res.text().catch(() => '');
-        ultimoErro = new Error(`A IA respondeu HTTP ${res.status}: ${body.slice(0, 200)}${httpHint(res.status, body)}`);
+        ultimoErro = new Error(`A IA respondeu HTTP ${res.status}: ${body.slice(0, 200)}${httpHint(res.status, body, modelName)}`);
         if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
           ultimoErro.noRetry = true;
         }
@@ -166,6 +194,8 @@ async function askAI(
       }
 
       const json = await res.json();
+      lastUseAt = Date.now();
+      if (coldSince) tasks.stage(`IA de texto (${modelName})`);
       const escolha = json.choices?.[0];
       const conteudo = cleanContent(escolha?.message?.content);
       const truncada = escolha?.finish_reason === 'length';
@@ -194,11 +224,13 @@ async function askAI(
           '⚠️  A IA estourou o teto de tokens em todas as tentativas; ' +
           'devolvendo a melhor resposta gerada (pode estar incompleta).'
         );
-        if (coldSince) logLoaded(coldSince);
+        if (coldSince) logLoaded(coldSince, modelName);
+        noteResult(json, tentativaInicio, coldSince, modelName);
         return resposta;
       }
 
-      if (coldSince) logLoaded(coldSince);
+      if (coldSince) logLoaded(coldSince, modelName);
+      noteResult(json, tentativaInicio, coldSince, modelName);
       return conteudo;
     } catch (err) {
       ultimoErro =
@@ -272,6 +304,7 @@ async function unloadModel(nextTarget = 'ComfyUI') {
   }
   const nomes = Array.isArray(loaded) ? loaded.join(', ') : config.ai.model;
   console.log(`🔄 Swap [llama-swap → ${nextTarget}]: descarregando "${nomes}"...`);
+  tasks.stage('Tirando a IA de texto da GPU');
   const startedAt = Date.now();
   try {
     const res = await fetch(`${rootUrl()}/api/models/unload`, {
@@ -295,6 +328,14 @@ async function unloadModel(nextTarget = 'ComfyUI') {
 
 /** Lista os modelos do servidor (para conferir o AI_MODEL). Lança erro com o motivo se não der. */
 async function listModels() {
+  return (await listModelsDetailed()).map((m) => m.id);
+}
+
+/**
+ * O mesmo, com o que o painel mostra de cada modelo: contexto, se raciocina, se vê imagens e se
+ * está aberto agora. Só os campos conhecidos (o llama-swap também devolve detalhes do servidor).
+ */
+async function listModelsDetailed() {
   let res;
   try {
     res = await fetch(`${config.ai.baseUrl}/models`, { headers: authHeaders(), signal: AbortSignal.timeout(8000) });
@@ -307,7 +348,15 @@ async function listModels() {
     throw new Error(`HTTP ${res.status}${res.status === 401 ? ' (chave errada ou faltando em AI_API_KEY)' : ''}`);
   }
   const json = await res.json();
-  return (json.data || []).map((m) => m.id);
+  return (json.data || [])
+    .filter((m) => m && m.id)
+    .map((m) => ({
+      id: String(m.id),
+      context: Number(m.context_length || (m.meta && m.meta.n_ctx)) || null,
+      reasoning: !!(m.reasoning && m.reasoning.supported_efforts) || (Array.isArray(m.tags) && m.tags.includes('reasoning')),
+      vision: !!(m.capabilities && m.capabilities.vision),
+      state: m.status && m.status.value ? String(m.status.value) : null,
+    }));
 }
 
 /**
@@ -330,10 +379,19 @@ async function checkServer() {
 async function warmUp() {
   if (!unloadedForMedia) return false;
   unloadedForMedia = false;
+  return loadModel();
+}
+
+/**
+ * Abre o AI_MODEL na GPU agora, se ele ainda não estiver lá (o painel chama ao trocar de modelo,
+ * pela fila da GPU). Um pedido de 1 token basta: o llama-swap troca o modelo sozinho.
+ */
+async function loadModel() {
   if (!config.ai.model) return false;
   const loaded = await getLoadedModels();
   if (!Array.isArray(loaded) || loaded.includes(config.ai.model)) return false;
   const startedAt = Date.now();
+  tasks.stage(`Carregando ${config.ai.model} na GPU`);
   try {
     const res = await fetch(`${config.ai.baseUrl}/chat/completions`, {
       method: 'POST',
@@ -349,10 +407,12 @@ async function warmUp() {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     await res.text().catch(() => '');
+    lastUseAt = Date.now();
     logLoaded(startedAt);
     return true;
   } catch (e) {
     console.log(`⚠️  Não consegui pré-carregar a IA de texto (${e.message}); ela carrega no próximo pedido`);
+    tasks.fail(`não carregou (${e.message})`);
     return false;
   }
 }
@@ -362,4 +422,43 @@ function needsWarmUp() {
   return unloadedForMedia;
 }
 
-module.exports = { askAI, unloadModel, listModels, checkServer, warmUp, needsWarmUp };
+/**
+ * Para o painel: o que o llama-swap tem aberto agora ({ model, state, ttl }) — nunca lança.
+ * O /running também traz a linha de comando e os caminhos do servidor; só passamos o necessário.
+ */
+async function getServerStatus() {
+  try {
+    const res = await fetch(`${rootUrl()}/running`, { headers: authHeaders(), signal: AbortSignal.timeout(3000) });
+    if (res.status === 401) return { ok: false, error: 'o servidor recusou a chave (AI_API_KEY)' };
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const json = await res.json();
+    const running = (Array.isArray(json.running) ? json.running : []).map((m) => ({
+      model: String(m.model || m.name || '?'),
+      state: String(m.state || '?'),
+      ttl: Number(m.ttl) || 0,
+    }));
+    return { ok: true, running };
+  } catch (e) {
+    if (e.name === 'TimeoutError') return { ok: false, error: 'sem resposta em 3s (servidor desligado?)' };
+    if (isConnectionError(e)) return { ok: false, error: `sem conexão (${e.cause?.code || e.message})` };
+    return { ok: false, error: e.message };
+  }
+}
+
+/** Para o painel: última conversa do bot com a IA e se ele tirou o modelo para gerar mídia. */
+function getActivity() {
+  return { lastUseAt, lastResult, unloadedForMedia };
+}
+
+module.exports = {
+  askAI,
+  unloadModel,
+  listModels,
+  listModelsDetailed,
+  checkServer,
+  warmUp,
+  loadModel,
+  needsWarmUp,
+  getServerStatus,
+  getActivity,
+};

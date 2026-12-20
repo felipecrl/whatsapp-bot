@@ -7,6 +7,7 @@
  */
 const config = require('../config');
 const { GROUP_COMMAND_DEFS, groupAllowedKeys } = require('../core/permissions');
+const tasks = require('../core/tasks');
 const { chatId, replyWithMention } = require('../core/whatsapp');
 
 const ORDER = [
@@ -77,7 +78,11 @@ async function handleUnknown(ctx) {
 /** Roda o primeiro comando que casar com a mensagem. ctx = { msg, text, lower, chat, isGroup, userName, chatName }. */
 async function dispatch(ctx) {
   for (const cmd of COMMANDS) {
-    if (cmd.match(ctx.lower, ctx.text)) return cmd.run(ctx);
+    if (!cmd.match(ctx.lower, ctx.text)) continue;
+    // registro para o painel: o comando como foi digitado, quem pediu e onde
+    const [word, ...rest] = ctx.text.split(/\s+/);
+    const info = { command: word, args: rest.join(' '), user: ctx.userName, chat: ctx.chatName };
+    return tasks.track(info, () => cmd.run(ctx));
   }
   return handleUnknown(ctx);
 }

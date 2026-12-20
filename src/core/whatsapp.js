@@ -2,6 +2,7 @@
 /** Ajudantes de WhatsApp: guardião da aba (waRun), envio seguro (respostas nunca viram comando), menções, ids e quem é admin. */
 
 const config = require('../config');
+const settings = require('./settings');
 
 // 🩺 Auto-recuperação da aba do WhatsApp Web (criado em createBot)
 let wa = null;
@@ -146,9 +147,11 @@ function normalizeAdminId(id) {
   if (!s.includes('@')) return `${s.replace(/\D/g, '')}@c.us`;
   return stripDevice(s);
 }
-const adminIds = new Set(config.adminIds.map(normalizeAdminId));
+let adminIds = new Set(config.adminIds.map(normalizeAdminId));
+let adminClient = null;
 
 async function resolveAdminIds(client) {
+  adminClient = client;
   if (!adminIds.size || typeof client.getContactLidAndPhone !== 'function') return;
   try {
     const before = adminIds.size;
@@ -162,6 +165,13 @@ async function resolveAdminIds(client) {
     console.warn(`⚠️  ADMIN_IDS: não consegui buscar os IDs @lid dos admins (${err.message})`);
   }
 }
+
+// O painel mudou os admins: refaz a lista e busca de novo a forma @lid de cada um
+settings.onChange((key) => {
+  if (key !== 'ADMIN_IDS') return;
+  adminIds = new Set(config.adminIds.map(normalizeAdminId));
+  if (adminClient) resolveAdminIds(adminClient).catch(() => {});
+});
 
 function isAdmin(msg) {
   if (msg.fromMe) return true;

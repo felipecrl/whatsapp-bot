@@ -4,11 +4,12 @@
 const path = require('path');
 const config = require('../config');
 const RateLimiter = require('../rateLimiter');
+const tasks = require('./tasks');
 const { isAdmin, replyWithMention, senderId } = require('./whatsapp');
 
 const rateLimiter = new RateLimiter(
-  path.join(__dirname, '..', 'data', 'rate-limits.json'),
-  config.rateLimit.maxPerDay
+  path.join(__dirname, '..', '..', 'data', 'rate-limits.json'), // data/ na raiz do projeto
+  () => config.rateLimit.maxPerDay // lida na hora: o painel muda a cota com o bot rodando
 );
 
 // ===== Cota =====
@@ -84,8 +85,14 @@ function quotaExceededMessage(userName, msg = null) {
  */
 async function refuseNoQuota(msg, userName) {
   if (hasQuota(msg)) return false;
+  tasks.refuse(msg._quotaBlockedByPending ? 'pedido anterior ainda na fila' : 'sem cota hoje');
   await replyWithMention(msg, quotaExceededMessage(userName, msg));
   return true;
 }
 
-module.exports = { refuseNoQuota, consumeQuota, quotaStatusText, rateLimiter, releaseQuota };
+/** Pedidos de uma pessoa reservados agora (na fila ou gerando), para o painel. */
+function pendingFor(sender) {
+  return pendingQuota.get(sender) || 0;
+}
+
+module.exports = { refuseNoQuota, consumeQuota, pendingFor, quotaStatusText, rateLimiter, releaseQuota };

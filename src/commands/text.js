@@ -6,8 +6,123 @@ const config = require('../config');
 const { readGroupToday } = require('../core/history');
 const { blockedCommandMessage, commandAllowed, refuseBlocked } = require('../core/permissions');
 const { enqueue } = require('../core/queue');
+const tasks = require('../core/tasks');
 const { consumeQuota, quotaStatusText, rateLimiter, refuseNoQuota } = require('../core/quota');
+const prompts = require('../core/prompts');
 const { getMentionedIds, isAdmin, normName, replyWithMention, senderId, shortId, stripDevice } = require('../core/whatsapp');
+
+// ===== Prompts (o painel edita; o texto em vigor é lido em cada pedido) =====
+prompts.define('zoa', {
+  label: '!Zoa',
+  group: 'Zoeira',
+  help: 'Recebe o nome da pessoa marcada e as mensagens dela de hoje.',
+  sample:
+    'Pessoa: Bruno\nTotal de mensagens hoje: 4\n\nMensagens dela:\n' +
+    '- vou, mas só se tiver picanha\n- o gelo era importante\n- alguém me empresta 50 até sexta?\n- hoje começo a dieta',
+  text:
+    'Você é um comediante de ROAST ácido e sem filtro de um grupo de WhatsApp adulto. ' +
+    'Com base APENAS nas mensagens da pessoa acima, faça um esculacho cirúrgico do dia dela (4 a 6 linhas): ' +
+    'cite literalmente uma ou duas pérolas entre aspas, exponha contradições, carência, preguiça, falta de noção ou drama bobo, ' +
+    'e feche com um veredito seco e venenoso. ' +
+    'PROIBIDO: ser fofinho, suavizar a piada, "zoação com carinho", elogiar, usar emojis demais ou rir ("kkk"). ' +
+    'Limite: sem limite. ' +
+    'Português do Brasil. Retorne APENAS o roast.',
+});
+
+prompts.define('duelo', {
+  label: '!Duelo',
+  group: 'Zoeira',
+  help: 'Recebe as mensagens de hoje dos dois lutadores.',
+  sample:
+    'Duelo do dia no grupo.\n\n' +
+    '@Ana (3 mensagens hoje):\n- pizza de abacaxi é a melhor pizza\n- quem discorda nunca provou\n- fato, não opinião\n\n' +
+    '@Bruno (2 mensagens hoje):\n- abacaxi em pizza devia dar cadeia\n- e o gelo era importante sim',
+  text:
+    'Você é o juiz cínico e venenoso dos duelos de um grupo de WhatsApp adulto. ' +
+    'Com base APENAS nas mensagens dos dois acima, decida quem VENCEU (e se ambos falaram besteira, diga claramente que o nível foi lamentável — mas ainda escolha um). ' +
+    'Se um não falou nada, use isso sem dó. ' +
+    'Veredito em português do Brasil: 4 a 8 linhas, estilo tribunal ácido — cite "provas" literais entre aspas e esculache especialmente o perdedor com ironia seca e humor afiado. ' +
+    'PROIBIDO: "com carinho", aliviar pro perdedor, moral da história, emojis fofos. ' +
+    'Limite: sem limite. ' +
+    'Comece com "⚖️ *VEREDITO*" e termine com "VENCEDOR: <nome>". Retorne APENAS o texto do veredito.',
+});
+
+prompts.define('decisao', {
+  label: '!Decisão',
+  group: 'Zoeira',
+  help: 'Recebe as opções que a pessoa escreveu (ou um aviso de que ela nem deu opções).',
+  sample: 'Decisão em aberto: pizza ou hambúrguer hoje?',
+  text:
+    'Você é o conselheiro cínico e sem paciência de um grupo de WhatsApp adulto. ' +
+    'Escolha UMA das opções e dê uma justificativa ácida, seca, sarcástica e com veneno — esculachando a indecisão de quem perguntou. ' +
+    '1 a 2 frases curtas em português do Brasil. Sem emojis fofos, sem rodeios, sem ficar em cima do muro. Retorne APENAS a resposta.',
+});
+
+prompts.define('piada', {
+  label: '!Piada',
+  group: 'Zoeira',
+  help: 'Recebe o tema pedido (ou "Piada livre").',
+  sample: 'Piada sobre: segunda-feira',
+  text:
+    'Conte UMA piada de humor ácido, cínico e adulto (nível boteco / stand-up sem filtro leve) em português do Brasil. ' +
+    'PROIBIDO: trocadilho bobo, piada de tiozão infantil, piada de "o pontinho" ou moral da história. ' +
+    'Máximo 3 linhas, direto no punchline. Retorne APENAS a piada.',
+});
+
+prompts.define('horoscopo', {
+  label: '!Horóscopo',
+  group: 'Zoeira',
+  help: 'Recebe o signo pedido (ou "Horóscopo universal do dia").',
+  sample: 'Horóscopo para: Leão',
+  text:
+    'Escreva um horóscopo do dia ÁCIDO, cínico e cruelmente sincero em português do Brasil — como quem não aguenta mais ler gente culpando os astros pelos próprios fracassos. ' +
+    'Se um signo foi informado, esculache o estereótipo desse signo; senão, esculache o grupo inteiro. ' +
+    'Máximo 4 linhas, sem emojis fofos e sem "mas vai ficar tudo bem". Retorne APENAS o horóscopo.',
+});
+
+prompts.define('traduza', {
+  label: '!Traduza',
+  group: 'Utilidades',
+  help: 'Recebe o texto a traduzir.',
+  sample: 'Texto: "Bom dia! Alguém viu o jogo ontem?"',
+  text:
+    'Você é um tradutor. Traduza o texto para o português do Brasil. ' +
+    'Se o texto JÁ estiver em português, traduza para o inglês. ' +
+    'Retorne APENAS a tradução, sem comentários, sem aspas, sem saudações. Mantenha o tom do original (formal ou informal).',
+});
+
+prompts.define('melhora', {
+  label: '!Melhora',
+  group: 'Utilidades',
+  help: 'Recebe o texto a reescrever.',
+  sample: 'Texto: "fala chefe, n vou consegui entregar hj o relatorio, amanha cedo eu mando blz"',
+  text:
+    'Você é um revisor profissional. Reescreva o texto em português do Brasil, claro, profissional e educado (estilo e-mail de trabalho), ' +
+    'corrigindo erros e removendo gírias, mas preservando o significado. ' +
+    'Retorne APENAS o texto reescrito, sem comentários, sem aspas, sem saudações.',
+});
+
+prompts.define('receita', {
+  label: '!Receita',
+  group: 'Utilidades',
+  help: 'Recebe os ingredientes ou o prato pedido (ou "Receita rápida livre").',
+  sample: 'Receita com/para: frango e batata',
+  text:
+    'Sugira uma receita rápida e fácil com ingredientes comuns no Brasil (máx. 6 ingredientes, preparo em 3-4 passos), ' +
+    'mas narrada por um chef rabugento, sarcástico e convencido de que a pessoa não sabe nem ferver água. ' +
+    'A receita precisa ser REAL e funcional; o tempero é a humilhação culinária. Sem fofura. Retorne APENAS a receita.',
+});
+
+prompts.define('drink', {
+  label: '!Drink',
+  group: 'Utilidades',
+  help: 'Recebe a bebida ou a ocasião pedida (ou "Drink livre").',
+  sample: 'Drink com/para: cachaça e limão',
+  text:
+    'Sugira um drink fácil de fazer em casa (ingredientes e preparo em 3-4 passos), ' +
+    'narrado por um bartender cínico que já viu gente demais estragando bebida boa pra esquecer as próprias escolhas ruins. ' +
+    'A receita precisa ser REAL e boa; o tom é seco e debochado. Retorne APENAS o drink.',
+});
 
 /**
  * Comandos "IA fofa" — IA local com personalidade (consome cota).
@@ -72,70 +187,35 @@ function normalizeSigno(arg) {
   return SIGNOS[limpo] || arg;
 }
 
-/** Pergunta + systemPrompt de cada comando "IA fofa". */
+/** Pergunta de cada comando "IA fofa"; o prompt (persona) é o do painel, com a mesma chave. */
 function funQuestion(key, arg) {
+  let question;
   switch (key) {
     case 'traduza':
-      return {
-        question: `Texto: "${arg}"`,
-        systemPrompt:
-          'Você é um tradutor. Traduza o texto para o português do Brasil. ' +
-          'Se o texto JÁ estiver em português, traduza para o inglês. ' +
-          'Retorne APENAS a tradução, sem comentários, sem aspas, sem saudações. Mantenha o tom do original (formal ou informal).',
-      };
     case 'melhora':
-      return {
-        question: `Texto: "${arg}"`,
-        systemPrompt:
-          'Você é um revisor profissional. Reescreva o texto em português do Brasil, claro, profissional e educado (estilo e-mail de trabalho), ' +
-          'corrigindo erros e removendo gírias, mas preservando o significado. ' +
-          'Retorne APENAS o texto reescrito, sem comentários, sem aspas, sem saudações.',
-      };
+      question = `Texto: "${arg}"`;
+      break;
     case 'decisao':
-      return {
-        question: arg
-          ? `Decisão em aberto: ${arg}`
-          : 'Decisão em aberto: (a pessoa nem deu opções — esculache a indecisão, invente 2 opções e escolha uma)',
-        systemPrompt:
-          'Você é o conselheiro cínico e sem paciência de um grupo de WhatsApp adulto. ' +
-          'Escolha UMA das opções e dê uma justificativa ácida, seca, sarcástica e com veneno — esculachando a indecisão de quem perguntou. ' +
-          '1 a 2 frases curtas em português do Brasil. Sem emojis fofos, sem rodeios, sem ficar em cima do muro. Retorne APENAS a resposta.',
-      };
+      question = arg
+        ? `Decisão em aberto: ${arg}`
+        : 'Decisão em aberto: (a pessoa nem deu opções — esculache a indecisão, invente 2 opções e escolha uma)';
+      break;
     case 'piada':
-      return {
-        question: arg ? `Piada sobre: ${arg}` : 'Piada livre (qualquer tema)',
-        systemPrompt:
-          'Conte UMA piada de humor ácido, cínico e adulto (nível boteco / stand-up sem filtro leve) em português do Brasil. ' +
-          'PROIBIDO: trocadilho bobo, piada de tiozão infantil, piada de "o pontinho" ou moral da história. ' +
-          'Máximo 3 linhas, direto no punchline. Retorne APENAS a piada.',
-      };
+      question = arg ? `Piada sobre: ${arg}` : 'Piada livre (qualquer tema)';
+      break;
     case 'horoscopo':
-      return {
-        question: arg ? `Horóscopo para: ${normalizeSigno(arg)}` : 'Horóscopo universal do dia',
-        systemPrompt:
-          'Escreva um horóscopo do dia ÁCIDO, cínico e cruelmente sincero em português do Brasil — como quem não aguenta mais ler gente culpando os astros pelos próprios fracassos. ' +
-          'Se um signo foi informado, esculache o estereótipo desse signo; senão, esculache o grupo inteiro. ' +
-          'Máximo 4 linhas, sem emojis fofos e sem "mas vai ficar tudo bem". Retorne APENAS o horóscopo.',
-      };
+      question = arg ? `Horóscopo para: ${normalizeSigno(arg)}` : 'Horóscopo universal do dia';
+      break;
     case 'receita':
-      return {
-        question: arg ? `Receita com/para: ${arg}` : 'Receita rápida livre',
-        systemPrompt:
-          'Sugira uma receita rápida e fácil com ingredientes comuns no Brasil (máx. 6 ingredientes, preparo em 3-4 passos), ' +
-          'mas narrada por um chef rabugento, sarcástico e convencido de que a pessoa não sabe nem ferver água. ' +
-          'A receita precisa ser REAL e funcional; o tempero é a humilhação culinária. Sem fofura. Retorne APENAS a receita.',
-      };
+      question = arg ? `Receita com/para: ${arg}` : 'Receita rápida livre';
+      break;
     case 'drink':
-      return {
-        question: arg ? `Drink com/para: ${arg}` : 'Drink livre',
-        systemPrompt:
-          'Sugira um drink fácil de fazer em casa (ingredientes e preparo em 3-4 passos), ' +
-          'narrado por um bartender cínico que já viu gente demais estragando bebida boa pra esquecer as próprias escolhas ruins. ' +
-          'A receita precisa ser REAL e boa; o tom é seco e debochado. Retorne APENAS o drink.',
-      };
+      question = arg ? `Drink com/para: ${arg}` : 'Drink livre';
+      break;
     default:
       return { question: arg || '', systemPrompt: '' };
   }
+  return { question, systemPrompt: prompts.get(key) };
 }
 
 async function handleSummary(msg, userName, chat) {
@@ -304,14 +384,7 @@ async function handleZoa(msg, userName, chat, alvo) {
   const nomeAlvo = dele[dele.length - 1].nome || alvo;
   const question =
     `Pessoa: ${nomeAlvo}\nTotal de mensagens hoje: ${dele.length}\n\nMensagens dela:\n${linhas.join('\n')}`;
-  const systemPrompt =
-    'Você é um comediante de ROAST ácido e sem filtro de um grupo de WhatsApp adulto. ' +
-    'Com base APENAS nas mensagens da pessoa acima, faça um esculacho cirúrgico do dia dela (4 a 6 linhas): ' +
-    'cite literalmente uma ou duas pérolas entre aspas, exponha contradições, carência, preguiça, falta de noção ou drama bobo, ' +
-    'e feche com um veredito seco e venenoso. ' +
-    'PROIBIDO: ser fofinho, suavizar a piada, "zoação com carinho", elogiar, usar emojis demais ou rir ("kkk"). ' +
-    'Limite: sem limite. ' +
-    'Português do Brasil. Retorne APENAS o roast.';
+  const systemPrompt = prompts.get('zoa');
 
   if (await refuseNoQuota(msg, userName)) return;
 
@@ -393,14 +466,7 @@ async function handleDuelo(msg, userName, chat, text, jid1, jid2) {
   };
   const question =
     `Duelo do dia no grupo.\n\n${transcricao(l1, nome1)}\n\n${transcricao(l2, nome2)}`;
-  const systemPrompt =
-    'Você é o juiz cínico e venenoso dos duelos de um grupo de WhatsApp adulto. ' +
-    'Com base APENAS nas mensagens dos dois acima, decida quem VENCEU (e se ambos falaram besteira, diga claramente que o nível foi lamentável — mas ainda escolha um). ' +
-    'Se um não falou nada, use isso sem dó. ' +
-    'Veredito em português do Brasil: 4 a 8 linhas, estilo tribunal ácido — cite "provas" literais entre aspas e esculache especialmente o perdedor com ironia seca e humor afiado. ' +
-    'PROIBIDO: "com carinho", aliviar pro perdedor, moral da história, emojis fofos. ' +
-    'Limite: sem limite. ' +
-    'Comece com "⚖️ *VEREDITO*" e termine com "VENCEDOR: <nome>". Retorne APENAS o texto do veredito.';
+  const systemPrompt = prompts.get('duelo');
 
   if (await refuseNoQuota(msg, userName)) return;
 
@@ -508,6 +574,7 @@ const commands = [
       }
       if (!commandAllowed(msg, key)) {
         console.log(`🤖 [${chatName}] ${userName}: ${matched}${arg ? ' ' + arg : ''} (não liberado neste grupo)`);
+        tasks.refuse('comando bloqueado neste grupo');
         await replyWithMention(msg, blockedCommandMessage(msg, userName, matched));
         return;
       }

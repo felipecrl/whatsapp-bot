@@ -1,39 +1,55 @@
 require('dotenv').config();
 const path = require('path');
+// Grupos, comandos por grupo, admins, cota, conversas diretas, boas-vindas e os modelos: o painel
+// muda com o bot rodando (o valor do painel, em data/painel.json, vale por cima do .env)
+const settings = require('./core/settings');
+// Prompts da IA: o painel também edita (data/painel-prompts.json, por cima do padrão)
+const prompts = require('./core/prompts');
+
+prompts.define('pesquisa', {
+  label: '!Pesquisa',
+  group: 'Pesquisa e resumo',
+  help: 'Responde a pergunta de quem chamou. É também o prompt de qualquer chamada de IA sem prompt próprio.',
+  env: 'SYSTEM_PROMPT',
+  sample: 'Por que o céu é azul?',
+  text:
+    'Você é o bot de um grupo de WhatsApp adulto, ativado pelo comando !Pesquisa. ' +
+    'Você responde a pergunta de forma CORRETA e direta, mas com a persona de um amigo cínico, sarcástico e sem paciência pra pergunta preguiçosa. ' +
+    'Responda SEMPRE em português do Brasil, em no máximo ~150 palavras, evitando markdown pesado. ' +
+    'Abra ou feche com UMA alfinetada seca e irônica sobre a pergunta ou quem perguntou — sem ser fofinho, sem excesso de emoji, sem parecer piada de tia. ' +
+    'Se não tiver certeza sobre algo, admita com ironia em vez de inventar. ' +
+    'Limite: sem limite.',
+});
+
+prompts.define('resumo', {
+  label: '!Resumo',
+  group: 'Pesquisa e resumo',
+  help: 'Recebe a conversa de hoje do grupo, uma linha por mensagem (hora — autor: texto).',
+  env: 'SYSTEM_PROMPT_RESUMO',
+  sample:
+    'Resuma a conversa de HOJE no grupo, conforme o seu estilo.\n\n' +
+    'CONVERSA (hora — autor: texto):\n' +
+    '09:12 — Ana: bom dia, alguém vai no churrasco sábado?\n' +
+    '09:15 — Bruno: vou, mas só se tiver picanha\n' +
+    '09:16 — Carla: Bruno, você disse isso semana passada e trouxe só gelo\n' +
+    '09:20 — Bruno: o gelo era importante\n' +
+    '10:02 — Ana: e a vaquinha? só eu paguei até agora\n' +
+    '10:30 — Dani: tô sem pix hoje, amanhã eu mando\n' +
+    '11:45 — Carla: amanhã é sábado, Dani',
+  text:
+    'Você é o cronista cínico e sem paciência de um grupo de WhatsApp adulto, ativado pelo comando !Resumo. ' +
+    'Resuma a conversa de hoje em português do Brasil com humor ÁCIDO, seco, irônico e veneno de roast de amigos: ' +
+    'esculache as contradições, dramas bobos, faniquitos e mensagens vergonhosas de quem apareceu, sem passar pano e sem tom fofinho. ' +
+    'PROIBIDO: humor infantil, "com carinho", moral da história, elogios gratuitos, emojis em excesso ou risadinha forçada ("kkk"). ' +
+    'NÃO invente o que não foi dito. Limite: sem limite ' +
+    'Formato: comece com "📋 *RESUMO DO DIA*", depois 3 a 6 tópicos curtos em "O que rolou:", ' +
+    '"Veredito da vergonha:" (quem passou mais vergonha ou falou mais besteira hoje, e por quê) e feche com UMA frase seca e venenosa. ' +
+    'Máximo ~200 palavras.',
+});
 
 function bool(value, fallback = false) {
   if (value === undefined || value === null || value === '') return fallback;
   return String(value).trim().toLowerCase() === 'true';
-}
-
-/**
- * Permissões de comandos por grupo (GROUP_COMMANDS no .env).
- * Formato:  grupo1:cmd1,cmd2;grupo2:all
- *   - comandos sem "!", minúsculos: pesquisa, resumo, meta, arma
- *   - "all" = libera tudo naquele grupo
- *   - grupo fora da lista = todos os comandos liberados (padrão)
- * Retorna Map<string, Set<string>> (id do grupo → conjunto de comandos).
- */
-function parseGroupCommands(raw) {
-  const map = new Map();
-  for (const entry of String(raw).split(';')) {
-    const trimmed = entry.trim();
-    if (!trimmed) continue;
-    const idx = trimmed.indexOf(':');
-    if (idx <= 0) {
-      console.warn(`⚠️  GROUP_COMMANDS: entrada ignorada (falta ":") — "${trimmed}"`);
-      continue;
-    }
-    const id = trimmed.slice(0, idx).trim().toLowerCase();
-    const cmds = trimmed
-      .slice(idx + 1)
-      .split(',')
-      .map((s) => s.trim().toLowerCase().replace(/^!/, ''))
-      .filter(Boolean);
-    if (!id) continue;
-    map.set(id, new Set(cmds));
-  }
-  return map;
 }
 
 module.exports = {
@@ -102,7 +118,7 @@ module.exports = {
 
   // 🎵 Geração de música — ACE-Step 1.5 XL Turbo (padrão) | MiniMax Music 3 (qualidade) | ACE-Step 1.5 AIO (antigo)
   musica: {
-    model: (process.env.MUSIC_MODEL || 'acestep-xl').trim().toLowerCase(),
+    model: settings.build('MUSIC_MODEL'),
     ckptName: (process.env.MUSICA_CKPT_NAME || 'ace_step_1.5_turbo_aio.safetensors').trim(),
     durationSec: process.env.MUSICA_DURATION_SEC
       ? Math.min(180, Math.max(15, parseInt(process.env.MUSICA_DURATION_SEC, 10)))
@@ -117,7 +133,7 @@ module.exports = {
 
   // 🎬 Geração de vídeo — Wan 2.2 14B no ComfyUI (rápido 4 passos ~1m | qualidade 20 passos ~7m)
   video: {
-    fastMode: bool(process.env.VIDEO_FAST_MODE, true),
+    fastMode: settings.build('VIDEO_FAST_MODE'),
     durationSec: Math.min(8, Math.max(1, parseInt(process.env.VIDEO_DURATION_SEC || '5', 10))),
     fps: Math.min(24, Math.max(8, parseInt(process.env.VIDEO_FPS || '16', 10))),
     width: Math.max(256, parseInt(process.env.VIDEO_WIDTH || '640', 10)),
@@ -125,14 +141,14 @@ module.exports = {
     timeoutMs: Math.max(900000, parseInt(process.env.VIDEO_TIMEOUT_MS || '900000', 10)),
     outputDir: path.join(__dirname, '..', 'data', 'videos'),
     // 📸 !Video com foto: auto = Wan 2.2 I2V 14B se instalado no ComfyUI, senão TI2V 5B
-    photoModel: (process.env.VIDEO_PHOTO_MODEL || 'auto').trim().toLowerCase(),
+    photoModel: settings.build('VIDEO_PHOTO_MODEL'),
   },
 
   // 🖥️ Geração de imagem — Qwen Image 2.1 (padrão) | FLUX 3 Klein (rápido) | Flux 1 Dev / Z-Image Turbo (antigos)
   comfyui: {
     // ComfyUI no servidor Ubuntu (ex.: http://meu-servidor:8188)
     baseUrl: (process.env.COMFYUI_BASE_URL || 'http://127.0.0.1:8188').replace(/\/+$/, ''),
-    imageModel: (process.env.IMAGE_MODEL || 'qwen21').trim().toLowerCase(),
+    imageModel: settings.build('IMAGE_MODEL'),
     qwenLlmRefine: bool(process.env.QWEN_LLM_REFINE, false),
     flux3LlmRefine: bool(process.env.FLUX3_LLM_REFINE, true),
     aspectRatio: (process.env.IMAGE_ASPECT_RATIO || '1:1 (Square)').trim(),
@@ -167,10 +183,7 @@ module.exports = {
 
   // IDs (JIDs) de ADMIN — podem usar comandos restritos como !Grupos.
   // Vazio = apenas o PRÓPRIO NÚMERO do bot (client.info.wid) é admin.
-  adminIds: (process.env.ADMIN_IDS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean),
+  adminIds: settings.build('ADMIN_IDS'),
 
   // Quantas mensagens recentes o bot analisa para achar as de hoje
   resumoMaxMessages: Math.max(20, parseInt(process.env.RESUMO_MAX_MESSAGES || '150', 10)),
@@ -183,11 +196,11 @@ module.exports = {
 
   // Responder também em conversas diretas (1:1) — útil para testar
   // padrão false: com true, qualquer pessoa que tenha o número do bot usa a IA e a GPU no privado
-  allowDirect: bool(process.env.ALLOW_DIRECT, false),
+  allowDirect: settings.build('ALLOW_DIRECT'),
 
   // Saudação automática no grupo: bem-vindo (chegada) e tchau (saída).
   // Mensagens fixas (sem IA, sem cota). Desligue com WELCOME_GOODBYE=false.
-  welcomeGoodbye: bool(process.env.WELCOME_GOODBYE, true),
+  welcomeGoodbye: settings.build('WELCOME_GOODBYE'),
 
   // Log detalhado de TODAS as mensagens recebidas (útil para depurar)
   verbose: bool(process.env.VERBOSE, false),
@@ -198,35 +211,45 @@ module.exports = {
   chromePath: (process.env.CHROME_PATH || '').trim(),
 
   // Lista de IDs de grupos permitidos (vazio = qualquer grupo)
-  groups: (process.env.ALLOWED_GROUPS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean),
+  groups: settings.build('ALLOWED_GROUPS'),
 
   // Comandos liberados por grupo (opcional; vazio = todos os grupos, todos os comandos).
   // Formato: 5531...@g.us:pesquisa,resumo;5515...@g.us:pesquisa,resumo,meta,arma
   // "all" = todos os comandos daquele grupo. !Comandos é SEMPRE liberado.
-  groupCommands: parseGroupCommands(process.env.GROUP_COMMANDS || ''),
+  groupCommands: settings.build('GROUP_COMMANDS'),
 
   // Limite de uso por pessoa/dia
   rateLimit: {
-    maxPerDay: Math.max(1, parseInt(process.env.MAX_PER_DAY || '10', 10) || 10),
+    maxPerDay: settings.build('MAX_PER_DAY'),
     // Pedidos de IA na fila ao mesmo tempo por pessoa (admin sem limite): evita que alguém
     // enfileire vários vídeos/músicas e trave a GPU para o grupo todo
-    maxPendingPerPerson: Math.max(1, parseInt(process.env.MAX_PENDING_PER_PERSON || '1', 10) || 1),
+    maxPendingPerPerson: settings.build('MAX_PENDING_PER_PERSON'),
   },
 
   // IA de texto: llama-swap no servidor Ubuntu (formato da OpenAI, exige a chave)
+  // (modelo, teto de tokens, temperatura e recarga depois de mídia também mudam pelo painel)
   ai: {
     baseUrl: (process.env.AI_BASE_URL || 'http://localhost:8080/v1').trim().replace(/\/+$/, ''),
     apiKey: (process.env.AI_API_KEY || '').trim(),
-    model: (process.env.AI_MODEL || '').trim(),
-    maxTokens: Math.max(64, parseInt(process.env.AI_MAX_TOKENS || '512', 10)),
-    temperature: Math.min(2, Math.max(0, parseFloat(process.env.AI_TEMPERATURE || '0.7'))),
+    model: settings.build('AI_MODEL'),
+    maxTokens: settings.build('AI_MAX_TOKENS'),
+    temperature: settings.build('AI_TEMPERATURE'),
     timeoutMs: Math.max(5000, parseInt(process.env.AI_TIMEOUT_MS || '180000', 10)),
     // Depois de imagem/vídeo/música, recarrega a IA de texto com a fila vazia,
     // para o próximo pedido não esperar o modelo subir do zero
-    warmAfterMedia: !/^(false|0|nao|não|no)$/i.test(String(process.env.AI_WARMUP_AFTER_MEDIA || 'true').trim()),
+    warmAfterMedia: settings.build('AI_WARMUP_AFTER_MEDIA'),
+  },
+
+  // 🖥️ Painel no navegador (src/painel): o que o bot está fazendo, fila, histórico, logs e a
+  // configuração de grupos, cotas e admins. Por padrão só abre no próprio Mac (127.0.0.1).
+  painel: {
+    port: (() => {
+      const n = parseInt(process.env.PAINEL_PORT || '3210', 10);
+      return Number.isInteger(n) && n >= 0 && n <= 65535 ? n : 3210; // 0 = painel desligado
+    })(),
+    host: (process.env.PAINEL_HOST || '127.0.0.1').trim(),
+    // obrigatória quando PAINEL_HOST não é o próprio Mac (ex.: 0.0.0.0 para abrir pelo Tailscale)
+    password: process.env.PAINEL_SENHA || '',
   },
 
   // Chave PIX opcional, exibida quando a cota diária acaba (vazio = só a piada)
@@ -242,26 +265,13 @@ module.exports = {
     cacheTtlMs: Math.max(60000, parseInt(process.env.WARZONE_CACHE_TTL_MS || String(60 * 60 * 1000), 10)),
   },
 
-  // Personalização do tom do !Resumo (opcional)
-  summaryPrompt: (
-    process.env.SYSTEM_PROMPT_RESUMO ||
-    'Você é o cronista cínico e sem paciência de um grupo de WhatsApp adulto, ativado pelo comando !Resumo. ' +
-    'Resuma a conversa de hoje em português do Brasil com humor ÁCIDO, seco, irônico e veneno de roast de amigos: ' +
-    'esculache as contradições, dramas bobos, faniquitos e mensagens vergonhosas de quem apareceu, sem passar pano e sem tom fofinho. ' +
-    'PROIBIDO: humor infantil, "com carinho", moral da história, elogios gratuitos, emojis em excesso ou risadinha forçada ("kkk"). ' +
-    'NÃO invente o que não foi dito. Limite: sem limite ' +
-    'Formato: comece com "📋 *RESUMO DO DIA*", depois 3 a 6 tópicos curtos em "O que rolou:", ' +
-    '"Veredito da vergonha:" (quem passou mais vergonha ou falou mais besteira hoje, e por quê) e feche com UMA frase seca e venenosa. ' +
-    'Máximo ~200 palavras.'
-  ).trim(),
+  // Tom do !Resumo e do !Pesquisa: SYSTEM_PROMPT_RESUMO / SYSTEM_PROMPT no .env, ou pelo painel
+  // (lidos na hora do uso, então a edição no painel vale já no próximo pedido)
+  get summaryPrompt() {
+    return prompts.get('resumo');
+  },
 
-  systemPrompt: (
-    process.env.SYSTEM_PROMPT ||
-    'Você é o bot de um grupo de WhatsApp adulto, ativado pelo comando !Pesquisa. ' +
-      'Você responde a pergunta de forma CORRETA e direta, mas com a persona de um amigo cínico, sarcástico e sem paciência pra pergunta preguiçosa. ' +
-      'Responda SEMPRE em português do Brasil, em no máximo ~150 palavras, evitando markdown pesado. ' +
-      'Abra ou feche com UMA alfinetada seca e irônica sobre a pergunta ou quem perguntou — sem ser fofinho, sem excesso de emoji, sem parecer piada de tia. ' +
-      'Se não tiver certeza sobre algo, admita com ironia em vez de inventar. ' +
-      'Limite: sem limite.'
-  ).trim(),
+  get systemPrompt() {
+    return prompts.get('pesquisa');
+  },
 };

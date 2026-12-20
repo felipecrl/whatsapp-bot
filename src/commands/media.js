@@ -15,7 +15,9 @@ const { readGroupToday } = require('../core/history');
 const { IMAGE_SHORTCUTS, MUSIC_SHORTCUTS, downloadCommandImage, extractModelPrefix, trackTempFile } = require('../core/media');
 const { refuseBlocked } = require('../core/permissions');
 const { enqueue } = require('../core/queue');
+const tasks = require('../core/tasks');
 const { consumeQuota, quotaStatusText, refuseNoQuota } = require('../core/quota');
+const prompts = require('../core/prompts');
 const { getMentionedIds, replyWithMention, resolveMentionNames, senderId, stripDevice, waRun } = require('../core/whatsapp');
 
 /**
@@ -161,6 +163,7 @@ function parseMemeAI(raw, fallbackTema) {
 async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, imageModel = null) {
   if (photoPath && isIntimateRequest(tema)) {
     console.log(`🙅 !Meme com foto recusado para ${userName}: pedido íntimo`);
+    tasks.refuse('pedido íntimo com foto');
     await replyWithMention(msg, intimateRefusal(userName));
     return;
   }
@@ -178,11 +181,12 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
   const result = await enqueue(async () => {
     try {
       await comfyClient.assertAvailable(); // antes de gastar a IA num meme que não vai sair
-      const sysPrompt = photoPath ? MEME_SYSTEM_PROMPT_PHOTO : MEME_SYSTEM_PROMPT;
+      const sysPrompt = prompts.get(photoPath ? 'meme-foto' : 'meme');
       const raw = await askAI(`Tema solicitado no grupo: "${tema}"`, { systemPrompt: sysPrompt });
       const { caption, prompt } = parseMemeAI(raw, tema);
       if (photoPath && isIntimatePrompt(prompt)) {
         console.log(`🙅 !Meme com foto recusado para ${userName}: a IA escreveu uma edição íntima`);
+        tasks.refuse('edição íntima de foto');
         return { refused: true };
       }
       const imagePath = trackTempFile(msg, path.join(
@@ -206,6 +210,7 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
   });
 
   if (result && result.refused) {
+    tasks.refuse('pedido íntimo com foto');
     await replyWithMention(msg, intimateRefusal(userName));
     return;
   }
@@ -277,7 +282,7 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
   const result = await enqueue(async () => {
     try {
       await comfyClient.assertAvailable();
-      const raw = await askAI(`Tema solicitado no grupo: "${arg}"`, { systemPrompt: MEME_SYSTEM_PROMPT });
+      const raw = await askAI(`Tema solicitado no grupo: "${arg}"`, { systemPrompt: prompts.get('meme') });
       const { caption, prompt } = parseMemeAI(raw, arg);
       const rawImagePath = trackTempFile(msg, path.join(
         config.comfyui.outputDir,
@@ -431,7 +436,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
       const styleProfile = musica.getStyleProfile(style);
       const contextoPrompt =
         `Estilo musical: ${style}\n` + `Guia do estilo "${style}": ${styleProfile.lyricGuide}\n` + pedidoTexto;
-      const sysPrompt = styleProfile.isJingle ? JINGLE_SYSTEM_PROMPT : MUSICA_SYSTEM_PROMPT;
+      const sysPrompt = prompts.get(styleProfile.isJingle ? 'jingle' : 'musica');
       // 1ª tentativa com raciocínio curto (letra melhor). Se a IA travar ou fugir do formato,
       // o plano B é a mesma IA sem raciocínio (~3s) — nunca mais a letra pronta genérica.
       let song = null;
@@ -559,6 +564,67 @@ function parsePhotoVideoPlan(raw) {
   return { edit: '', motion: text.replace(/^["'\s]+|["'\s]+$/g, '') };
 }
 
+// ===== Os prompts acima são os padrões: o painel edita, e os comandos leem o texto em vigor =====
+// (prompts.get) a cada pedido. `json` = campos que o código lê da resposta; `ask` = as opções de
+// askAI que o comando usa, repetidas no "Testar" do painel.
+prompts.define('meme', {
+  label: '!Meme e !Figurinha',
+  group: 'Mídia',
+  help: 'Sem foto. "caption" vira a legenda da imagem e "prompt" (em inglês) vai para o gerador de imagem.',
+  json: ['caption', 'prompt'],
+  sample: 'Tema solicitado no grupo: "o Bruno chegando no churrasco só com um saco de gelo"',
+  text: MEME_SYSTEM_PROMPT,
+});
+prompts.define('meme-foto', {
+  label: '!Meme com foto',
+  group: 'Mídia',
+  help: 'Com foto de uma pessoa. "prompt" é a instrução de edição da foto, em inglês.',
+  json: ['caption', 'prompt'],
+  sample: 'Tema solicitado no grupo: "astronauta na Lua segurando a bandeira do Brasil"',
+  text: MEME_SYSTEM_PROMPT_PHOTO,
+});
+prompts.define('musica', {
+  label: '!Musica',
+  group: 'Mídia',
+  help: 'Recebe o estilo, o guia do estilo e o pedido. "lyrics" usa as marcações [Verse] e [Chorus], que o gerador de música canta.',
+  json: ['title', 'lyrics'],
+  sample:
+    'Estilo musical: forro\n' +
+    `Guia do estilo "forro": ${musica.getStyleProfile('forro').lyricGuide}\n` +
+    'Pedido do usuário (siga à risca): o churrasco do Bruno que nunca sai do papel',
+  ask: { maxTokens: 8192, maxRetries: 0, reasoningEffort: 'low' },
+  text: MUSICA_SYSTEM_PROMPT,
+});
+prompts.define('jingle', {
+  label: '!Musica jingle',
+  group: 'Mídia',
+  help: 'O mesmo, quando o estilo é jingle (~22 s): só [Chorus], 4 a 6 linhas.',
+  json: ['title', 'lyrics'],
+  sample:
+    'Estilo musical: jingle\n' +
+    `Guia do estilo "jingle": ${musica.getStyleProfile('jingle').lyricGuide}\n` +
+    'Pedido do usuário (siga à risca): Borracharia do Zé, aberta 24 horas',
+  ask: { maxTokens: 8192, maxRetries: 0, reasoningEffort: 'low' },
+  text: JINGLE_SYSTEM_PROMPT,
+});
+prompts.define('video', {
+  label: '!Video',
+  group: 'Mídia',
+  help: 'Sem foto. Transforma o pedido num prompt em inglês para o Wan 2.2; a resposta é só esse texto.',
+  sample: 'Cena pedida: "um gato de óculos escuros surfando uma onda gigante"',
+  ask: { reasoningEffort: 'low', maxTokens: 600 },
+  text: VIDEO_SYSTEM_PROMPT,
+});
+prompts.define('video-foto', {
+  label: '!Video com foto',
+  group: 'Mídia',
+  help: '"edit" muda a foto antes de animar (roupa, cenário) e "motion" é o movimento do vídeo, os dois em inglês.',
+  json: ['edit', 'motion'],
+  sample: 'Pedido: "coloca ele com a camisa do Flamengo comemorando um gol no Maracanã"',
+  ask: { reasoningEffort: 'low', maxTokens: 800 },
+  text: VIDEO_FROM_PHOTO_SYSTEM_PROMPT,
+});
+
 const PHOTO_VIDEO_DEFAULT_PROMPT =
   'The photo comes to life with natural, subtle motion: people breathe, blink and move slightly, ' +
   'gentle slow camera push-in, keeping their exact faces and appearance';
@@ -573,6 +639,7 @@ const PHOTO_VIDEO_DEFAULT_PROMPT =
 async function handleVideo(msg, userName, chat, { prompt, fastMode, width, height, photoPath = null }) {
   if (photoPath && isIntimateRequest(prompt)) {
     console.log(`🙅 !Video com foto recusado para ${userName}: pedido íntimo`);
+    tasks.refuse('pedido íntimo com foto');
     await replyWithMention(msg, intimateRefusal(userName));
     return;
   }
@@ -602,7 +669,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
       } else if (photoPath) {
         const plan = parsePhotoVideoPlan(
           await askAI(`Pedido: "${prompt}"`, {
-            systemPrompt: VIDEO_FROM_PHOTO_SYSTEM_PROMPT,
+            systemPrompt: prompts.get('video-foto'),
             reasoningEffort: 'low',
             maxTokens: 800,
           })
@@ -611,6 +678,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
         videoPrompt = plan.motion;
         if (isIntimatePrompt(editPrompt) || isIntimatePrompt(videoPrompt)) {
           console.log(`🙅 !Video com foto recusado para ${userName}: a IA escreveu uma edição íntima`);
+          tasks.refuse('edição íntima de foto');
           return { refused: true };
         }
         if (!videoPrompt || videoPrompt.length < 10) {
@@ -621,7 +689,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
         console.log(`🎬 !Video com foto | edição: ${editPrompt || '(nenhuma)'} | movimento: ${videoPrompt}`);
       } else {
         videoPrompt = await askAI(`Cena pedida: "${prompt}"`, {
-          systemPrompt: VIDEO_SYSTEM_PROMPT,
+          systemPrompt: prompts.get('video'),
           reasoningEffort: 'low',
           maxTokens: 600,
         });
@@ -652,6 +720,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
   });
 
   if (result && result.refused) {
+    tasks.refuse('pedido íntimo com foto');
     await replyWithMention(msg, intimateRefusal(userName));
     return;
   }

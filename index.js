@@ -1,10 +1,22 @@
-// Horário em todo log (o terminal é o único registro do que aconteceu)
+// DNS do Tailscale no Mac: duas consultas simultâneas do mesmo nome atrasavam 5 s (src/core/dnsCache.js)
+require('./src/core/dnsCache').install();
+
+// Horário em todo log. Cada linha também vai para o painel (aba Logs) e, se foi escrita
+// durante um pedido, fica guardada junto dele (histórico do painel).
+const logBuffer = require('./src/core/logBuffer');
+const tasks = require('./src/core/tasks');
 for (const level of ['log', 'info', 'warn', 'error']) {
   const original = console[level].bind(console);
   console[level] = (...args) => {
     const now = new Date();
     const stamp = now.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     original(`[${stamp}]`, ...args);
+    try {
+      const text = logBuffer.push(level, args);
+      tasks.attachLog(level, text);
+    } catch {
+      /* o log do terminal nunca pode falhar por causa do painel */
+    }
   };
 }
 

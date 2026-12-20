@@ -125,11 +125,31 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
 
 ### Descobrir o ID do grupo (opcional)
 
-Para restringir o bot a grupos específicos, use o próprio bot (como **dono**): mande `!Grupos` em qualquer grupo e ele manda **no seu privado** (conversa com você mesmo) o nome + ID + nº de membros de cada grupo — nunca dentro do grupo. Copie os IDs e preencha `ALLOWED_GROUPS` no `.env`.
+O jeito mais fácil é a aba **Grupos** do [painel](#painel): ela lista os grupos pelo nome e você marca onde o bot responde.
+
+Pelo WhatsApp: mande `!Grupos` (como **dono**) em qualquer grupo e o bot manda **no seu privado** (conversa com você mesmo) o nome + ID + nº de membros de cada grupo — nunca dentro do grupo. Copie os IDs e preencha `ALLOWED_GROUPS` no `.env`.
 
 > `!Grupos` é admin-only: o bot só responde ao próprio número (ou aos IDs em `ADMIN_IDS`).
 
+## Painel
+
+Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. O painel mostra:
+
+- **Agora:** o que o bot está fazendo, qual modelo está na GPU (e quando sai dela), a VRAM do servidor, a fila de pedidos com a etapa de cada um (ex.: "ComfyUI: gerando") e os números do dia.
+- **Histórico:** os últimos 300 pedidos (quem pediu, onde, quanto esperou na fila, quanto usou a GPU, a velocidade da IA e se deu certo). Clique num pedido para ver as linhas de log dele. Fica guardado em `data/painel-historico.json`.
+- **Logs:** o terminal do bot ao vivo, com filtro de avisos e erros.
+- **Grupos:** onde o bot responde e quais comandos cada grupo pode usar, pelo nome do grupo; conversas diretas e boas-vindas.
+- **Cotas e admins:** a cota diária, quanto cada pessoa usou hoje (com "zerar a cota de hoje") e os admins.
+- **Modelos:** o modelo de texto (escolhido da lista do servidor, com contexto e se está na GPU), a temperatura, o teto de tokens, a recarga depois de mídia e os modelos padrão de imagem, música e vídeo. Ao trocar o modelo de texto com a fila vazia, o bot já o carrega na GPU.
+- **Prompts:** o texto de cada comando de IA (!Pesquisa, !Resumo, !Zoa, !Piada, !Meme, !Musica, !Video…). O **Testar** manda o texto, mesmo sem salvar, com uma mensagem de exemplo, para o modelo que você escolher; o teste entra na fila da GPU e não gasta a cota de ninguém. Nos prompts cuja resposta o bot lê em JSON (!Quiz, !Meme, !Musica, !Video com foto), o painel não deixa salvar sem os campos que o comando lê, e o teste avisa se a resposta veio fora do formato. As regras de segurança contra prompt injection entram sempre e não aparecem ali.
+
+O que você muda no painel vale na hora, sem reiniciar o bot, e fica em `data/painel.json` (opções) e `data/painel-prompts.json` (prompts), por cima do `.env` e do padrão do código. Cada opção e cada prompt mostram de onde vem o valor; "voltar ao .env" ou "restaurar o padrão" apagam o valor do painel. Na partida, o terminal avisa o que está vindo do painel.
+
+**Acesso:** por padrão o painel só abre no próprio Mac. Para abrir pelo celular via Tailscale, ponha no `.env` `PAINEL_HOST=0.0.0.0` e uma senha em `PAINEL_SENHA` (sem senha, o painel não abre fora do Mac) e acesse `http://<nome-do-mac>:3210`. `PAINEL_PORT=0` desliga o painel.
+
 ## Configuração (.env)
+
+Grupos, comandos por grupo, admins, cota, conversas diretas, boas-vindas, modelos (`AI_MODEL`, `AI_TEMPERATURE`, `AI_MAX_TOKENS`, `AI_WARMUP_AFTER_MEDIA`, `IMAGE_MODEL`, `MUSIC_MODEL`, `VIDEO_FAST_MODE`, `VIDEO_PHOTO_MODEL`) e prompts (`SYSTEM_PROMPT`, `SYSTEM_PROMPT_RESUMO` e os dos outros comandos) também mudam pelo [painel](#painel), sem reiniciar.
 
 Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por exemplo: um comando com nome errado no `GROUP_COMMANDS` (que ficaria bloqueado sem aviso), um grupo que não termina em `@g.us`, dois comandos com o mesmo nome ou texto no lugar de número. Uma URL inválida no `AI_BASE_URL` ou `COMFYUI_BASE_URL` impede o bot de subir, com a explicação. Também avisa se faltar a `AI_API_KEY` do llama-swap.
 
@@ -183,13 +203,16 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `AI_WARMUP_AFTER_MEDIA` | `true` | Depois de imagem/vídeo/música, com a fila vazia, já recarrega a IA de texto (o próximo pedido responde na hora em vez de esperar ~10s) |
 | `MAX_PENDING_PER_PERSON` | `1` | Pedidos de IA na fila ao mesmo tempo por pessoa (admin sem limite) |
 | `CHROME_PATH` | *(vazio)* | Navegador do WhatsApp Web. Vazio = Chrome for Testing do Puppeteer (recomendado). Trocar pode exigir escanear o QR de novo |
+| `PAINEL_PORT` | `3210` | Porta do [painel](#painel) (`0` desliga) |
+| `PAINEL_HOST` | `127.0.0.1` | Onde o painel escuta. `127.0.0.1` = só este Mac; `0.0.0.0` = também pela rede/Tailscale (exige `PAINEL_SENHA`) |
+| `PAINEL_SENHA` | *(vazio)* | Senha do painel. Obrigatória quando `PAINEL_HOST` não é o próprio Mac |
 
 > 🩺 **Auto-recuperação:** se a aba do WhatsApp Web morrer (log `Frame principal ... desconectado` / `detached Frame`), o bot reinicia o cliente sozinho com a sessão salva (sem QR) e reenvia a mídia que estava saindo. Só encerra se não conseguir reconectar após 3 tentativas.
 
 ## Estrutura do código
 
 ```
-index.js                 horário nos logs, erros soltos não derrubam o bot, chama createBot()
+index.js                 cache de DNS, horário nos logs (e cópia para o painel), erros soltos não derrubam o bot
 src/bot.js               cliente do WhatsApp (QR, reconexão, boas-vindas) e o filtro de cada mensagem
 src/commands/            os comandos, um arquivo por assunto
   index.js               ORDER: a ordem em que os comandos são testados + resposta a comando desconhecido
@@ -202,10 +225,15 @@ src/core/                o que os comandos compartilham
   whatsapp.js            envio seguro, menções, admins; quota.js (cota); queue.js (fila da GPU)
   permissions.js         GROUP_COMMANDS; media.js (fotos e arquivos temporários); history.js (mensagens do dia)
   configCheck.js         conferência do .env ao iniciar; housekeeping.js (limpezas)
+  settings.js            opções que o painel muda com o bot rodando (data/painel.json por cima do .env)
+  prompts.js             prompts da IA: cada comando registra o seu; o painel edita (data/painel-prompts.json)
+  tasks.js               registro de cada pedido para o painel (fila, etapa, tempos, logs); logBuffer.js (logs)
+  botStatus.js           estado do WhatsApp; dnsCache.js (consultas de DNS simultâneas atrasavam 5 s no Tailscale)
+src/painel/              o painel: server.js (servidor HTTP e API) e pagina.html (a página)
 src/*.js                 integrações: ai (llama-swap), comfyuiClient, memeComfyui, video, musica, warzone...
 ```
 
-**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota.
+**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample })` e passe `prompts.get(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel.
 
 ## Licença
 

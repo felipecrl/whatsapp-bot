@@ -8,10 +8,15 @@ const TIMEZONE = 'America/Sao_Paulo';
  * Persiste em JSON para não perder a contagem ao reiniciar o bot no mesmo dia.
  */
 class RateLimiter {
+  /** maxPerDay: número ou função (o painel muda a cota com o bot rodando). */
   constructor(file, maxPerDay) {
     this.file = file;
     this.maxPerDay = maxPerDay;
     this.data = this.#load();
+  }
+
+  get #max() {
+    return typeof this.maxPerDay === 'function' ? this.maxPerDay() : this.maxPerDay;
   }
 
   #load() {
@@ -50,7 +55,7 @@ class RateLimiter {
 
   /** true se a pessoa ainda pode usar o bot hoje */
   check(userId) {
-    return this.#entry(userId).count < this.maxPerDay;
+    return this.#entry(userId).count < this.#max;
   }
 
   /** Registra um uso. Retorna o total de usos hoje. */
@@ -63,7 +68,24 @@ class RateLimiter {
 
   /** Consultas restantes hoje (0..maxPerDay) */
   remaining(userId) {
-    return Math.max(0, this.maxPerDay - this.#entry(userId).count);
+    return Math.max(0, this.#max - this.#entry(userId).count);
+  }
+
+  /** Uso de hoje de cada pessoa: [{ id, count }] (para o painel). */
+  usageToday() {
+    const today = this.#today();
+    return Object.entries(this.data)
+      .filter(([, v]) => v && v.date === today && v.count > 0)
+      .map(([id, v]) => ({ id, count: v.count }));
+  }
+
+  /** Zera o uso de hoje de uma pessoa (pelo painel). Devolve true se ela tinha uso. */
+  resetToday(userId) {
+    const entry = this.data[userId];
+    if (!entry || entry.date !== this.#today() || !entry.count) return false;
+    delete this.data[userId];
+    this.#save();
+    return true;
   }
 }
 

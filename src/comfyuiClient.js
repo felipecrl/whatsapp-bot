@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
+const tasks = require('./core/tasks');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const WORKFLOWS_DIR = path.join(__dirname, 'workflows');
@@ -104,6 +105,7 @@ async function getMemoryStats() {
 /** Libera a VRAM e a RAM do ComfyUI após a geração para a IA de texto caber depois. */
 async function freeMemory(contextLabel = '') {
   const tag = contextLabel ? `ComfyUI/${contextLabel}` : 'ComfyUI';
+  tasks.stage('Liberando a VRAM do ComfyUI');
   const before = await getMemoryStats();
   const startedAt = Date.now();
   try {
@@ -224,7 +226,7 @@ async function cancelPrompt(promptId) {
  * - ComfyUI reiniciou/perdeu o job → erro na hora (antes esperava o prazo inteiro)
  * - ComfyUI/Tailscale sem responder por 45s seguidos → erro
  */
-async function waitForPrompt(promptId, timeoutMs) {
+async function waitForPrompt(promptId, timeoutMs, label = 'ComfyUI') {
   const POLL_MS = 1500;
   const MAX_QUEUE_WAIT_MS = 10 * 60 * 1000; // jobs de fora do bot na frente (ex.: alguém usando a UI)
   const NET_DOWN_MS = 45000;
@@ -259,7 +261,10 @@ async function waitForPrompt(promptId, timeoutMs) {
       // a cada ~6s confere a fila: começou a rodar? sumiu (ComfyUI reiniciou)?
       if (!entry && (polls % 4 === 0 || runningSince === null)) {
         const state = await queueState(promptId);
-        if (state === 'running' && runningSince === null) runningSince = Date.now();
+        if (state === 'running' && runningSince === null) {
+          runningSince = Date.now();
+          tasks.stage(`${label}: gerando`);
+        }
         if (state === null) {
           // pode ter acabado entre as duas consultas: confere o histórico mais uma vez
           const again = await httpJSON(`${baseUrl()}/api/history/${promptId}`, {}, 10000);
@@ -306,6 +311,8 @@ async function runWorkflowAndDownload({
     : '';
   const modelTag = modelLabel ? ` (${modelLabel})` : '';
   console.log(`🚀 Swap → ComfyUI${modelTag}: enviando workflow${memSummary}...`);
+  const stageLabel = `ComfyUI${modelTag}`;
+  tasks.stage(`${stageLabel}: enviando`);
   const execStartedAt = Date.now();
 
   // id escolhido aqui: dá para cancelar o job mesmo se a resposta do POST se perder
@@ -326,7 +333,8 @@ async function runWorkflowAndDownload({
       err.jobGone = true; // nem entrou na fila
       throw err;
     }
-    entry = await waitForPrompt(promptId, timeoutMs);
+    tasks.stage(`${stageLabel}: na fila`);
+    entry = await waitForPrompt(promptId, timeoutMs, stageLabel);
   } catch (err) {
     // job que falhou/estourou o tempo não pode continuar ocupando a GPU (nem travar os próximos)
     if (!err.jobGone) await cancelPrompt(promptId);
@@ -351,6 +359,7 @@ async function runWorkflowAndDownload({
 
   const execSec = ((Date.now() - execStartedAt) / 1000).toFixed(1);
   console.log(`📦 ComfyUI${modelTag}: concluído em ${execSec}s — baixando "${fileMeta.filename}"...`);
+  tasks.stage('Baixando o resultado do ComfyUI');
 
   const viewUrl =
     `${baseUrl()}/api/view?filename=${encodeURIComponent(fileMeta.filename)}` +
@@ -383,7 +392,48 @@ function cleanOldFiles(dir, maxAgeMs = 24 * 60 * 60 * 1000) {
   return removed;
 }
 
+/**
+ * Para o painel: ComfyUI no ar, versão, GPU (VRAM de todo o servidor, inclusive a da IA de
+ * texto) e a fila dele, separando os trabalhos do bot dos de outra pessoa (ex.: alguém na
+ * interface web do ComfyUI). Nunca lança.
+ */
+async function getStatus() {
+  try {
+    const [stats, queue] = await Promise.all([
+      httpJSON(`${baseUrl()}/system_stats`, {}, 3000),
+      httpJSON(`${baseUrl()}/queue`, {}, 3000).catch(() => null),
+    ]);
+    if (!stats.ok || !stats.body) return { ok: false, error: `HTTP ${stats.status}` };
+    const gpu = Array.isArray(stats.body.devices) ? stats.body.devices[0] : null;
+    const sys = stats.body.system || {};
+    const fromBot = (item) => !!(item && item[3] && item[3].client_id === 'whatsapp-bot');
+    const count = (list) => {
+      const arr = Array.isArray(list) ? list : [];
+      return { bot: arr.filter(fromBot).length, others: arr.filter((i) => !fromBot(i)).length };
+    };
+    return {
+      ok: true,
+      version: sys.comfyui_version || null,
+      gpu: gpu
+        ? {
+            // "cuda:0 NVIDIA GeForce RTX 4090 : cudaMallocAsync" → "NVIDIA GeForce RTX 4090"
+            name: String(gpu.name || '').replace(/^cuda:\d+\s*/, '').replace(/\s*:.*$/, ''),
+            vramTotal: Number(gpu.vram_total) || 0,
+            vramFree: Number(gpu.vram_free) || 0,
+          }
+        : null,
+      ram: { total: Number(sys.ram_total) || 0, free: Number(sys.ram_free) || 0 },
+      queue: queue && queue.ok && queue.body
+        ? { running: count(queue.body.queue_running), pending: count(queue.body.queue_pending) }
+        : null,
+    };
+  } catch (e) {
+    return { ok: false, error: e.name === 'AbortError' ? 'sem resposta em 3s (servidor desligado?)' : e.message };
+  }
+}
+
 module.exports = {
+  getStatus,
   loadWorkflow,
   httpJSON,
   baseUrl,

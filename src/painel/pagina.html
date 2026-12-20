@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel do bot</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A4%96%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #6b7280; --line: #e5e7eb;
+    --accent: #2563eb; --accent-soft: #e8efff;
+    --ok: #15803d; --ok-soft: #e7f6ec; --warn: #b45309; --warn-soft: #fdf3e2;
+    --err: #b91c1c; --err-soft: #fde9e9; --run: #1d4ed8; --run-soft: #e6eeff; --idle-soft: #eef0f3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --card: #1a1e24; --text: #e6e8eb; --muted: #9aa3ae; --line: #2b313a;
+      --accent: #6ea0ff; --accent-soft: #1e2a44;
+      --ok: #4ade80; --ok-soft: #15291d; --warn: #fbbf24; --warn-soft: #30260f;
+      --err: #f87171; --err-soft: #331a1a; --run: #8ab4ff; --run-soft: #1b2640; --idle-soft: #242a32;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  header.top { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
+  .top-inner { max-width: 1240px; margin: 0 auto; padding: 10px 20px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .brand { font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+  nav.tabs { width: 100%; display: flex; gap: 4px; overflow-x: auto; }
+  nav.tabs a { padding: 9px 12px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; font-weight: 550; }
+  nav.tabs a.active { color: var(--text); border-bottom-color: var(--accent); }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 20px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+  .card h2 .right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .stack > * + * { margin-top: 16px; }
+  .big { font-size: 17px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin-top: 8px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--idle-soft); color: var(--muted); white-space: nowrap; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.err { background: var(--err-soft); color: var(--err); }
+  .pill.run { background: var(--run-soft); color: var(--run); }
+  .pill.plain::before { display: none; }
+
+  .hero { display: flex; align-items: center; gap: 14px; }
+  .hero .icon { font-size: 28px; }
+  .hero .title { font-size: 18px; font-weight: 650; }
+
+  .bar { height: 10px; border-radius: 6px; background: var(--idle-soft); overflow: hidden; margin: 6px 0 4px; }
+  .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 6px; transition: width .4s; }
+  .bar.hot > span { background: var(--warn); }
+
+  .queue-item { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .queue-item:first-child { border-top: 0; }
+  .queue-pos { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; background: var(--idle-soft); color: var(--muted); }
+  .queue-pos.now { background: var(--run-soft); color: var(--run); }
+  .cmd { font-weight: 650; }
+  .args { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 10px; text-align: center; }
+  .stat b { display: block; font-size: 20px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: var(--bg); }
+  tr.system td { color: var(--muted); }
+  td.cmdcell { max-width: 340px; }
+  td.cmdcell .args { max-width: 320px; }
+  .table-wrap { overflow-x: auto; }
+  td.nowrap { white-space: nowrap; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  input[type=text], input[type=search], input[type=number], input[type=password], select {
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 0;
+  }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 7px 12px; font-weight: 550; }
+  button:hover { background: var(--bg); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { filter: brightness(1.08); }
+  button.danger { color: var(--err); }
+  button.link { border: 0; background: none; color: var(--accent); padding: 2px 4px; }
+  button:disabled { opacity: .5; cursor: default; }
+  label.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+
+  .logs { background: #0d1117; color: #d1d5db; border-radius: 10px; padding: 10px 12px; height: calc(100vh - 230px); min-height: 300px; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; }
+  .logs div { white-space: pre-wrap; word-break: break-word; }
+  .logs .t { color: #6b7280; margin-right: 8px; }
+  .logs .warn { color: #fbbf24; }
+  .logs .error { color: #f87171; }
+
+  .group { border-top: 1px solid var(--line); padding: 12px 0; }
+  .group:first-child { border-top: 0; }
+  .group-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .group-name { font-weight: 650; }
+  .cmd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; margin: 10px 0 2px 2px; }
+  .cmd-grid label { font-size: 13px; }
+  .source { font-size: 12px; }
+  .switch { position: relative; width: 38px; height: 22px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--line); transition: .2s; cursor: pointer; }
+  .switch span::after { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: .2s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(16px); }
+  .switch input:disabled + span { opacity: .45; cursor: default; }
+  .option { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .option:first-of-type { border-top: 0; }
+  .option .text { flex: 1; }
+
+  .savebar { position: sticky; bottom: 0; margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; box-shadow: 0 -4px 16px rgba(0,0,0,.08); }
+  .savebar .muted { margin-right: auto; }
+  .notice { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); margin-bottom: 12px; }
+  .notice.err { background: var(--err-soft); color: var(--err); }
+
+  dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(760px, 94vw); background: var(--card); color: var(--text); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  .dlg-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .dlg-body { padding: 14px 18px 18px; max-height: 75vh; overflow: auto; }
+  .dlg-logs { margin-top: 12px; background: #0d1117; color: #d1d5db; border-radius: 10px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; }
+  .dlg-logs div { white-space: pre-wrap; word-break: break-word; }
+  .dlg-logs .error { color: #f87171; } .dlg-logs .warn { color: #fbbf24; }
+
+  #toast { position: fixed; right: 20px; bottom: 20px; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--card); font-weight: 550; box-shadow: 0 6px 24px rgba(0,0,0,.2); z-index: 20; }
+  #toast.err { background: var(--err); color: #fff; }
+  .login { max-width: 360px; margin: 10vh auto; }
+
+  .prompts-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .pr-list { position: sticky; top: 96px; padding: 8px; max-height: calc(100vh - 116px); overflow: auto; }
+  .pr-group { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 650; padding: 12px 10px 4px; }
+  .pr-group:first-child { padding-top: 4px; }
+  .pr-item { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; border: 0; background: none; border-radius: 8px; padding: 7px 10px; font-weight: 500; }
+  .pr-item:hover { background: var(--bg); }
+  .pr-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+  .tag { margin-left: auto; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--idle-soft); color: var(--muted); white-space: nowrap; }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.edit { background: var(--accent-soft); color: var(--accent); }
+  textarea { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; resize: vertical; display: block; }
+  textarea.code { font: 13px/1.55 var(--mono); }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .answer { white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-top: 10px; font-size: 13.5px; }
+  pre.answer { font: 12.5px/1.5 var(--mono); margin: 8px 0 0; }
+  details summary { cursor: pointer; color: var(--accent); }
+  .field-help { margin-top: 4px; }
+  @media (max-width: 860px) { .prompts-layout { grid-template-columns: 1fr; } .pr-list { position: static; max-height: none; } }
+  .empty { color: var(--muted); padding: 14px 0; }
+  @media (max-width: 640px) { .stats { grid-template-columns: repeat(2, 1fr); } main { padding: 12px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">🤖 Painel do bot <span id="wa-pill" class="pill">…</span></div>
+    <div class="top-right"><span id="conn">conectando ao bot…</span><button id="logout" class="link" hidden>sair</button></div>
+    <nav class="tabs" id="tabs">
+      <a href="#agora" data-tab="agora">Agora</a>
+      <a href="#historico" data-tab="historico">Histórico</a>
+      <a href="#logs" data-tab="logs">Logs</a>
+      <a href="#grupos" data-tab="grupos">Grupos</a>
+      <a href="#cotas" data-tab="cotas">Cotas e admins</a>
+      <a href="#modelos" data-tab="modelos">Modelos</a>
+      <a href="#prompts" data-tab="prompts">Prompts</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- ===== Login (só com PAINEL_SENHA) ===== -->
+  <section id="view-login" hidden>
+    <form class="card login" id="login-form">
+      <h2>Entrar</h2>
+      <p class="muted">Este painel pede a senha definida em <span class="mono">PAINEL_SENHA</span> no .env do bot.</p>
+      <input type="password" id="login-pass" placeholder="Senha" autocomplete="current-password" style="width:100%">
+      <p id="login-err" class="small" style="color:var(--err)"></p>
+      <button class="primary" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <!-- ===== Agora ===== -->
+  <section id="view-agora" class="stack" hidden>
+    <div class="card hero" id="hero"><span class="icon">⏳</span><div><div class="title">Carregando…</div></div></div>
+    <div class="grid">
+      <div class="card"><h2>WhatsApp</h2><div id="card-wa"></div></div>
+      <div class="card"><h2>IA de texto <span class="right muted small" id="ia-host"></span></h2><div id="card-ia"></div></div>
+      <div class="card"><h2>GPU e ComfyUI <span class="right muted small" id="comfy-host"></span></h2><div id="card-comfy"></div></div>
+    </div>
+    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));">
+      <div class="card"><h2>Fila da GPU <span class="right muted small">um pedido de IA por vez</span></h2><div id="queue"></div></div>
+      <div class="card"><h2>Hoje</h2><div id="today"></div></div>
+    </div>
+    <div class="card"><h2>Últimos pedidos <span class="right"><a href="#historico" class="small">ver o histórico</a></span></h2><div class="table-wrap" id="recent"></div></div>
+  </section>
+
+  <!-- ===== Histórico ===== -->
+  <section id="view-historico" hidden>
+    <div class="card">
+      <div class="toolbar">
+        <input type="search" id="h-search" placeholder="Buscar comando, pessoa ou grupo" style="flex:1; min-width:220px">
+        <select id="h-state">
+          <option value="">Todas as situações</option>
+          <option value="running">Em andamento</option>
+          <option value="ok">Concluídos</option>
+          <option value="failed">Falharam</option>
+          <option value="refused">Recusados</option>
+        </select>
+        <label class="check small"><input type="checkbox" id="h-system"> tarefas internas</label>
+      </div>
+      <div class="table-wrap" id="history"></div>
+      <p class="muted small">Guarda os últimos 300 pedidos (também depois de reiniciar o bot). Clique num pedido para ver as etapas e os logs dele.</p>
+    </div>
+  </section>
+
+  <!-- ===== Logs ===== -->
+  <section id="view-logs" hidden>
+    <div class="card">
+      <div class="toolbar">
+        <select id="l-level">
+          <option value="">Tudo</option>
+          <option value="warn">Avisos e erros</option>
+          <option value="error">Só erros</option>
+        </select>
+        <input type="search" id="l-search" placeholder="Filtrar texto" style="flex:1; min-width:200px">
+        <label class="check small"><input type="checkbox" id="l-follow" checked> seguir o fim</label>
+        <button id="l-pause">Pausar</button>
+      </div>
+      <div class="logs" id="logs"></div>
+      <p class="muted small">As últimas 2000 linhas do terminal desde que o bot ligou.</p>
+    </div>
+  </section>
+
+  <!-- ===== Grupos ===== -->
+  <section id="view-grupos" class="stack" hidden>
+    <div id="cfg-error"></div>
+    <div class="card">
+      <h2>Onde o bot responde</h2>
+      <div class="option">
+        <div class="text">
+          <div><label class="check"><input type="radio" name="g-mode" value="all"> Em todos os grupos</label></div>
+          <div><label class="check"><input type="radio" name="g-mode" value="some"> Só nos grupos marcados abaixo</label></div>
+          <div class="source muted" id="src-ALLOWED_GROUPS"></div>
+        </div>
+      </div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="opt-direct"><span></span></label>
+        <div class="text"><b>Conversas diretas (privado)</b><div class="muted small">Desligado, quem manda mensagem no privado do bot é ignorado.</div><div class="source muted" id="src-ALLOW_DIRECT"></div></div>
+      </div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="opt-welcome"><span></span></label>
+        <div class="text"><b>Boas-vindas e tchau</b><div class="muted small">Mensagem automática quando alguém entra ou sai de um grupo.</div><div class="source muted" id="src-WELCOME_GOODBYE"></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Grupos do bot <span class="right"><button class="link small" id="g-refresh">atualizar a lista</button></span></h2>
+      <div class="source muted" id="src-GROUP_COMMANDS" style="margin-bottom:6px"></div>
+      <div id="groups"></div>
+    </div>
+    <div class="savebar" id="savebar-grupos" hidden>
+      <span class="muted" id="savebar-grupos-text"></span>
+      <button id="g-discard">Descartar</button>
+      <button class="primary" id="g-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Cotas e admins ===== -->
+  <section id="view-cotas" class="stack" hidden>
+    <div id="cfg-error2"></div>
+    <div class="grid">
+      <div class="card">
+        <h2>Cota diária</h2>
+        <div class="option">
+          <div class="text">
+            <b>Pedidos de IA por pessoa por dia</b>
+            <div class="muted small">Zera à meia-noite (horário de Brasília). Admins não têm limite.</div>
+            <div class="source muted" id="src-MAX_PER_DAY"></div>
+          </div>
+          <input type="number" id="opt-max" min="1" max="10000" style="width:90px">
+        </div>
+        <div class="option">
+          <div class="text">
+            <b>Pedidos na fila ao mesmo tempo, por pessoa</b>
+            <div class="muted small">Impede que alguém enfileire vários vídeos e trave a GPU do grupo.</div>
+            <div class="source muted" id="src-MAX_PENDING_PER_PERSON"></div>
+          </div>
+          <input type="number" id="opt-pending" min="1" max="20" style="width:90px">
+        </div>
+      </div>
+      <div class="card">
+        <h2>Admins</h2>
+        <p class="muted small" style="margin-top:0">Admins não têm cota e podem usar comandos restritos, como o !Grupos.</p>
+        <div id="owner" class="small"></div>
+        <div id="admins"></div>
+        <div class="row" style="margin-top:10px">
+          <input type="text" id="admin-new" placeholder="Número com DDI e DDD (ex.: 5511999999999)" style="flex:1; min-width:200px">
+          <button id="admin-add">Adicionar</button>
+        </div>
+        <div class="source muted" id="src-ADMIN_IDS" style="margin-top:8px"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Uso de hoje</h2>
+      <div class="table-wrap" id="usage"></div>
+    </div>
+    <div class="savebar" id="savebar-cotas" hidden>
+      <span class="muted" id="savebar-cotas-text"></span>
+      <button id="c-discard">Descartar</button>
+      <button class="primary" id="c-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Modelos ===== -->
+  <section id="view-modelos" class="stack" hidden>
+    <div id="mod-error"></div>
+    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));">
+      <div class="card">
+        <h2>IA de texto <span class="right muted small" id="mod-ia-host"></span></h2>
+        <div class="option">
+          <div class="text">
+            <b>Modelo</b>
+            <div class="muted small">Usado por todos os comandos de IA. Ao salvar com a fila da GPU vazia, o bot já carrega o novo modelo.</div>
+            <div class="small field-help" id="mod-model-info"></div>
+            <div class="source muted" id="src-AI_MODEL"></div>
+          </div>
+          <select id="opt-AI_MODEL" style="max-width:300px"></select>
+        </div>
+        <div class="option">
+          <div class="text">
+            <b>Temperatura</b>
+            <div class="muted small">Mais alta, respostas mais soltas e variadas; mais baixa, mais previsíveis. De 0 a 2.</div>
+            <div class="source muted" id="src-AI_TEMPERATURE"></div>
+          </div>
+          <input type="number" id="opt-AI_TEMPERATURE" min="0" max="2" step="0.05" style="width:90px">
+        </div>
+        <div class="option">
+          <div class="text">
+            <b>Teto de tokens por resposta</b>
+            <div class="muted small">Tamanho máximo de cada resposta, contando o raciocínio do modelo. A !Musica e o !Video usam teto próprio.</div>
+            <div class="source muted" id="src-AI_MAX_TOKENS"></div>
+          </div>
+          <input type="number" id="opt-AI_MAX_TOKENS" min="64" max="32768" step="64" style="width:100px">
+        </div>
+        <div class="option">
+          <label class="switch"><input type="checkbox" id="opt-AI_WARMUP_AFTER_MEDIA"><span></span></label>
+          <div class="text">
+            <b>Recarregar depois de imagem, vídeo ou música</b>
+            <div class="muted small">O bot tira a IA de texto da GPU para gerar mídia. Ligado, ele a recarrega assim que a fila esvazia, e o próximo pedido não espera o modelo subir.</div>
+            <div class="source muted" id="src-AI_WARMUP_AFTER_MEDIA"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Imagem, música e vídeo <span class="right muted small" id="mod-comfy-host"></span></h2>
+        <p class="muted small" style="margin-top:0">O padrão de cada comando. Quem pede ainda escolhe outro na mensagem (ex.: !Meme rapido, !Musica hq, !Video hq).</p>
+        <div class="option">
+          <div class="text"><b>Imagem</b> <span class="muted small">!Meme e !Figurinha</span><div class="muted small field-help" id="help-IMAGE_MODEL"></div><div class="source muted" id="src-IMAGE_MODEL"></div></div>
+          <select id="opt-IMAGE_MODEL"></select>
+        </div>
+        <div class="option">
+          <div class="text"><b>Música</b> <span class="muted small">!Musica</span><div class="muted small field-help" id="help-MUSIC_MODEL"></div><div class="source muted" id="src-MUSIC_MODEL"></div></div>
+          <select id="opt-MUSIC_MODEL"></select>
+        </div>
+        <div class="option">
+          <label class="switch"><input type="checkbox" id="opt-VIDEO_FAST_MODE"><span></span></label>
+          <div class="text"><b>!Video no modo rápido</b><div class="muted small">Ligado: 4 passos, ~1 min. Desligado: qualidade, 20 passos, ~7 min.</div><div class="source muted" id="src-VIDEO_FAST_MODE"></div></div>
+        </div>
+        <div class="option">
+          <div class="text"><b>Vídeo com foto</b> <span class="muted small">!Video com foto</span><div class="muted small field-help" id="help-VIDEO_PHOTO_MODEL"></div><div class="source muted" id="src-VIDEO_PHOTO_MODEL"></div></div>
+          <select id="opt-VIDEO_PHOTO_MODEL"></select>
+        </div>
+      </div>
+    </div>
+    <div class="savebar" id="savebar-modelos" hidden>
+      <span class="muted" id="savebar-modelos-text"></span>
+      <button id="m-discard">Descartar</button>
+      <button class="primary" id="m-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Prompts ===== -->
+  <section id="view-prompts" hidden>
+    <div id="pr-error"></div>
+    <div class="prompts-layout">
+      <nav class="card pr-list" id="pr-list"></nav>
+      <div class="stack" id="pr-editor"><div class="card empty">Carregando…</div></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-head"><b id="dlg-title"></b><span id="dlg-state"></span><button class="link" id="dlg-close" style="margin-left:auto">fechar</button></div>
+  <div class="dlg-body" id="dlg-body"></div>
+</dialog>
+<div id="toast" hidden></div>
+
+<script>
+'use strict';
+// ===================== utilidades =====================
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let serverOffset = 0; // relógio do bot - relógio do navegador
+const serverNow = () => Date.now() + serverOffset;
+
+function dur(ms) {
+  if (ms == null || ms < 0) return '—';
+  const s = ms / 1000;
+  if (s < 10) return `${s.toFixed(1).replace('.', ',')} s`;
+  if (s < 60) return `${Math.round(s)} s`;
+  const m = Math.floor(s / 60), r = Math.round(s % 60);
+  if (m < 60) return `${m} min ${String(r).padStart(2, '0')} s`;
+  const h = Math.floor(m / 60);
+  return `${h} h ${String(m % 60).padStart(2, '0')} min`;
+}
+function ago(ts) {
+  if (!ts) return '—';
+  const s = Math.max(0, (serverNow() - ts) / 1000);
+  if (s < 60) return `há ${Math.round(s)} s`;
+  if (s < 3600) return `há ${Math.round(s / 60)} min`;
+  if (s < 86400) return `há ${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')} min`;
+  return `há ${Math.floor(s / 86400)} dia(s)`;
+}
+function clock(ts) {
+  if (!ts) return '—';
+  const d = new Date(ts), now = new Date();
+  const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return d.toDateString() === now.toDateString() ? hm : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm}`;
+}
+const gb = (bytes) => (bytes / 1073741824).toFixed(1).replace('.', ',');
+function toast(text, isErr = false) {
+  const t = $('toast');
+  t.textContent = text; t.className = isErr ? 'err' : ''; t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, isErr ? 6000 : 2500);
+}
+
+// pedidos ao bot
+let online = true;
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify(body),
+  };
+  let res;
+  try {
+    res = await fetch(path, { ...opts, credentials: 'same-origin', cache: 'no-store' });
+  } catch {
+    setOnline(false);
+    throw new Error('sem conexão com o bot (ele está ligado?)');
+  }
+  setOnline(true);
+  if (res.status === 401 && path !== '/api/login') { showLogin(); throw new Error('entre com a senha'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+function setOnline(ok) {
+  if (ok === online && $('conn').dataset.set) return;
+  online = ok; $('conn').dataset.set = '1';
+  $('conn').innerHTML = ok ? '' : '<span class="pill err">sem conexão com o bot</span>';
+}
+
+// situações dos pedidos
+const STATE = {
+  ok: ['ok', 'concluído'], failed: ['err', 'falhou'], refused: ['warn', 'recusado'],
+  interrupted: ['err', 'interrompido'], running: ['run', 'em andamento'],
+};
+function statePill(rec) {
+  let [cls, label] = STATE[rec.state] || ['', rec.state];
+  if (rec.state === 'running') {
+    if (rec.gpu && !rec.gpu.startedAt) label = 'na fila';
+    else if (rec.gpu && !rec.gpu.endedAt) label = 'na GPU';
+  }
+  return `<span class="pill ${cls}">${esc(label)}</span>`;
+}
+function totalMs(rec) { return (rec.endedAt || serverNow()) - rec.createdAt; }
+function gpuMs(rec) { return rec.gpu && rec.gpu.startedAt ? (rec.gpu.endedAt || serverNow()) - rec.gpu.startedAt : null; }
+function waitMs(rec) { return rec.gpu ? (rec.gpu.startedAt || serverNow()) - rec.gpu.queuedAt : null; }
+function aiText(ai) {
+  if (!ai) return '';
+  const parts = [];
+  if (ai.tokens) parts.push(`${ai.tokens} tokens`);
+  if (ai.tps) parts.push(`${String(ai.tps).replace('.', ',')} tok/s`);
+  if (ai.coldLoad) parts.push('carregou o modelo');
+  return parts.join(' · ');
+}
+
+// ===================== abas =====================
+const TABS = ['agora', 'historico', 'logs', 'grupos', 'cotas', 'modelos', 'prompts'];
+let tab = 'agora';
+let needLogin = false;
+function showTab() {
+  const wanted = location.hash.slice(1);
+  tab = TABS.includes(wanted) ? wanted : 'agora';
+  for (const t of TABS) $(`view-${t}`).hidden = needLogin || t !== tab;
+  $('view-login').hidden = !needLogin;
+  for (const a of document.querySelectorAll('#tabs a')) a.classList.toggle('active', a.dataset.tab === tab);
+  if (needLogin) return;
+  if (tab === 'agora') loadState();
+  if (tab === 'historico') loadHistory();
+  if (tab === 'logs') loadLogs();
+  if (tab === 'grupos' || tab === 'cotas') loadConfig();
+  if (tab === 'modelos') loadModels();
+  if (tab === 'prompts') loadPrompts();
+}
+window.addEventListener('hashchange', showTab);
+
+// ===================== login =====================
+function showLogin() { needLogin = true; showTab(); $('login-pass').focus(); }
+$('login-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  $('login-err').textContent = '';
+  try {
+    await api('/api/login', { password: $('login-pass').value });
+    $('login-pass').value = ''; needLogin = false; $('logout').hidden = false; showTab();
+  } catch (err) { $('login-err').textContent = err.message; }
+});
+$('logout').addEventListener('click', async () => { await api('/api/sair', {}).catch(() => {}); showLogin(); });
+
+// ===================== Agora =====================
+let lastState = null;
+async function loadState() {
+  try {
+    const st = await api('/api/estado');
+    serverOffset = st.now - Date.now();
+    lastState = st;
+    renderHeader(st);
+    if (tab === 'agora') renderState(st);
+  } catch (err) {
+    if (tab === 'agora' && !lastState) $('hero').innerHTML = `<span class="icon">⚠️</span><div><div class="title">${esc(err.message)}</div></div>`;
+  }
+}
+
+const WA = { conectado: 'ok', 'aguardando QR': 'warn', iniciando: 'run', reconectando: 'warn', desconectado: 'err' };
+function renderHeader(st) {
+  const w = st.bot.whatsapp;
+  $('wa-pill').className = `pill ${WA[w] || ''}`;
+  $('wa-pill').textContent = `WhatsApp ${w}`;
+}
+
+function renderState(st) {
+  const now = serverNow();
+  // --- frase principal: o que o bot está fazendo
+  const running = st.queue.running[0];
+  const waiting = st.queue.waiting.length;
+  let hero;
+  if (running) {
+    hero = `<span class="icon">⚙️</span><div><div class="title">Gerando ${esc(running.command)} para ${esc(running.user || 'alguém')}</div>` +
+      `<div class="muted">${esc(running.stage || 'na GPU')} · <span data-since="${running.gpu.startedAt}">${dur(now - running.gpu.startedAt)}</span>` +
+      `${waiting ? ` · ${waiting} na fila` : ''}${running.chat ? ` · ${esc(running.chat)}` : ''}</div></div>`;
+  } else if (st.bot.whatsapp !== 'conectado') {
+    hero = `<span class="icon">📵</span><div><div class="title">WhatsApp ${esc(st.bot.whatsapp)}</div><div class="muted">${esc(st.bot.detail || 'o bot não recebe mensagens até reconectar')}</div></div>`;
+  } else {
+    hero = `<span class="icon">🟢</span><div><div class="title">Livre: nenhum pedido usando a GPU</div><div class="muted">Último pedido ${st.recent.find((r) => !r.system) ? ago(st.recent.find((r) => !r.system).createdAt) : '—'}</div></div>`;
+  }
+  $('hero').innerHTML = hero;
+
+  // --- WhatsApp
+  const b = st.bot;
+  $('card-wa').innerHTML =
+    `<div class="row"><span class="pill ${WA[b.whatsapp] || ''}">${esc(b.whatsapp)}</span><span class="muted small">${ago(b.since)}</span></div>` +
+    `<dl class="kv">` +
+    (b.account ? `<dt>Conta</dt><dd>${esc(b.account.name || '—')} <span class="muted">+${esc(b.account.number)}</span></dd>` : '') +
+    (b.detail ? `<dt>Detalhe</dt><dd>${esc(b.detail)}</dd>` : '') +
+    `<dt>Bot ligado</dt><dd>${ago(b.startedAt)}</dd>` +
+    `<dt>Reconexões</dt><dd>${b.reconnects}</dd>` +
+    `<dt>Memória</dt><dd>${b.memoryMB} MB <span class="muted small">· v${esc(b.version)} · Node ${esc(b.node)}</span></dd>` +
+    `</dl>`;
+
+  // --- IA de texto
+  const ia = st.ai;
+  $('ia-host').textContent = ia.server;
+  let iaHtml;
+  if (!ia.ok) {
+    iaHtml = `<div class="row"><span class="pill err">fora do ar</span></div><p class="muted">${esc(ia.error)}</p>`;
+  } else {
+    const active = ia.loaded.filter((m) => m.state !== 'stopped');
+    const inGpu = active.length
+      ? active.map((m) => `<div class="big">${esc(m.model)} <span class="pill ${m.state === 'ready' ? 'ok' : 'run'}">${m.state === 'ready' ? 'pronto' : esc(m.state)}</span></div>`).join('')
+      : `<div class="big muted">nenhum modelo carregado</div>`;
+    const mineLoaded = active.some((m) => m.model === ia.configuredModel);
+    iaHtml = `<div class="muted small">Na GPU agora</div>${inGpu}<dl class="kv">` +
+      `<dt>Modelo do bot</dt><dd>${esc(ia.configuredModel || '(AI_MODEL vazio)')}${!mineLoaded && ia.configuredModel ? ' <span class="muted small">· sobe no próximo pedido</span>' : ''}</dd>` +
+      (ia.unloadAt ? `<dt>Sai da GPU</dt><dd>em ~${dur(ia.unloadAt - now).replace(/ \d+ s$/, '')} se ninguém usar</dd>` : '') +
+      (ia.unloadedForMedia && !mineLoaded ? `<dt>Motivo</dt><dd>o bot tirou o modelo para gerar mídia; volta quando a fila esvaziar</dd>` : '') +
+      (ia.last ? `<dt>Última resposta</dt><dd>${ago(ia.last.at)} · ${esc(aiText(ia.last) || '—')}${ia.last.sec != null ? ` · ${String(ia.last.sec).replace('.', ',')} s` : ''}</dd>` : '') +
+      `</dl>`;
+  }
+  $('card-ia').innerHTML = iaHtml;
+
+  // --- GPU e ComfyUI
+  const c = st.comfy;
+  $('comfy-host').textContent = c.server;
+  let cHtml;
+  if (!c.ok) {
+    cHtml = `<div class="row"><span class="pill err">ComfyUI fora do ar</span></div><p class="muted">${esc(c.error)}</p><p class="muted small">Sem ele, !Meme, !Figurinha, !Video e !Musica avisam o grupo até voltar.</p>`;
+  } else {
+    const g = c.gpu;
+    const used = g ? g.vramTotal - g.vramFree : 0;
+    const pct = g && g.vramTotal ? Math.round((used / g.vramTotal) * 100) : 0;
+    const q = c.queue;
+    const busy = q ? q.running.bot + q.running.others : 0;
+    const pend = q ? q.pending.bot + q.pending.others : 0;
+    const others = q ? q.running.others + q.pending.others : 0;
+    cHtml = (g ? `<div class="row"><b>${esc(g.name || 'GPU')}</b></div>` +
+        `<div class="bar ${pct > 90 ? 'hot' : ''}"><span style="width:${pct}%"></span></div>` +
+        `<div class="small muted">${gb(used)} de ${gb(g.vramTotal)} GB de VRAM em uso (${pct}%)</div>` : '') +
+      `<dl class="kv">` +
+      `<dt>ComfyUI</dt><dd><span class="pill ok">no ar</span> <span class="muted small">v${esc(c.version || '?')}</span></dd>` +
+      `<dt>Fila dele</dt><dd>${busy ? `${busy} gerando` : 'parado'}${pend ? ` · ${pend} esperando` : ''}${others ? ` · <span style="color:var(--warn)">${others} de fora do bot</span>` : ''}</dd>` +
+      (c.ram && c.ram.total ? `<dt>RAM do servidor</dt><dd>${gb(c.ram.total - c.ram.free)} de ${gb(c.ram.total)} GB em uso</dd>` : '') +
+      `</dl>`;
+  }
+  $('card-comfy').innerHTML = cHtml;
+
+  // --- Fila da GPU
+  const items = [];
+  st.queue.running.forEach((r) => items.push(queueItem(r, 'now', now)));
+  st.queue.waiting.forEach((r, i) => items.push(queueItem(r, i + 1, now)));
+  let qHtml = items.length ? items.join('') : `<div class="empty">Fila vazia. O próximo pedido de IA começa na hora.</div>`;
+  if (st.active.length) {
+    qHtml += `<div class="muted small" style="margin-top:10px">Respondendo fora da fila: ` +
+      st.active.map((r) => `${esc(r.command)} (${esc(r.user || '?')})`).join(', ') + `</div>`;
+  }
+  $('queue').innerHTML = qHtml;
+
+  // --- Hoje
+  const t = st.today;
+  const top = Object.entries(t.byCommand).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  $('today').innerHTML =
+    `<div class="stats">` +
+    `<div class="stat"><b>${t.total}</b><span class="muted small">pedidos</span></div>` +
+    `<div class="stat"><b style="color:var(--ok)">${t.ok}</b><span class="muted small">concluídos</span></div>` +
+    `<div class="stat"><b style="color:var(--err)">${t.failed}</b><span class="muted small">falharam</span></div>` +
+    `<div class="stat"><b style="color:var(--warn)">${t.refused}</b><span class="muted small">recusados</span></div>` +
+    `</div><div class="small muted" style="margin-top:10px">GPU ocupada por pedidos hoje: ${dur(t.gpuMs)}</div>` +
+    (top.length ? `<div class="chips">${top.map(([k, n]) => `<span class="chip">${esc(k)} <b>${n}</b></span>`).join('')}</div>` : '');
+
+  // --- Últimos pedidos
+  $('recent').innerHTML = recordsTable(st.recent, false);
+}
+
+function queueItem(r, pos, now) {
+  const isNow = pos === 'now';
+  const time = isNow
+    ? `<div class="small">${esc(r.stage || 'na GPU')}</div><div class="muted small"><span data-since="${r.gpu.startedAt}">${dur(now - r.gpu.startedAt)}</span> na GPU</div>`
+    : `<div class="muted small">esperando há <span data-since="${r.gpu.queuedAt}">${dur(now - r.gpu.queuedAt)}</span></div>`;
+  return `<div class="queue-item click" data-id="${r.id}" style="cursor:pointer">` +
+    `<div class="queue-pos ${isNow ? 'now' : ''}">${isNow ? '▶' : pos}</div>` +
+    `<div style="min-width:0"><div><span class="cmd">${esc(r.command)}</span> <span class="muted">· ${esc(r.user || (r.system ? 'bot' : '?'))}${r.chat ? ` · ${esc(r.chat)}` : ''}</span></div>` +
+    (r.args ? `<div class="args small">${esc(r.args)}</div>` : '') + `</div>` +
+    `<div style="text-align:right">${time}</div></div>`;
+}
+
+function recordsTable(records, full) {
+  if (!records.length) return `<div class="empty">Nenhum pedido ainda.</div>`;
+  const rows = records.map((r) => {
+    const wait = waitMs(r), gpu = gpuMs(r);
+    return `<tr class="click ${r.system ? 'system' : ''}" data-id="${r.id}">` +
+      `<td class="small muted" style="white-space:nowrap">${clock(r.createdAt)}</td>` +
+      `<td class="cmdcell"><span class="cmd">${esc(r.command)}</span>${r.args ? `<div class="args small">${esc(r.args)}</div>` : ''}</td>` +
+      `<td>${esc(r.user || (r.system ? 'bot' : '—'))}${full ? `<div class="muted small">${esc(r.chat)}</div>` : ''}</td>` +
+      (full ? `<td class="small nowrap">${wait != null ? dur(wait) : '—'}</td><td class="small nowrap">${gpu != null ? dur(gpu) : '—'}</td><td class="small muted">${esc(aiText(r.ai))}</td>` : `<td class="small muted">${esc(r.chat)}</td>`) +
+      `<td class="small nowrap">${dur(totalMs(r))}</td>` +
+      `<td>${statePill(r)}${r.note && r.state !== 'ok' ? `<div class="small muted" style="max-width:260px">${esc(r.note)}</div>` : ''}</td></tr>`;
+  }).join('');
+  const head = full
+    ? '<th>Quando</th><th>Comando</th><th>Quem / onde</th><th>Fila</th><th>GPU</th><th>IA</th><th>Total</th><th>Situação</th>'
+    : '<th>Quando</th><th>Comando</th><th>Quem</th><th>Onde</th><th>Total</th><th>Situação</th>';
+  return `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+// cronômetros ao vivo
+setInterval(() => {
+  const now = serverNow();
+  for (const el of document.querySelectorAll('[data-since]')) el.textContent = dur(now - Number(el.dataset.since));
+}, 1000);
+
+// detalhes de um pedido (clique em qualquer linha com data-id)
+document.addEventListener('click', (ev) => {
+  const row = ev.target.closest('[data-id]');
+  if (row && !ev.target.closest('button, a, input')) openRecord(row.dataset.id);
+});
+async function openRecord(id) {
+  let rec;
+  try { rec = (await api(`/api/tarefa?id=${encodeURIComponent(id)}`)).record; } catch (err) { return toast(err.message, true); }
+  $('dlg-title').textContent = `${rec.command}${rec.args ? ' ' + rec.args : ''}`.slice(0, 90);
+  $('dlg-state').innerHTML = statePill(rec);
+  const wait = waitMs(rec), gpu = gpuMs(rec);
+  $('dlg-body').innerHTML = `<dl class="kv">` +
+    `<dt>Quem</dt><dd>${esc(rec.user || (rec.system ? 'o próprio bot' : '—'))}</dd>` +
+    `<dt>Onde</dt><dd>${esc(rec.chat || '—')}</dd>` +
+    `<dt>Pedido</dt><dd>${esc(rec.command)} ${esc(rec.args)}</dd>` +
+    `<dt>Começou</dt><dd>${clock(rec.createdAt)} (${ago(rec.createdAt)})</dd>` +
+    `<dt>Duração</dt><dd>${dur(totalMs(rec))}${rec.state === 'running' ? ' até agora' : ''}</dd>` +
+    (rec.gpu ? `<dt>Fila da GPU</dt><dd>esperou ${dur(wait)}${gpu != null ? ` · usou a GPU por ${dur(gpu)}` : ''}</dd>` : '') +
+    (rec.stage ? `<dt>Etapa agora</dt><dd>${esc(rec.stage)}</dd>` : '') +
+    (rec.ai ? `<dt>IA de texto</dt><dd>${esc(rec.ai.model)} · ${esc(aiText(rec.ai))}${rec.ai.sec != null ? ` · ${String(rec.ai.sec).replace('.', ',')} s` : ''}</dd>` : '') +
+    (rec.note ? `<dt>Motivo</dt><dd>${esc(rec.note)}</dd>` : '') +
+    `</dl>` +
+    `<div class="dlg-logs">${rec.logs.length ? rec.logs.map((l) => `<div class="${esc(l.level)}"><span style="color:#6b7280">${clock(l.t)}</span>  ${esc(l.text)}</div>`).join('') : '<span style="color:#6b7280">Nenhuma linha de log neste pedido.</span>'}</div>`;
+  if (!$('dlg').open) $('dlg').showModal();
+}
+$('dlg-close').addEventListener('click', () => $('dlg').close());
+$('dlg').addEventListener('click', (ev) => { if (ev.target === $('dlg')) $('dlg').close(); });
+
+// ===================== Histórico =====================
+let historyRecords = [];
+async function loadHistory() {
+  try {
+    const data = await api('/api/historico?limite=300');
+    serverOffset = data.now - Date.now();
+    historyRecords = data.records;
+    renderHistory();
+  } catch (err) { $('history').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
+}
+function renderHistory() {
+  const q = $('h-search').value.trim().toLowerCase();
+  const st = $('h-state').value;
+  const sys = $('h-system').checked;
+  const list = historyRecords.filter((r) => {
+    if (!sys && r.system) return false;
+    if (st && (st === 'failed' ? !['failed', 'interrupted'].includes(r.state) : r.state !== st)) return false;
+    if (q && !`${r.command} ${r.args} ${r.user} ${r.chat} ${r.note}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  $('history').innerHTML = recordsTable(list, true);
+}
+['h-search', 'h-state', 'h-system'].forEach((id) => $(id).addEventListener('input', renderHistory));
+
+// ===================== Logs =====================
+let logSeq = 0, logLines = [], logPaused = false;
+async function loadLogs() {
+  if (logPaused) return;
+  try {
+    const data = await api(`/api/logs?desde=${logSeq}`);
+    if (data.last < logSeq) { logSeq = 0; logLines = []; return loadLogs(); } // o bot reiniciou: recomeça
+    logSeq = data.last;
+    if (data.lines.length) {
+      logLines = logLines.concat(data.lines).slice(-2000);
+      renderLogs();
+    } else if (!$('logs').childElementCount) renderLogs();
+  } catch (err) { $('logs').innerHTML = `<div class="error">${esc(err.message)}</div>`; }
+}
+function renderLogs() {
+  const lvl = $('l-level').value, q = $('l-search').value.trim().toLowerCase();
+  const box = $('logs');
+  const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  const lines = logLines.filter((l) => (!lvl || l.level === 'error' || (lvl === 'warn' && l.level === 'warn')) && (!q || l.text.toLowerCase().includes(q)));
+  box.innerHTML = lines.length
+    ? lines.map((l) => `<div class="${l.level === 'error' ? 'error' : l.level === 'warn' ? 'warn' : ''}"><span class="t">${clock(l.t)}</span>${esc(l.text)}</div>`).join('')
+    : '<div class="t">Nada por aqui ainda.</div>';
+  if ($('l-follow').checked || atEnd) box.scrollTop = box.scrollHeight;
+}
+['l-level', 'l-search'].forEach((id) => $(id).addEventListener('input', renderLogs));
+$('l-pause').addEventListener('click', () => {
+  logPaused = !logPaused;
+  $('l-pause').textContent = logPaused ? 'Continuar' : 'Pausar';
+  if (!logPaused) loadLogs();
+});
+
+// ===================== Configuração (Grupos, Cotas e admins) =====================
+let cfg = null; // o que está valendo no bot
+let draft = null; // o que está sendo editado
+function parseGroupCommands(raw) {
+  const map = new Map();
+  for (const entry of String(raw || '').split(';')) {
+    const e = entry.trim(); const i = e.indexOf(':');
+    if (i <= 0) continue;
+    map.set(e.slice(0, i).trim().toLowerCase(), new Set(e.slice(i + 1).split(',').map((s) => s.trim().toLowerCase().replace(/^!/, '')).filter(Boolean)));
+  }
+  return map;
+}
+const splitList = (raw) => String(raw || '').split(',').map((s) => s.trim()).filter(Boolean);
+function draftFrom(c) {
+  const o = c.options;
+  const groups = splitList(o.ALLOWED_GROUPS.value);
+  return {
+    mode: groups.length ? 'some' : 'all',
+    allowed: new Set(groups),
+    commands: parseGroupCommands(o.GROUP_COMMANDS.value),
+    allowDirect: o.ALLOW_DIRECT.value.trim().toLowerCase() === 'true',
+    welcome: o.WELCOME_GOODBYE.value.trim() === '' ? true : o.WELCOME_GOODBYE.value.trim().toLowerCase() === 'true',
+    maxPerDay: String(c.quota.maxPerDay),
+    maxPending: String(c.quota.maxPending),
+    admins: splitList(o.ADMIN_IDS.value),
+  };
+}
+// rascunho → texto no formato do .env (só o que mudou vai para o bot)
+function serialize(d) {
+  return {
+    ALLOWED_GROUPS: d.mode === 'all' ? '' : [...d.allowed].join(','),
+    GROUP_COMMANDS: [...d.commands.entries()].filter(([, set]) => !set.has('all')).map(([id, set]) => `${id}:${[...set].join(',')}`).join(';'),
+    ALLOW_DIRECT: String(d.allowDirect),
+    WELCOME_GOODBYE: String(d.welcome),
+    MAX_PER_DAY: String(d.maxPerDay).trim(),
+    MAX_PENDING_PER_PERSON: String(d.maxPending).trim(),
+    ADMIN_IDS: d.admins.join(','),
+  };
+}
+const GROUP_KEYS = ['ALLOWED_GROUPS', 'GROUP_COMMANDS', 'ALLOW_DIRECT', 'WELCOME_GOODBYE'];
+const QUOTA_KEYS = ['MAX_PER_DAY', 'MAX_PENDING_PER_PERSON', 'ADMIN_IDS'];
+function changedKeys(keys) {
+  if (!cfg || !draft) return [];
+  const now = serialize(draftFrom(cfg)), next = serialize(draft);
+  return keys.filter((k) => now[k] !== next[k]);
+}
+
+async function loadConfig(refresh = false) {
+  try {
+    const c = await api(`/api/config${refresh ? '?atualizar=1' : ''}`);
+    const keepDraft = draft && cfg && (changedKeys(GROUP_KEYS).length || changedKeys(QUOTA_KEYS).length);
+    cfg = c;
+    if (!keepDraft) draft = draftFrom(c);
+    $('cfg-error').innerHTML = $('cfg-error2').innerHTML = '';
+    renderConfig();
+  } catch (err) {
+    $('cfg-error').innerHTML = $('cfg-error2').innerHTML = `<div class="notice err">${esc(err.message)}</div>`;
+  }
+}
+
+function sourceText(key, options = cfg.options) {
+  const o = options[key];
+  if (o.source === 'painel') {
+    const env = o.env == null || o.env === '' ? '(vazio)' : `"${o.env.length > 60 ? o.env.slice(0, 60) + '…' : o.env}"`;
+    return `Alterado no painel (no .env: ${esc(env)}) · <button class="link small" data-reset="${key}">voltar ao .env</button>`;
+  }
+  return o.source === 'env' ? 'Valor do .env' : 'Padrão (não definido no .env)';
+}
+
+function renderConfig() {
+  if (!cfg) return;
+  for (const key of [...GROUP_KEYS, ...QUOTA_KEYS]) { const el = $(`src-${key}`); if (el) el.innerHTML = sourceText(key); }
+  renderGroups(); renderQuota(); updateSaveBars();
+}
+
+function renderGroups() {
+  for (const r of document.querySelectorAll('input[name=g-mode]')) r.checked = r.value === draft.mode;
+  $('opt-direct').checked = draft.allowDirect;
+  $('opt-welcome').checked = draft.welcome;
+  const g = cfg.groups;
+  if (!g.ok) {
+    $('groups').innerHTML = `<div class="notice">Não consegui ler os grupos: ${esc(g.error)}. As regras salvas continuam valendo.</div>` + orphanList([]);
+    return;
+  }
+  const known = new Set(g.groups.map((x) => x.id.toLowerCase()));
+  $('groups').innerHTML = (g.groups.length ? g.groups.map(groupBlock).join('') : `<div class="empty">O bot não está em nenhum grupo.</div>`) + orphanList([...known]);
+}
+
+function groupBlock(gr) {
+  const id = gr.id, lid = id.toLowerCase();
+  const answering = draft.mode === 'all' || draft.allowed.has(id);
+  const set = draft.commands.get(lid);
+  const all = !set || set.has('all');
+  const total = cfg.commands.length;
+  const count = all ? total : cfg.commands.filter((c) => set.has(c.key)).length;
+  return `<div class="group" data-group="${esc(id)}">` +
+    `<div class="group-head">` +
+    `<label class="switch" title="O bot responde neste grupo"><input type="checkbox" data-act="answer" ${answering ? 'checked' : ''} ${draft.mode === 'all' ? 'disabled' : ''}><span></span></label>` +
+    `<div style="flex:1; min-width:180px"><div class="group-name">${esc(gr.name)}</div><div class="muted small">${gr.members != null ? `${gr.members} membros · ` : ''}<span class="mono">${esc(id)}</span></div></div>` +
+    `<label class="check small"><input type="checkbox" data-act="all" ${all ? 'checked' : ''} ${answering ? '' : 'disabled'}> todos os comandos</label>` +
+    `<span class="muted small">${answering ? `${count} de ${total} comandos` : 'bot não responde aqui'}</span>` +
+    `</div>` +
+    (!all && answering ? `<div class="cmd-grid">${cfg.commands.map((c) => `<label class="check"><input type="checkbox" data-act="cmd" data-cmd="${esc(c.key)}" ${set.has(c.key) ? 'checked' : ''}> <span title="${esc(c.label)}">${esc(c.label.split(' ')[0])}</span></label>`).join('')}</div><div class="muted small">O ${esc('!Comandos')} sempre funciona.</div>` : '') +
+    `</div>`;
+}
+
+function orphanList(knownLower) {
+  const known = new Set(knownLower);
+  const ids = new Set([...draft.allowed].map((x) => x.toLowerCase()).concat([...draft.commands.keys()]));
+  const orphans = [...ids].filter((id) => !known.has(id));
+  if (!orphans.length || !knownLower.length) return '';
+  return `<div class="notice" style="margin-top:12px">Regras para grupos em que o bot não está mais:` +
+    orphans.map((id) => `<div class="row" style="margin-top:6px"><span class="mono">${esc(id)}</span><button class="link" data-orphan="${esc(id)}">remover</button></div>`).join('') + `</div>`;
+}
+
+$('groups').addEventListener('change', (ev) => {
+  const el = ev.target; const box = el.closest('[data-group]'); if (!box) return;
+  const id = box.dataset.group, lid = id.toLowerCase();
+  if (el.dataset.act === 'answer') {
+    if (el.checked) draft.allowed.add(id); else draft.allowed.delete(id);
+  } else if (el.dataset.act === 'all') {
+    if (el.checked) draft.commands.delete(lid);
+    else draft.commands.set(lid, new Set(cfg.commands.map((c) => c.key))); // começa com tudo marcado
+  } else if (el.dataset.act === 'cmd') {
+    const set = draft.commands.get(lid) || new Set(cfg.commands.map((c) => c.key));
+    if (el.checked) set.add(el.dataset.cmd); else set.delete(el.dataset.cmd);
+    draft.commands.set(lid, set);
+  }
+  renderGroups(); updateSaveBars();
+});
+$('groups').addEventListener('click', (ev) => {
+  const id = ev.target.dataset && ev.target.dataset.orphan; if (!id) return;
+  for (const x of [...draft.allowed]) if (x.toLowerCase() === id) draft.allowed.delete(x);
+  draft.commands.delete(id);
+  renderGroups(); updateSaveBars();
+});
+for (const r of document.querySelectorAll('input[name=g-mode]')) {
+  r.addEventListener('change', () => {
+    draft.mode = r.value;
+    // ao trocar para "só os marcados" sem nenhum marcado, começa com os grupos que já têm regra
+    if (draft.mode === 'some' && !draft.allowed.size && cfg.groups.ok) {
+      for (const gr of cfg.groups.groups) if (draft.commands.has(gr.id.toLowerCase())) draft.allowed.add(gr.id);
+    }
+    renderGroups(); updateSaveBars();
+  });
+}
+$('opt-direct').addEventListener('change', (ev) => { draft.allowDirect = ev.target.checked; updateSaveBars(); });
+$('opt-welcome').addEventListener('change', (ev) => { draft.welcome = ev.target.checked; updateSaveBars(); });
+$('g-refresh').addEventListener('click', () => loadConfig(true));
+
+function formatPhone(id) {
+  const s = String(id);
+  if (/@lid$/.test(s)) return 'ID interno do WhatsApp';
+  const digits = s.replace(/@c\.us$/, '').replace(/\D/g, '');
+  return digits ? `+${digits}` : s;
+}
+
+function renderQuota() {
+  $('opt-max').value = draft.maxPerDay;
+  $('opt-pending').value = draft.maxPending;
+  const o = cfg.owner;
+  $('owner').innerHTML = o ? `<div class="row" style="padding:6px 0"><span class="pill plain ok">dono</span> ${esc(o.name || 'número do bot')} <span class="muted">+${esc(o.number)}</span> <span class="muted small">· sempre admin</span></div>` : '';
+  const names = Object.fromEntries(cfg.admins.map((a) => [a.id, a.name]));
+  $('admins').innerHTML = draft.admins.length
+    ? draft.admins.map((id) => `<div class="row" style="padding:6px 0; border-top:1px solid var(--line)"><span>${esc(names[id] || '')}</span> <span class="muted">${esc(formatPhone(id))}</span><button class="link danger" style="margin-left:auto" data-admin-del="${esc(id)}">remover</button></div>`).join('')
+    : `<div class="empty">Nenhum admin além do dono.</div>`;
+  const u = cfg.usage;
+  $('usage').innerHTML = u.length
+    ? `<table><thead><tr><th>Pessoa</th><th>Usou</th><th>Restam</th><th>Na fila</th><th></th></tr></thead><tbody>` +
+      u.map((x) => `<tr><td>${esc(x.name || 'sem nome')} <div class="muted small">${esc(formatPhone(x.id))}</div></td><td>${x.count}</td><td>${x.remaining}</td><td>${x.pending || '—'}</td>` +
+        `<td style="text-align:right"><button class="link" data-reset-quota="${esc(x.id)}">zerar a cota de hoje</button></td></tr>`).join('') + `</tbody></table>`
+    : `<div class="empty">Ninguém usou a cota hoje.</div>`;
+}
+$('opt-max').addEventListener('input', (ev) => { draft.maxPerDay = ev.target.value; updateSaveBars(); });
+$('opt-pending').addEventListener('input', (ev) => { draft.maxPending = ev.target.value; updateSaveBars(); });
+$('admin-add').addEventListener('click', () => {
+  const raw = $('admin-new').value.trim();
+  const id = /@(c\.us|lid)$/.test(raw) ? raw : raw.replace(/\D/g, '');
+  if (!id || id.replace(/\D/g, '').length < 10) return toast('Digite o número com DDI e DDD, só números (ex.: 5511999999999).', true);
+  if (!draft.admins.includes(id)) draft.admins.push(id);
+  $('admin-new').value = '';
+  renderQuota(); updateSaveBars();
+});
+$('admin-new').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') $('admin-add').click(); });
+
+document.addEventListener('click', async (ev) => {
+  const t = ev.target;
+  if (t.dataset.adminDel) {
+    draft.admins = draft.admins.filter((x) => x !== t.dataset.adminDel);
+    renderQuota(); updateSaveBars();
+  } else if (t.dataset.resetQuota) {
+    if (!confirm('Zerar a cota de hoje desta pessoa? Ela volta a ter todos os pedidos do dia.')) return;
+    try { cfg = await api('/api/cota/zerar', { id: t.dataset.resetQuota }); renderQuota(); toast('Cota zerada.'); } catch (err) { toast(err.message, true); }
+  } else if (t.dataset.reset) {
+    if (!confirm(`Voltar ${t.dataset.reset} ao valor do .env? O valor do painel é apagado.`)) return;
+    if (MKEYS.includes(t.dataset.reset)) await saveModels({ [t.dataset.reset]: null });
+    else await save({ [t.dataset.reset]: null });
+  }
+});
+
+function updateSaveBars() {
+  const g = changedKeys(GROUP_KEYS), q = changedKeys(QUOTA_KEYS);
+  $('savebar-grupos').hidden = !g.length;
+  $('savebar-grupos-text').textContent = `${g.length} opção(ões) alterada(s), ainda não salva(s)`;
+  $('savebar-cotas').hidden = !q.length;
+  $('savebar-cotas-text').textContent = `${q.length} opção(ões) alterada(s), ainda não salva(s)`;
+}
+
+async function save(changes) {
+  try {
+    cfg = await api('/api/config', { changes });
+    draft = draftFrom(cfg);
+    renderConfig();
+    toast('Salvo. Já está valendo no bot.');
+  } catch (err) { toast(`Não salvei: ${err.message}`, true); }
+}
+function saveKeys(keys) {
+  const next = serialize(draft);
+  const changes = {};
+  for (const k of changedKeys(keys)) changes[k] = next[k];
+  if (Object.keys(changes).length) save(changes);
+}
+$('g-save').addEventListener('click', () => {
+  // ALLOWED_GROUPS vazio quer dizer "todos os grupos": "só os marcados" precisa de ao menos um
+  if (draft.mode === 'some' && !draft.allowed.size) {
+    return toast('Marque ao menos um grupo, ou escolha "Em todos os grupos".', true);
+  }
+  saveKeys(GROUP_KEYS);
+});
+$('c-save').addEventListener('click', () => saveKeys(QUOTA_KEYS));
+$('g-discard').addEventListener('click', () => { draft = draftFrom(cfg); renderConfig(); });
+$('c-discard').addEventListener('click', () => { draft = draftFrom(cfg); renderConfig(); });
+window.addEventListener('beforeunload', (ev) => {
+  if (changedKeys(GROUP_KEYS).length || changedKeys(QUOTA_KEYS).length || modelChanges().length || dirtyPrompts().length) {
+    ev.preventDefault(); ev.returnValue = '';
+  }
+});
+
+// ===================== Modelos =====================
+const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL'];
+const MBOOL = ['AI_WARMUP_AFTER_MEDIA', 'VIDEO_FAST_MODE'];
+let mods = null; // o que está valendo no bot
+let mdraft = null; // o que está sendo editado
+function modelChanges() {
+  if (!mods || !mdraft) return [];
+  return MKEYS.filter((k) => String(mdraft[k]).trim() !== String(mods.values[k]));
+}
+async function loadModels() {
+  try {
+    const m = await api('/api/modelos');
+    const keep = modelChanges().length > 0;
+    mods = m;
+    if (!keep) mdraft = { ...m.values };
+    $('mod-error').innerHTML = '';
+    renderModels();
+  } catch (err) { $('mod-error').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
+}
+function optionTags(list, value) {
+  const known = list.some((c) => c.value === value);
+  return (known ? '' : `<option value="${esc(value)}">${esc(value)} (do .env)</option>`) +
+    list.map((c) => `<option value="${esc(c.value)}" ${c.value === value ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+}
+function renderModels() {
+  if (!mods) return;
+  for (const k of MKEYS) $(`src-${k}`).innerHTML = sourceText(k, mods.options);
+  $('mod-ia-host').textContent = mods.text.server;
+  $('mod-comfy-host').textContent = mods.comfyServer;
+  // modelo de texto: os do servidor, e o configurado mesmo que ele não esteja lá
+  const ids = mods.text.models.map((m) => m.id);
+  const extra = [mods.values.AI_MODEL, mdraft.AI_MODEL].filter((v, i, a) => v && !ids.includes(v) && a.indexOf(v) === i);
+  $('opt-AI_MODEL').innerHTML =
+    (mdraft.AI_MODEL ? '' : '<option value="">(escolha um modelo)</option>') +
+    extra.map((v) => `<option value="${esc(v)}">${esc(v)} (não está no servidor)</option>`).join('') +
+    ids.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
+  $('opt-AI_MODEL').value = mdraft.AI_MODEL;
+  $('opt-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
+  $('opt-AI_MAX_TOKENS').value = mdraft.AI_MAX_TOKENS;
+  for (const k of MBOOL) $(`opt-${k}`).checked = mdraft[k] === 'true';
+  for (const k of ['IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_PHOTO_MODEL']) $(`opt-${k}`).innerHTML = optionTags(mods.choices[k], mdraft[k]);
+  renderModelInfo();
+  updateModelBar();
+}
+// o que se sabe do modelo escolhido, e se ele está na GPU agora (do /api/estado)
+function renderModelInfo() {
+  if (!mods) return;
+  for (const k of ['IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_PHOTO_MODEL']) {
+    const c = mods.choices[k].find((x) => x.value === mdraft[k]);
+    $(`help-${k}`).textContent = c && c.help ? c.help.charAt(0).toUpperCase() + c.help.slice(1) : '';
+  }
+  if (!mods.text.ok) {
+    $('mod-model-info').innerHTML = `<span style="color:var(--err)">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</span>`;
+    return;
+  }
+  const id = mdraft.AI_MODEL;
+  const m = mods.text.models.find((x) => x.id === id);
+  const facts = [];
+  if (m && m.context) facts.push(`contexto de ${Math.round(m.context / 1024)} mil tokens`);
+  if (m && m.reasoning) facts.push('raciocina');
+  if (m && m.vision) facts.push('vê imagens');
+  // o llama-swap lista o modelo já enquanto ele sobe (state "starting"); "ready" = pronto
+  const loaded = lastState && lastState.ai && lastState.ai.ok ? lastState.ai.loaded.filter((x) => x.state !== 'stopped') : null;
+  const entry = loaded && loaded.find((x) => x.model === id);
+  let gpu = '';
+  if (loaded) {
+    gpu = !entry ? '<span class="pill plain">fora da GPU</span>'
+      : entry.state === 'ready' ? '<span class="pill ok">na GPU agora</span>' : '<span class="pill run">subindo na GPU…</span>';
+  }
+  const swap = id !== mods.values.AI_MODEL && id
+    ? `<div class="muted" style="margin-top:4px">Ao salvar, o bot passa a usar este modelo; ele sobe na GPU em ~10 a 30 s.</div>` : '';
+  $('mod-model-info').innerHTML = `<div class="row">${gpu}<span class="muted">${esc(facts.join(' · '))}</span></div>${swap}`;
+}
+function updateModelBar() {
+  const n = modelChanges().length;
+  $('savebar-modelos').hidden = !n;
+  $('savebar-modelos-text').textContent = `${n} opção(ões) alterada(s), ainda não salva(s)`;
+}
+$('view-modelos').addEventListener('input', (ev) => {
+  const el = ev.target;
+  if (!el.id || !el.id.startsWith('opt-') || !mdraft) return;
+  const key = el.id.slice(4);
+  if (!MKEYS.includes(key)) return;
+  mdraft[key] = el.type === 'checkbox' ? String(el.checked) : el.value;
+  renderModelInfo(); updateModelBar();
+});
+async function saveModels(changes) {
+  try {
+    const m = await api('/api/config', { changes, view: 'modelos' });
+    mods = m; mdraft = { ...m.values };
+    renderModels();
+    toast(m.preloading ? `Salvo. Carregando ${m.values.AI_MODEL} na GPU…` : 'Salvo. Já está valendo no bot.');
+    if (m.preloading) setTimeout(() => { if (tab === 'modelos') loadState().then(renderModelInfo); }, 1500);
+  } catch (err) { toast(`Não salvei: ${err.message}`, true); }
+}
+$('m-save').addEventListener('click', () => {
+  const changes = {};
+  for (const k of modelChanges()) changes[k] = String(mdraft[k]).trim();
+  if (changes.AI_MODEL === '') return toast('Escolha um modelo de texto.', true);
+  if (Object.keys(changes).length) saveModels(changes);
+});
+$('m-discard').addEventListener('click', () => { mdraft = { ...mods.values }; renderModels(); });
+
+// ===================== Prompts =====================
+const PR_GROUPS = ['Pesquisa e resumo', 'Zoeira', 'Utilidades', 'Jogos', 'Mídia'];
+let prList = null, prSel = null, prMax = 20000, prBotModel = '';
+let prModels = null; // modelos do servidor, para o teste
+const prDraft = {}; // chave → texto editado e ainda não salvo
+const prSample = {}; // chave → mensagem de exemplo editada
+let prTest = null; // o último teste (um por vez)
+const prOf = (key) => prList && prList.find((p) => p.key === key);
+const prDirty = (key) => prDraft[key] !== undefined && prOf(key) && prDraft[key] !== prOf(key).text;
+function dirtyPrompts() { return prList ? prList.filter((p) => prDirty(p.key)).map((p) => p.key) : []; }
+
+async function loadPrompts() {
+  try {
+    const [d, m] = await Promise.all([api('/api/prompts'), api('/api/modelos').catch(() => null)]);
+    applyPrompts(d);
+    if (m) prModels = m.text;
+    $('pr-error').innerHTML = '';
+    if (!prSel || !prOf(prSel)) prSel = prList[0] && prList[0].key;
+    renderPromptList(); renderPromptEditor();
+  } catch (err) { $('pr-error').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
+}
+function applyPrompts(d) {
+  prList = d.prompts; prMax = d.maxLength; prBotModel = d.model;
+  for (const k of Object.keys(prDraft)) if (!prDirty(k)) delete prDraft[k];
+}
+function renderPromptList() {
+  const groups = [...new Set([...PR_GROUPS, ...prList.map((p) => p.group)])];
+  $('pr-list').innerHTML = groups.map((g) => {
+    const items = prList.filter((p) => p.group === g);
+    if (!items.length) return '';
+    return `<div class="pr-group">${esc(g)}</div>` + items.map((p) => {
+      const tag = prDirty(p.key) ? '<span class="tag warn">não salvo</span>' : p.source === 'painel' ? '<span class="tag edit">alterado</span>' : '';
+      return `<button class="pr-item ${p.key === prSel ? 'active' : ''}" data-pr="${esc(p.key)}">${esc(p.label)}${tag}</button>`;
+    }).join('');
+  }).join('');
+}
+function prSourcePill(p) {
+  if (p.source === 'painel') return '<span class="pill plain warn">alterado no painel</span>';
+  if (p.source === 'env') return `<span class="pill plain">do .env (${esc(p.envVar)})</span>`;
+  return '<span class="pill plain">padrão</span>';
+}
+function renderPromptEditor() {
+  const p = prOf(prSel);
+  if (!p) { $('pr-editor').innerHTML = '<div class="card empty">Nenhum prompt.</div>'; return; }
+  const backTo = p.baseFromEnv ? 'voltar ao .env' : 'restaurar o padrão';
+  const fields = p.json ? p.json.map((f) => `<span class="mono">"${esc(f)}"</span>`).join(', ') : '';
+  const models = prModels && prModels.ok ? prModels.models.map((m) => m.id) : (prBotModel ? [prBotModel] : []);
+  $('pr-editor').innerHTML =
+    `<div class="card">` +
+    `<h2>${esc(p.label)} <span class="right">${prSourcePill(p)}</span></h2>` +
+    `<p class="muted" style="margin-top:0">${esc(p.help)}</p>` +
+    (p.json ? `<div class="notice small">O bot lê a resposta como JSON, com ${fields}. Mantenha esses campos no prompt, senão o comando não entende a resposta.</div>` : '') +
+    `<textarea id="pr-text" class="code" rows="16" spellcheck="false"></textarea>` +
+    `<div class="row small muted" style="margin-top:6px"><span id="pr-count"></span><span style="margin-left:auto">As regras de segurança contra prompt injection entram sempre, depois deste texto.</span></div>` +
+    (p.source === 'painel' ? `<details class="small" style="margin-top:10px"><summary>ver o texto ${p.baseFromEnv ? 'do .env' : 'padrão'}</summary><pre class="answer">${esc(p.base)}</pre></details>` : '') +
+    `<div class="row" style="margin-top:12px">` +
+    (p.source === 'painel' ? `<button class="link" id="pr-restore">${backTo}</button>` : '') +
+    `<span style="margin-left:auto"></span><button id="pr-discard">Descartar</button><button class="primary" id="pr-save">Salvar</button></div>` +
+    `</div>` +
+    `<div class="card">` +
+    `<h2>Testar <span class="right muted small">entra na fila da GPU · não gasta a cota de ninguém</span></h2>` +
+    `<p class="muted small" style="margin-top:0">Manda o texto acima, mesmo sem salvar, com a mensagem de exemplo abaixo, no formato que o comando usa.</p>` +
+    `<textarea id="pr-sample" rows="4"></textarea>` +
+    `<div class="row" style="margin-top:10px"><span class="small muted">Modelo</span>` +
+    `<select id="pr-model">${models.map((id) => `<option value="${esc(id)}" ${id === prBotModel ? 'selected' : ''}>${esc(id)}${id === prBotModel ? ' · o do bot' : ''}</option>`).join('')}</select>` +
+    `<button class="primary" id="pr-test" style="margin-left:auto">Testar</button></div>` +
+    `<div id="pr-result"></div>` +
+    `</div>`;
+  $('pr-text').value = prDraft[p.key] !== undefined ? prDraft[p.key] : p.text;
+  $('pr-sample').value = prSample[p.key] !== undefined ? prSample[p.key] : p.sample;
+  updatePromptState();
+  renderTest();
+}
+function updatePromptState() {
+  const p = prOf(prSel); if (!p || !$('pr-text')) return;
+  const len = $('pr-text').value.length;
+  $('pr-count').innerHTML = `<span style="${len > prMax ? 'color:var(--err)' : ''}">${len.toLocaleString('pt-BR')} de ${prMax.toLocaleString('pt-BR')} caracteres</span>`;
+  const dirty = prDirty(p.key);
+  $('pr-save').disabled = !dirty;
+  $('pr-discard').disabled = !dirty;
+  const busy = prTest && (prTest.state === 'fila' || prTest.state === 'rodando');
+  $('pr-test').disabled = !!busy;
+  $('pr-test').textContent = busy ? 'Testando…' : 'Testar';
+}
+$('pr-list').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-pr]'); if (!b) return;
+  prSel = b.dataset.pr;
+  renderPromptList(); renderPromptEditor();
+});
+$('pr-editor').addEventListener('input', (ev) => {
+  if (ev.target.id === 'pr-text') {
+    prDraft[prSel] = ev.target.value;
+    updatePromptState();
+    renderPromptList();
+  } else if (ev.target.id === 'pr-sample') prSample[prSel] = ev.target.value;
+});
+$('pr-editor').addEventListener('keydown', (ev) => {
+  if (ev.target.id === 'pr-text' && (ev.metaKey || ev.ctrlKey) && ev.key === 's') { ev.preventDefault(); savePrompt(); }
+});
+$('pr-editor').addEventListener('click', (ev) => {
+  const id = ev.target.id;
+  if (id === 'pr-save') savePrompt();
+  else if (id === 'pr-discard') { delete prDraft[prSel]; renderPromptList(); renderPromptEditor(); }
+  else if (id === 'pr-restore') restorePrompt();
+  else if (id === 'pr-test') runPromptTest();
+  else if (ev.target.dataset && ev.target.dataset.showTest) { prSel = ev.target.dataset.showTest; renderPromptList(); renderPromptEditor(); }
+});
+async function savePrompt() {
+  const p = prOf(prSel); if (!p || !prDirty(p.key)) return;
+  try {
+    const d = await api('/api/prompts', { key: p.key, text: prDraft[p.key] });
+    delete prDraft[p.key];
+    applyPrompts(d);
+    renderPromptList(); renderPromptEditor();
+    toast(prOf(p.key).source === 'painel' ? `Salvo. O próximo ${p.label} já usa este prompt.` : 'Igual ao padrão: voltou ao padrão.');
+  } catch (err) { toast(`Não salvei: ${err.message}`, true); }
+}
+async function restorePrompt() {
+  const p = prOf(prSel); if (!p) return;
+  const what = p.baseFromEnv ? 'o texto do .env' : 'o texto padrão';
+  if (!confirm(`Voltar o prompt do ${p.label} para ${what}? O texto do painel é apagado.`)) return;
+  try {
+    const d = await api('/api/prompts', { key: p.key, text: null });
+    delete prDraft[p.key];
+    applyPrompts(d);
+    renderPromptList(); renderPromptEditor();
+    toast('Pronto, voltou.');
+  } catch (err) { toast(err.message, true); }
+}
+async function runPromptTest() {
+  const p = prOf(prSel); if (!p) return;
+  try {
+    const d = await api('/api/prompts/testar', { key: p.key, text: $('pr-text').value, sample: $('pr-sample').value, model: $('pr-model').value });
+    prTest = d.test;
+    renderTest(); updatePromptState(); pollTest();
+  } catch (err) { toast(err.message, true); }
+}
+function pollTest() {
+  clearTimeout(pollTest.timer);
+  if (!prTest || prTest.state === 'ok' || prTest.state === 'erro') return;
+  pollTest.timer = setTimeout(async () => {
+    try {
+      const d = await api(`/api/prompts/teste?id=${prTest.id}`);
+      serverOffset = d.now - Date.now();
+      prTest = d.test;
+    } catch { /* tenta de novo */ }
+    if (tab === 'prompts') { renderTest(); updatePromptState(); }
+    pollTest();
+  }, 1000);
+}
+function renderTest() {
+  const box = $('pr-result'); if (!box) return;
+  const t = prTest;
+  if (!t) { box.innerHTML = ''; return; }
+  const label = (prOf(t.key) || {}).label || t.key;
+  if (t.key !== prSel) {
+    box.innerHTML = `<p class="small muted" style="margin-bottom:0">Último teste: ${esc(label)} (${t.state === 'ok' ? 'pronto' : t.state === 'erro' ? 'falhou' : 'em andamento'}). <button class="link small" data-show-test="${esc(t.key)}">ver</button></p>`;
+    return;
+  }
+  const now = serverNow();
+  let head;
+  if (t.state === 'fila') {
+    head = `<span class="pill run">na fila</span><span class="muted small">${t.position ? `${t.position}º da fila · ` : ''}esperando há <span data-since="${t.createdAt}">${dur(now - t.createdAt)}</span></span>`;
+  } else if (t.state === 'rodando') {
+    head = `<span class="pill run">gerando</span><span class="muted small">${esc(t.stage || t.model)} · <span data-since="${t.startedAt}">${dur(now - t.startedAt)}</span></span>`;
+  } else if (t.state === 'ok') {
+    const stats = [t.model, aiText(t.ai), t.startedAt ? dur(t.endedAt - t.startedAt) : ''].filter(Boolean).join(' · ');
+    const json = t.json ? (t.json.ok ? '<span class="pill ok">JSON no formato certo</span>' : `<span class="pill err">${esc(t.json.error)}</span>`) : '';
+    head = `<span class="pill ok">pronto</span>${json}<span class="muted small">${esc(stats)}</span>`;
+  } else {
+    head = `<span class="pill err">falhou</span><span class="small">${esc(t.error)}</span>`;
+  }
+  box.innerHTML = `<div class="row" style="margin-top:12px">${head}</div>` +
+    (t.state === 'ok' ? `<div class="answer">${esc(t.answer) || '<span class="muted">(resposta vazia)</span>'}</div>` : '');
+}
+
+// ===================== atualização automática =====================
+let tickCount = 0;
+async function tick() {
+  if (document.hidden || needLogin) return;
+  tickCount += 1;
+  if (tab === 'agora') await loadState();
+  else if (tab === 'logs') await loadLogs();
+  else if (tab === 'historico' && tickCount % 3 === 0) { await loadHistory(); loadState(); }
+  else if (tab === 'modelos' && tickCount % 2 === 0) { await loadState(); renderModelInfo(); }
+  else if (tickCount % 5 === 0) loadState(); // nas abas de configuração, só o selo do WhatsApp
+}
+setInterval(tick, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+
+(async function start() {
+  try {
+    const s = await api('/api/sessao');
+    $('logout').hidden = !s.passwordRequired;
+    needLogin = s.passwordRequired && !s.loggedIn;
+  } catch { /* sem conexão: o selo do topo avisa */ }
+  showTab();
+  if (!needLogin) loadState();
+})();
+</script>
+</body>
+</html>

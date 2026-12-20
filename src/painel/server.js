@@ -1,0 +1,665 @@
+'use strict';
+/**
+ * 🖥️ Painel do bot no navegador (http://localhost:3210 por padrão): o que está rodando agora,
+ * qual modelo está na GPU, a fila, o histórico, os logs e a configuração de grupos, cotas,
+ * admins, modelos e prompts. Servidor HTTP do próprio Node, sem dependências; a página é
+ * src/painel/pagina.html.
+ *
+ * Segurança:
+ * - por padrão escuta só em 127.0.0.1: só o próprio Mac abre o painel;
+ * - para abrir de fora (PAINEL_HOST=0.0.0.0, ex.: pelo Tailscale), PAINEL_SENHA é obrigatória;
+ * - sem senha, só aceita os nomes localhost/127.0.0.1 no cabeçalho Host (contra DNS rebinding);
+ * - mudanças só por POST com JSON e o cabeçalho X-Painel: um site aberto no navegador não
+ *   consegue enviar isso sem permissão de CORS, que o painel nunca dá;
+ * - a chave da IA e a senha do painel nunca saem por aqui.
+ */
+const crypto = require('crypto');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+
+const ai = require('../ai');
+const comfy = require('../comfyuiClient');
+const config = require('../config');
+const historiaFile = require('../historiaFile');
+const botStatus = require('../core/botStatus');
+const logBuffer = require('../core/logBuffer');
+const prompts = require('../core/prompts');
+const { enqueue } = require('../core/queue');
+const settings = require('../core/settings');
+const tasks = require('../core/tasks');
+const { GROUP_COMMAND_DEFS } = require('../core/permissions');
+const { pendingFor, rateLimiter } = require('../core/quota');
+const pkg = require('../../package.json');
+
+const PAGE_FILE = path.join(__dirname, 'pagina.html');
+const MAX_BODY = 64 * 1024;
+const COOKIE = 'painel_sessao';
+
+// ===== Utilidades =====
+function isLoopback(host) {
+  const h = String(host || '').replace(/^\[|\]$/g, '').toLowerCase();
+  return h === 'localhost' || h === '::1' || /^127\./.test(h);
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** Mesma resposta por alguns segundos: várias abas abertas não multiplicam as consultas ao servidor. */
+const cache = new Map();
+function cached(key, ttlMs, fn) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+  const promise = Promise.resolve()
+    .then(fn)
+    .catch((err) => {
+      cache.delete(key);
+      throw err;
+    });
+  cache.set(key, { at: Date.now(), promise });
+  return promise;
+}
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label}: sem resposta em ${ms / 1000}s`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+function sessionToken(password) {
+  return crypto.createHmac('sha256', password).update('painel-sessao-v1').digest('hex');
+}
+
+function sameSecret(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+function readCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return out;
+}
+
+function send(res, status, body, type = 'application/json; charset=utf-8', extraHeaders = {}) {
+  res.writeHead(status, {
+    'Content-Type': type,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy':
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+      "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+    ...extraHeaders,
+  });
+  res.end(typeof body === 'string' ? body : JSON.stringify(body));
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        // para de ler e responde 413 (o send fecha a conexão); o resto do corpo é descartado
+        req.removeAllListeners('data');
+        req.pause();
+        reject(Object.assign(new Error('pedido grande demais'), { status: 413 }));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
+      } catch {
+        reject(Object.assign(new Error('JSON inválido'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+// ===== Dados do WhatsApp (nomes de grupos e pessoas) =====
+let waClient = null;
+
+function whatsappReady() {
+  return waClient && botStatus.snapshot().whatsapp === 'conectado';
+}
+
+async function listGroups() {
+  if (!whatsappReady()) return { ok: false, error: 'o WhatsApp não está conectado agora' };
+  try {
+    const chats = await withTimeout(waClient.getChats(), 20000, 'lista de conversas do WhatsApp');
+    const groups = chats
+      .filter((c) => c.isGroup)
+      .map((c) => ({
+        id: c.id._serialized,
+        name: c.name || '(sem nome)',
+        members: Array.isArray(c.participants) ? c.participants.length : null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    return { ok: true, groups, at: Date.now() };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+const nameCache = new Map(); // jid → { name, at }
+function toJid(id) {
+  const s = String(id).trim();
+  return s.includes('@') ? s.replace(/:\d+(?=@)/, '') : `${s.replace(/\D/g, '')}@c.us`;
+}
+
+/** Nomes das pessoas: primeiro o que o bot já viu nos grupos, depois os contatos do WhatsApp. */
+async function namesFor(ids) {
+  const out = {};
+  const missing = [];
+  for (const id of ids) {
+    const jid = toJid(id);
+    const fromHistory = historiaFile.cachedName(jid);
+    const hit = nameCache.get(jid);
+    if (fromHistory) out[id] = fromHistory;
+    else if (hit && Date.now() - hit.at < 10 * 60 * 1000) out[id] = hit.name;
+    else missing.push([id, jid]);
+  }
+  if (whatsappReady()) {
+    await Promise.all(
+      missing.slice(0, 40).map(async ([id, jid]) => {
+        try {
+          const c = await withTimeout(waClient.getContactById(jid), 3000, 'contato');
+          const name = (c && (c.name || c.pushname || c.shortName)) || '';
+          nameCache.set(jid, { name, at: Date.now() });
+          out[id] = name;
+        } catch {
+          nameCache.set(jid, { name: '', at: Date.now() });
+        }
+      })
+    );
+  }
+  return out;
+}
+
+// ===== Respostas da API =====
+async function buildState() {
+  const [iaServer, comfyServer] = await Promise.all([
+    cached('ia', 1500, () => ai.getServerStatus()),
+    cached('comfy', 1500, () => comfy.getStatus()),
+  ]);
+  const activity = ai.getActivity();
+  const loaded = iaServer.ok ? iaServer.running : [];
+  // o llama-swap tira o modelo da GPU depois de `ttl` segundos sem pedidos (estimativa: conta
+  // a partir do último pedido do bot; outro programa usando o servidor renova o prazo)
+  const mine = loaded.find((m) => m.model === config.ai.model && m.state === 'ready');
+  let unloadAt = null;
+  if (mine && mine.ttl > 0 && activity.lastUseAt) {
+    const at = activity.lastUseAt + mine.ttl * 1000;
+    if (at > Date.now()) unloadAt = at;
+  }
+  return {
+    now: Date.now(),
+    bot: {
+      ...botStatus.snapshot(),
+      version: pkg.version,
+      node: process.version,
+      memoryMB: Math.round(process.memoryUsage().rss / 1048576),
+    },
+    queue: tasks.queueSnapshot(),
+    active: tasks.activeOutsideGpu(),
+    ai: {
+      server: hostOf(config.ai.baseUrl),
+      ok: iaServer.ok,
+      error: iaServer.error || null,
+      configuredModel: config.ai.model,
+      loaded,
+      unloadAt,
+      last: activity.lastResult,
+      unloadedForMedia: activity.unloadedForMedia,
+    },
+    comfy: { server: hostOf(config.comfyui.baseUrl), ...comfyServer },
+    today: tasks.todayStats(),
+    recent: tasks.list(12),
+  };
+}
+
+async function buildConfig(refreshGroups = false) {
+  const groups = await cached('groups', refreshGroups ? 0 : 60000, listGroups);
+  const usage = rateLimiter.usageToday();
+  const names = await namesFor([...config.adminIds, ...usage.map((u) => u.id)]);
+  return {
+    options: settings.describe(),
+    commands: GROUP_COMMAND_DEFS.map(([key, label]) => ({ key, label })),
+    groups,
+    admins: config.adminIds.map((id) => ({ id, name: names[id] || '' })),
+    owner: botStatus.snapshot().account,
+    quota: { maxPerDay: config.rateLimit.maxPerDay, maxPending: config.rateLimit.maxPendingPerPerson },
+    usage: usage
+      .map((u) => ({
+        id: u.id,
+        name: names[u.id] || '',
+        count: u.count,
+        remaining: rateLimiter.remaining(u.id),
+        pending: pendingFor(u.id),
+      }))
+      .sort((a, b) => b.count - a.count),
+  };
+}
+
+// ===== Modelos =====
+const MODEL_KEYS = [
+  'AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_WARMUP_AFTER_MEDIA',
+  'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL',
+];
+
+// Os nomes que memeComfyui.resolveImageModel, musica.resolveMusicModel e video.resolvePhotoModel
+// entendem. Quem pede ainda escolhe outro na mensagem (ex.: !Meme rapido, !Musica hq, !Video hq).
+const MEDIA_CHOICES = {
+  IMAGE_MODEL: [
+    { value: 'qwen21', label: 'Qwen Image 2.1', help: 'padrão' },
+    { value: 'flux3', label: 'FLUX 3 Klein', help: 'mais rápido' },
+    { value: 'flux1', label: 'Flux 1 Dev', help: 'antigo' },
+    { value: 'z-image', label: 'Z-Image Turbo', help: 'antigo; com foto, usa o Qwen' },
+  ],
+  MUSIC_MODEL: [
+    { value: 'acestep-xl', label: 'ACE-Step 1.5 XL Turbo', help: 'padrão' },
+    { value: 'minimax', label: 'MiniMax Music 3', help: 'mais qualidade, mais demorado' },
+    { value: 'acestep-aio', label: 'ACE-Step 1.5 AIO', help: 'antigo' },
+  ],
+  VIDEO_PHOTO_MODEL: [
+    { value: 'auto', label: 'Automático', help: 'Wan 2.2 I2V 14B se estiver instalado no ComfyUI, senão o TI2V 5B' },
+    { value: '14b', label: 'Wan 2.2 I2V 14B', help: 'melhor; ~6 min em qualidade' },
+    { value: '5b', label: 'Wan 2.2 TI2V 5B', help: 'mais leve; ~3 min em qualidade' },
+  ],
+};
+
+/** O valor em vigor de cada opção de modelo, já lido (o .env pode estar vazio = padrão). */
+function modelValues() {
+  return {
+    AI_MODEL: config.ai.model,
+    AI_TEMPERATURE: String(config.ai.temperature),
+    AI_MAX_TOKENS: String(config.ai.maxTokens),
+    AI_WARMUP_AFTER_MEDIA: String(config.ai.warmAfterMedia),
+    IMAGE_MODEL: config.comfyui.imageModel,
+    MUSIC_MODEL: config.musica.model,
+    VIDEO_FAST_MODE: String(config.video.fastMode),
+    VIDEO_PHOTO_MODEL: config.video.photoModel,
+  };
+}
+
+async function textModels() {
+  try {
+    return { ok: true, models: await cached('models', 15000, () => ai.listModelsDetailed()) };
+  } catch (err) {
+    return { ok: false, error: err.message, models: [] };
+  }
+}
+
+async function buildModels() {
+  const all = settings.describe();
+  return {
+    text: { server: hostOf(config.ai.baseUrl), ...(await textModels()) },
+    comfyServer: hostOf(config.comfyui.baseUrl),
+    values: modelValues(),
+    options: Object.fromEntries(MODEL_KEYS.map((k) => [k, all[k]])),
+    choices: MEDIA_CHOICES,
+  };
+}
+
+/**
+ * Trocou o modelo de texto: com a fila da GPU vazia, já abre o novo (tarefa interna na fila).
+ * Com a fila andando, o próximo pedido de IA abre o modelo sozinho.
+ */
+function preloadTextModel() {
+  const q = tasks.queueSnapshot();
+  if (q.running.length || q.waiting.length || !config.ai.model) return false;
+  enqueue(() => ai.loadModel(), { label: `Carregar ${config.ai.model} na GPU`, system: true }).catch(() => {});
+  return true;
+}
+
+// ===== Teste de prompt (pela fila da GPU, como tarefa interna: não gasta a cota de ninguém) =====
+const promptTests = new Map(); // id → teste
+let testSeq = 0;
+const MAX_SAMPLE = 6000;
+
+function testView(t) {
+  const rec = t.recId ? tasks.get(t.recId) : null;
+  let position = null;
+  if (t.state === 'fila' && rec) {
+    const idx = tasks.queueSnapshot().waiting.findIndex((r) => r.id === rec.id);
+    position = idx >= 0 ? idx + 1 : null;
+  }
+  return {
+    id: t.id,
+    key: t.key,
+    model: t.model,
+    state: t.state, // fila | rodando | ok | erro
+    position,
+    stage: rec && rec.state === 'running' ? rec.stage : null,
+    createdAt: t.createdAt,
+    startedAt: t.startedAt || null,
+    endedAt: t.endedAt || null,
+    answer: t.answer,
+    error: t.error,
+    ai: t.ai,
+    json: t.json,
+    recId: t.recId,
+  };
+}
+
+async function startPromptTest(body, models) {
+  const key = String(body.key || '');
+  const def = prompts.check(key, body.text);
+  const sample = String(body.sample || '').trim();
+  if (!sample) throw new Error('escreva a mensagem de exemplo do teste');
+  if (sample.length > MAX_SAMPLE) throw new Error(`a mensagem de exemplo passou de ${MAX_SAMPLE} caracteres`);
+  const model = String(body.model || config.ai.model || '').trim();
+  if (!model) throw new Error('escolha um modelo para o teste');
+  if (!models.includes(model)) throw new Error(`o modelo "${model}" não existe no servidor de IA`);
+  if ([...promptTests.values()].some((t) => t.state === 'fila' || t.state === 'rodando')) {
+    throw Object.assign(new Error('já tem um teste na fila; espere ele terminar'), { status: 409 });
+  }
+  const test = { id: ++testSeq, key, model, state: 'fila', createdAt: Date.now(), answer: '', error: '', ai: null, json: null, recId: null };
+  promptTests.set(test.id, test);
+  for (const old of [...promptTests.keys()].slice(0, -10)) promptTests.delete(old); // guarda os 10 últimos
+
+  const text = body.text;
+  const other = model !== config.ai.model ? ` com ${model}` : '';
+  console.log(`🧪 Painel: testando o prompt do ${def.label}${other}`);
+  tasks
+    .track({ command: 'teste de prompt', args: `${def.label}${other}`, user: 'painel', system: true }, () => {
+      test.recId = tasks.current().id;
+      return enqueue(() => {
+        test.state = 'rodando';
+        test.startedAt = Date.now();
+        return ai.askAI(sample, { ...def.ask, systemPrompt: text, model });
+      });
+    })
+    .then(
+      (answer) => {
+        test.state = 'ok';
+        test.answer = String(answer || '');
+        test.json = prompts.checkAnswer(key, test.answer);
+      },
+      (err) => {
+        test.state = 'erro';
+        test.error = err.message;
+      }
+    )
+    .finally(() => {
+      test.endedAt = Date.now();
+      const rec = test.recId ? tasks.get(test.recId) : null;
+      test.ai = rec ? rec.ai : null;
+      console.log(`🧪 Painel: teste do ${def.label} ${test.state === 'ok' ? 'pronto' : `falhou (${test.error})`}`);
+    });
+  return test;
+}
+
+// ===== Validação do que vem do painel =====
+const GROUP_ID_RE = /^[\d-]+@g\.us$/i;
+const ADMIN_ID_RE = /^\+?[\d\s-]+(@c\.us|@lid)?$/;
+
+/** ctx.serverModels: os modelos do servidor de IA, para conferir o AI_MODEL (o POST busca antes). */
+function validate(key, raw, ctx = {}) {
+  const value = String(raw).trim();
+  const items = value ? value.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  switch (key) {
+    case 'ALLOWED_GROUPS':
+      for (const id of items) if (!GROUP_ID_RE.test(id)) throw new Error(`"${id}" não é um ID de grupo (termina em @g.us)`);
+      return;
+    case 'GROUP_COMMANDS': {
+      const valid = new Set(['all', ...GROUP_COMMAND_DEFS.map(([k]) => k)]);
+      for (const entry of value.split(';').map((s) => s.trim()).filter(Boolean)) {
+        const idx = entry.indexOf(':');
+        const id = idx > 0 ? entry.slice(0, idx).trim() : '';
+        if (!GROUP_ID_RE.test(id)) throw new Error(`comandos por grupo: "${entry.slice(0, 60)}" não começa com um ID de grupo`);
+        for (const cmd of entry.slice(idx + 1).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)) {
+          if (!valid.has(cmd)) throw new Error(`comandos por grupo: "${cmd}" não é um comando conhecido`);
+        }
+      }
+      return;
+    }
+    case 'ADMIN_IDS':
+      for (const id of items) if (!ADMIN_ID_RE.test(id)) throw new Error(`"${id}" não é um número de WhatsApp (ex.: 5511999999999)`);
+      return;
+    case 'MAX_PER_DAY':
+    case 'MAX_PENDING_PER_PERSON': {
+      const max = key === 'MAX_PER_DAY' ? 10000 : 20;
+      if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > max) throw new Error(`${key}: use um número de 1 a ${max}`);
+      return;
+    }
+    case 'ALLOW_DIRECT':
+    case 'WELCOME_GOODBYE':
+    case 'AI_WARMUP_AFTER_MEDIA':
+    case 'VIDEO_FAST_MODE':
+      if (value !== 'true' && value !== 'false') throw new Error(`${key}: use true ou false`);
+      return;
+    case 'AI_MODEL':
+      if (!/^[\w.:@/-]{1,120}$/.test(value)) throw new Error('escolha um modelo de texto');
+      if (ctx.serverModels && !ctx.serverModels.includes(value)) {
+        throw new Error(`o modelo "${value}" não existe no servidor de IA`);
+      }
+      return;
+    case 'AI_MAX_TOKENS':
+      if (!/^\d+$/.test(value) || Number(value) < 64 || Number(value) > 32768) {
+        throw new Error('teto de tokens: use um número de 64 a 32768');
+      }
+      return;
+    case 'AI_TEMPERATURE': {
+      const n = Number(value.replace(',', '.'));
+      if (!/^\d+([.,]\d+)?$/.test(value) || n < 0 || n > 2) throw new Error('temperatura: use um número de 0 a 2 (ex.: 0.7)');
+      return;
+    }
+    case 'IMAGE_MODEL':
+    case 'MUSIC_MODEL':
+    case 'VIDEO_PHOTO_MODEL':
+      if (!MEDIA_CHOICES[key].some((c) => c.value === value)) throw new Error(`${key}: "${value}" não é uma das opções`);
+      return;
+    default:
+      throw new Error(`opção desconhecida: ${key}`);
+  }
+}
+
+function describeChange(key, value) {
+  if (value === null) return `${key} voltou ao valor do .env`;
+  if (key === 'ALLOWED_GROUPS') return `grupos permitidos: ${value ? `${value.split(',').length} grupo(s)` : 'todos'}`;
+  if (key === 'GROUP_COMMANDS') return `comandos por grupo: ${value ? `${value.split(';').length} grupo(s) com regra` : 'sem regras'}`;
+  if (key === 'ADMIN_IDS') return `admins: ${value ? `${value.split(',').length} número(s)` : 'só o dono do bot'}`;
+  if (key === 'AI_MODEL') return `modelo de texto → ${value}`;
+  return `${key} → ${value}`;
+}
+
+// ===== Login (só quando há PAINEL_SENHA) =====
+const loginFails = new Map(); // ip → { count, first, until }
+
+function loggedIn(req) {
+  if (!config.painel.password) return true;
+  const token = readCookies(req)[COOKIE];
+  return !!token && sameSecret(token, sessionToken(config.painel.password));
+}
+
+async function handleLogin(req, res) {
+  const ip = req.socket.remoteAddress || '?';
+  const now = Date.now();
+  let fail = loginFails.get(ip);
+  if (fail && fail.until > now) return send(res, 429, { error: 'muitas tentativas; espere um minuto' });
+  // bloqueio vencido ou tentativas antigas (10 min): recomeça a contagem
+  if (!fail || (fail.until && fail.until <= now) || now - fail.first > 10 * 60 * 1000) fail = { count: 0, first: now, until: 0 };
+  const body = await readJson(req);
+  if (!config.painel.password || !sameSecret(body.password || '', config.painel.password)) {
+    fail.count += 1;
+    if (fail.count >= 5) fail.until = now + 60000; // 5 erradas seguidas: 1 minuto sem tentar
+    loginFails.set(ip, fail);
+    console.warn(`🔒 Painel: senha errada (de ${ip})`);
+    return send(res, 401, { error: 'senha errada' });
+  }
+  loginFails.delete(ip);
+  const cookie = `${COOKIE}=${sessionToken(config.painel.password)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${30 * 24 * 3600}`;
+  return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': cookie });
+}
+
+// ===== Rotas =====
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://painel');
+  const { pathname } = url;
+
+  // sem senha, o painel só vale para o próprio Mac: outro nome no Host = página maliciosa
+  // tentando se passar pelo painel (DNS rebinding)
+  if (!config.painel.password) {
+    const hostname = String(req.headers.host || '').replace(/:\d+$/, '');
+    if (!isLoopback(hostname)) return send(res, 403, 'Painel só abre como http://localhost', 'text/plain; charset=utf-8');
+  }
+
+  if (req.method === 'POST') {
+    const origin = req.headers.origin;
+    if (origin && origin !== `http://${req.headers.host}`) return send(res, 403, { error: 'origem não permitida' });
+    if (req.headers['x-painel'] !== '1' || !/^application\/json/.test(req.headers['content-type'] || '')) {
+      return send(res, 400, { error: 'pedido sem o cabeçalho do painel' });
+    }
+  }
+
+  if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+    return send(res, 200, fs.readFileSync(PAGE_FILE, 'utf8'), 'text/html; charset=utf-8');
+  }
+  if (req.method === 'GET' && pathname === '/api/sessao') {
+    return send(res, 200, { passwordRequired: !!config.painel.password, loggedIn: loggedIn(req), version: pkg.version });
+  }
+  if (req.method === 'POST' && pathname === '/api/login') return handleLogin(req, res);
+  if (req.method === 'POST' && pathname === '/api/sair') {
+    return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0` });
+  }
+
+  if (!pathname.startsWith('/api/')) return send(res, 404, 'Não encontrado', 'text/plain; charset=utf-8');
+  if (!loggedIn(req)) return send(res, 401, { error: 'entre com a senha do painel' });
+
+  if (req.method === 'GET' && pathname === '/api/estado') return send(res, 200, await buildState());
+  if (req.method === 'GET' && pathname === '/api/historico') {
+    const limit = Math.min(300, Math.max(1, parseInt(url.searchParams.get('limite') || '300', 10) || 300));
+    return send(res, 200, { now: Date.now(), records: tasks.list(limit) });
+  }
+  if (req.method === 'GET' && pathname === '/api/tarefa') {
+    const rec = tasks.get(url.searchParams.get('id'));
+    return rec ? send(res, 200, { now: Date.now(), record: rec }) : send(res, 404, { error: 'tarefa não encontrada' });
+  }
+  if (req.method === 'GET' && pathname === '/api/logs') {
+    const after = parseInt(url.searchParams.get('desde') || '0', 10) || 0;
+    return send(res, 200, logBuffer.since(after, 1000));
+  }
+  if (req.method === 'GET' && pathname === '/api/config') {
+    return send(res, 200, await buildConfig(url.searchParams.get('atualizar') === '1'));
+  }
+  if (req.method === 'POST' && pathname === '/api/config') {
+    const body = await readJson(req);
+    const changes = body && typeof body.changes === 'object' && body.changes ? body.changes : {};
+    const ctx = {};
+    if (typeof changes.AI_MODEL === 'string') {
+      const list = await textModels();
+      if (!list.ok) return send(res, 400, { error: `não consegui confirmar o modelo no servidor de IA (${list.error})` });
+      ctx.serverModels = list.models.map((m) => m.id);
+    }
+    let keys;
+    try {
+      const modelBefore = config.ai.model;
+      keys = settings.update(config, changes, (key, value) => validate(key, value, ctx));
+      for (const key of keys) console.log(`⚙️  Painel: ${describeChange(key, changes[key])}`);
+      if (config.ai.model !== modelBefore) ctx.preloading = preloadTextModel();
+    } catch (err) {
+      return send(res, 400, { error: err.message });
+    }
+    if (body.view === 'modelos') return send(res, 200, { ...(await buildModels()), preloading: !!ctx.preloading });
+    return send(res, 200, await buildConfig());
+  }
+  if (req.method === 'GET' && pathname === '/api/modelos') return send(res, 200, await buildModels());
+  if (req.method === 'GET' && pathname === '/api/prompts') {
+    return send(res, 200, { prompts: prompts.list(), maxLength: prompts.MAX_LENGTH, model: config.ai.model });
+  }
+  if (req.method === 'POST' && pathname === '/api/prompts') {
+    const body = await readJson(req);
+    const key = String((body && body.key) || '');
+    const text = body && body.text === null ? null : body && body.text;
+    try {
+      const def = prompts.info(key);
+      const result = prompts.update(key, text);
+      const back = def.env && process.env[def.env] ? 'voltou ao .env' : 'voltou ao padrão';
+      console.log(`✍️  Painel: prompt do ${def.label} ${result === 'alterado' ? `alterado (${text.trim().length} caracteres)` : back}`);
+    } catch (err) {
+      return send(res, 400, { error: err.message });
+    }
+    return send(res, 200, { prompts: prompts.list(), maxLength: prompts.MAX_LENGTH, model: config.ai.model });
+  }
+  if (req.method === 'POST' && pathname === '/api/prompts/testar') {
+    const body = (await readJson(req)) || {};
+    const list = await textModels();
+    if (!list.ok) return send(res, 400, { error: `servidor de IA fora do ar (${list.error})` });
+    try {
+      const test = await startPromptTest(body, list.models.map((m) => m.id));
+      return send(res, 200, { test: testView(test) });
+    } catch (err) {
+      return send(res, err.status || 400, { error: err.message });
+    }
+  }
+  if (req.method === 'GET' && pathname === '/api/prompts/teste') {
+    const test = promptTests.get(Number(url.searchParams.get('id')));
+    return test ? send(res, 200, { now: Date.now(), test: testView(test) }) : send(res, 404, { error: 'teste não encontrado' });
+  }
+  if (req.method === 'POST' && pathname === '/api/cota/zerar') {
+    const body = await readJson(req);
+    const id = String((body && body.id) || '');
+    if (!id) return send(res, 400, { error: 'falta a pessoa' });
+    const had = rateLimiter.resetToday(id);
+    if (had) console.log(`⚙️  Painel: cota de hoje zerada para ${historiaFile.cachedName(id) || id}`);
+    return send(res, 200, await buildConfig());
+  }
+  return send(res, 404, { error: 'rota desconhecida' });
+}
+
+/** Abre o painel (uma vez, em createBot). Nunca derruba o bot: se não abrir, só avisa. */
+function startPainel(client) {
+  waClient = client;
+  const { port, host, password } = config.painel;
+  if (!port) {
+    console.log('ℹ️  Painel desligado (PAINEL_PORT=0).');
+    return null;
+  }
+  if (!isLoopback(host) && !password) {
+    console.warn(
+      `⚠️  Painel não abriu: com PAINEL_HOST=${host} ele fica acessível fora do Mac, então defina PAINEL_SENHA no .env.`
+    );
+    return null;
+  }
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      if (!res.headersSent) {
+        send(res, err.status || 500, { error: err.status ? err.message : 'erro interno do painel' }, undefined, { Connection: 'close' });
+      }
+      if (!err.status) console.warn(`⚠️  Painel: ${err.message}`);
+    });
+  });
+  server.on('error', (err) => {
+    const why = err.code === 'EADDRINUSE' ? `a porta ${port} já está em uso (outro bot aberto?)` : err.message;
+    console.warn(`⚠️  Painel não abriu: ${why}. O bot segue funcionando sem ele.`);
+  });
+  server.listen(port, host, () => {
+    const shown = isLoopback(host) ? 'localhost' : host === '0.0.0.0' || host === '::' ? os.hostname() : host;
+    console.log(`🖥️  Painel: http://${shown}:${port}${password ? ' (com senha)' : ' (só neste Mac)'}`);
+  });
+  if (server.unref) server.unref();
+  return server;
+}
+
+module.exports = { startPainel, __test: { validate, isLoopback, handle } };

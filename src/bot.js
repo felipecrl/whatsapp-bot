@@ -19,9 +19,21 @@ const { releaseQuota } = require('./core/quota');
 const { chatId, isOwnListGroups, neutralizeOutgoingCommands, resolveAdminIds, senderId, setWa, stripDevice } = require('./core/whatsapp');
 const { dispatch } = require('./commands');
 const { assertConfig } = require('./core/configCheck');
+const botStatus = require('./core/botStatus');
+const prompts = require('./core/prompts');
+const settings = require('./core/settings');
+const { startPainel } = require('./painel/server');
 
 function createBot() {
   assertConfig(); // avisa no terminal o que está errado no .env (e encerra se não dá para rodar)
+  const fromPanel = settings.overriddenKeys();
+  if (fromPanel.length) {
+    console.log(`ℹ️  Valendo o que foi salvo no painel (data/painel.json), por cima do .env: ${fromPanel.join(', ')}`);
+  }
+  const promptsFromPanel = prompts.overriddenKeys().map((key) => prompts.info(key).label);
+  if (promptsFromPanel.length) {
+    console.log(`ℹ️  Prompts alterados no painel (data/painel-prompts.json): ${promptsFromPanel.join(', ')}`);
+  }
   const puppeteerOpts = {
     headless: true,
     args: [
@@ -63,9 +75,11 @@ function createBot() {
   });
   const wa = setWa(createWaGuard(client));
   neutralizeOutgoingCommands(client);
+  startPainel(client); // http://localhost:3210 (PAINEL_PORT): status, fila, histórico, logs e configuração
 
   client.on('qr', (qr) => {
     // escreve direto no terminal: o horário que o index.js põe nos logs desalinharia o QR
+    botStatus.setWhatsapp('aguardando QR', 'escaneie o QR code no terminal do bot');
     qrcode.generate(qr, { small: true }, (code) => process.stdout.write(`${code}\n`));
     console.log('\n📱 Escaneie o QR code acima com o WhatsApp do seu número\n   (WhatsApp > Aparelhos conectados > Conectar aparelho)\n');
   });
@@ -140,6 +154,8 @@ function createBot() {
   // (os ganchos da aba — frame desconectado, aba travada, Chrome caiu — ficam no waGuard)
   client.on('ready', () => {
     console.log('✅ Bot conectado e pronto!');
+    botStatus.setWhatsapp('conectado');
+    botStatus.setAccount(client.info);
     resolveAdminIds(client).catch(() => {});
     historyBackfilled.clear(); // reconectou: o arquivo do dia pode ter perdido mensagens do intervalo
     runDailyCleanups();
@@ -258,6 +274,7 @@ function createBot() {
 
   client.on('disconnected', (reason) => {
     console.error('❌ Bot desconectado:', reason);
+    botStatus.setWhatsapp('desconectado', String(reason));
     if (reason === 'LOGOUT') {
       // sessão morta: apaga e encerra — no próximo npm start aparece o QR (senão: LOGOUT em ciclo)
       wa.wipeSessionAndExit();

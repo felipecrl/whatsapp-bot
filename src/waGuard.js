@@ -19,6 +19,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const botStatus = require('./core/botStatus');
 
 const DEAD_PAGE_RE =
   /detached Frame|Execution context was destroyed|Target closed|Session closed|Connection closed|browser has disconnected|Navigating frame was detached|Requesting main frame too early/i;
@@ -126,6 +127,7 @@ function createWaGuard(client) {
   async function doRestart(reason) {
     ready = false;
     console.warn(`🩺 WhatsApp Web: ${reason} — reiniciando o cliente (sessão salva, sem QR)...`);
+    botStatus.setWhatsapp('reconectando', reason);
     for (let attempt = 1; attempt <= MAX_RESTART_ATTEMPTS; attempt++) {
       if (stopping) return new Promise(() => {}); // LOGOUT no meio da reconexão: não abre outro Chrome
       const startedAt = Date.now();
@@ -135,6 +137,7 @@ function createWaGuard(client) {
         hookPage();
         await waitReady(READY_TIMEOUT_MS);
         console.log(`✅ WhatsApp Web reconectado em ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
+        botStatus.setWhatsapp('conectado');
         return;
       } catch (err) {
         console.error(`❌ Reconexão ${attempt}/${MAX_RESTART_ATTEMPTS} falhou: ${err.message}`);
