@@ -277,6 +277,7 @@
   td.cmdcell .args { max-width: 320px; }
   .table-wrap { overflow-x: auto; }
   td.nowrap { white-space: nowrap; }
+  td.who { min-width: 150px; }
 
   /* ===== Formulários ===== */
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
@@ -298,18 +299,12 @@
   label.check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
   input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
-  .logs { background: #0a0a0c; color: #d4d4d8; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; height: calc(100vh - 290px); min-height: 320px; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
-  .logs div { white-space: pre-wrap; word-break: break-word; }
-  .logs .t { color: #6b6b74; margin-right: 10px; }
-  .logs .warn { color: #fbbf24; }
-  .logs .error { color: #f87171; }
+  .logs { background: var(--card); color: var(--text); padding: 6px 0; height: calc(100vh - 400px); min-height: 300px; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
+  .logs > div { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 12px; padding: 1px 18px 1px 16px; border-left: 2px solid transparent; white-space: pre-wrap; word-break: break-word; }
+  .logs > div:not(.none):hover { background: var(--hover); }
+  .logs .t { color: var(--faint); user-select: none; }
+  .logs .none { display: block; color: var(--muted); padding: 28px 18px; text-align: center; font-family: var(--sans); }
 
-  .group { border-top: 1px solid var(--line); padding: 14px 0; }
-  .group:first-child { border-top: 0; padding-top: 4px; }
-  .group-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .group-name { font-weight: 600; }
-  .cmd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 12px; margin: 12px 0 4px 2px; }
-  .cmd-grid label { font-size: 13px; }
   .source { font-size: 12px; margin-top: 2px; }
   .switch { position: relative; width: 36px; height: 21px; flex: none; margin-top: 1px; }
   .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
@@ -319,10 +314,11 @@
   .switch input:checked + span::after { transform: translateX(15px); }
   .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
   .switch input:disabled + span { opacity: .45; cursor: default; }
-  .option { display: flex; align-items: flex-start; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .option { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 14px 0; border-top: 1px solid var(--line); }
   .option:first-of-type { border-top: 0; padding-top: 2px; }
-  .option { flex-wrap: wrap; }
-  .option .text { flex: 1 1 220px; min-width: 0; }
+  .option .text { flex: 1 1 200px; min-width: 0; }
+  .option .text b { font-weight: 600; }
+  .option > .switch { order: 2; }
 
   .savebar { position: sticky; bottom: 16px; z-index: 10; margin-top: 16px; background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px 10px 16px; display: flex; align-items: center; gap: 10px; box-shadow: var(--pop); }
   .savebar .muted { margin-right: auto; }
@@ -334,9 +330,7 @@
   dialog::backdrop { background: rgba(0, 0, 0, .5); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
   .dlg-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
   .dlg-body { padding: 14px 18px 18px; max-height: 75vh; overflow: auto; }
-  .dlg-logs { margin-top: 14px; background: #0a0a0c; color: #d4d4d8; border-radius: 10px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; }
-  .dlg-logs div { white-space: pre-wrap; word-break: break-word; }
-  .dlg-logs .error { color: #f87171; } .dlg-logs .warn { color: #fbbf24; }
+
 
   #toast { position: fixed; right: 20px; bottom: 20px; padding: 10px 14px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-weight: 550; box-shadow: var(--pop); z-index: 60; max-width: min(440px, calc(100vw - 40px)); }
   #toast.err { background: var(--err-dot); color: #fff; }
@@ -360,6 +354,196 @@
   details summary { cursor: pointer; color: var(--accent); }
   .field-help { margin-top: 4px; }
   .empty { color: var(--muted); padding: 14px 0; }
+
+  /* ===== Peças das outras abas ===== */
+  .card.flush { padding: 0; overflow: hidden; }
+  .card-head { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--line); min-height: 52px; }
+  .card-head h2 { margin: 0; }
+  .card-head > .right { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
+  .card-body { padding: 16px 18px 18px; }
+  .card-foot { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 10px 18px; border-top: 1px solid var(--line); background: var(--card-2); font-size: 12.5px; color: var(--muted); }
+  .card-foot .legend { margin: 0 0 0 auto; }
+  .card.flush .empty { padding: 28px 18px; text-align: center; }
+  .card p.lead { margin: -4px 0 6px; }
+  .kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpi-value small { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 5px; }
+
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--card-2); max-width: 100%; overflow-x: auto; flex: none; }
+  .seg button { height: 28px; border: 0; background: none; border-radius: 6px; padding: 0 10px; color: var(--muted); font-weight: 500; gap: 7px; }
+  .seg button:hover { color: var(--text); background: none; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+  .seg .n { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .seg .sdot { width: 7px; height: 7px; }
+  .search { position: relative; flex: 1 1 220px; min-width: 0; display: flex; }
+  .search > .ic { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
+  .search input { flex: 1; width: 100%; padding-left: 32px; }
+  .switch-label { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .switch.sm { width: 30px; height: 18px; margin: 0; }
+  .switch.sm span::after { width: 12px; height: 12px; }
+  .switch.sm input:checked + span::after { transform: translateX(12px); }
+  button.ghost { border-color: transparent; background: none; color: var(--muted); height: 30px; padding: 0 8px; }
+  button.ghost:hover { background: var(--hover); color: var(--text); }
+  button.ghost.danger:hover { color: var(--err); }
+  button.ghost.small { font-size: 12.5px; }
+  .hint { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 12.5px; }
+  .hint .ic { color: var(--accent); }
+  .badge { display: inline-block; font-size: 11.5px; font-weight: 500; line-height: 18px; padding: 0 7px; border-radius: 6px; background: var(--card-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+  .badge.use { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+  .choices.two + .source { margin-top: 8px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+
+  /* avatares com a cor tirada do nome */
+  .avatar { --h: 220; width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 11.5px; font-weight: 650; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 1px rgba(0, 0, 0, .2); background: linear-gradient(135deg, hsl(var(--h) 70% 62%), hsl(calc(var(--h) + 40) 66% 44%)); }
+  .avatar.sq { border-radius: 9px; }
+  .avatar.bot { background: linear-gradient(145deg, #22c55e, #15803d); }
+  .avatar .ic { width: 17px; height: 17px; stroke-width: 2; }
+
+  /* medidor: a cor carrega a gravidade; o trilho é um tom mais claro da mesma cor */
+  .meter { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 16%, var(--card-2)); overflow: hidden; }
+  .meter > span { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .5s; }
+  .meter.warn { background: color-mix(in srgb, var(--c-warn) 22%, var(--card-2)); }
+  .meter.warn > span { background: var(--c-warn); }
+  .meter.crit { background: color-mix(in srgb, var(--c-crit) 20%, var(--card-2)); }
+  .meter.crit > span { background: var(--c-crit); }
+
+  /* opções em cartões (escolha uma) */
+  .choices { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); margin-top: 12px; }
+  .choices.two { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); margin: 0 0 4px; }
+  .choice { position: relative; display: flex; gap: 11px; align-items: flex-start; padding: 12px 13px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); cursor: pointer; min-width: 0; transition: border-color .15s, box-shadow .15s; }
+  .choice:hover { border-color: var(--faint); }
+  .choice input { position: absolute; opacity: 0; pointer-events: none; }
+  .choice .radio { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--card); flex: none; transition: border-width .15s; }
+  .choice:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
+  .choice:has(input:checked) .radio { border: 5px solid var(--accent); }
+  .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .choice-main { flex: 1; min-width: 0; }
+  .choice-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; overflow-wrap: anywhere; }
+  .choice-sub { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .choice > .pill { flex: none; margin-left: auto; height: 20px; font-size: 11.5px; }
+  .setting { padding: 16px 0; border-top: 1px solid var(--line); }
+  .setting:first-of-type { border-top: 0; padding-top: 2px; }
+  .setting-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .setting-head b { font-weight: 600; }
+  .setting-head .ic { color: var(--muted); }
+  .setting > .source { margin-top: 8px; }
+  .num-unit { display: inline-flex; align-items: stretch; height: 34px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card); overflow: hidden; flex: none; }
+  .num-unit:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .num-unit input { border: 0 !important; box-shadow: none !important; height: 100%; width: 78px; border-radius: 0; text-align: right; }
+  .num-unit span { display: grid; place-items: center; padding: 0 10px; font-size: 12.5px; color: var(--muted); background: var(--card-2); border-left: 1px solid var(--line); }
+  .range { display: flex; align-items: flex-start; gap: 12px; flex: 0 1 340px; }
+  .range > div { flex: 1; min-width: 120px; }
+  input[type=range] { width: 100%; margin: 8px 0 0; accent-color: var(--accent); }
+  .range-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); }
+
+  /* Histórico */
+  .card.flush table th { background: var(--card-2); padding: 8px 14px; }
+  .card.flush table td { padding: 11px 14px; vertical-align: middle; }
+  .card.flush table th:first-child, .card.flush table td:first-child { padding-left: 18px; }
+  .card.flush table th:last-child, .card.flush table td:last-child { padding-right: 18px; }
+  tr.day td { background: color-mix(in srgb, var(--card-2) 60%, var(--card)); color: var(--text); font-size: 12px; font-weight: 600; padding-top: 7px !important; padding-bottom: 7px !important; }
+  tr.day td span { color: var(--faint); font-weight: 450; margin-left: 6px; }
+  .timing { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .tbar { position: relative; width: 84px; height: 6px; flex: none; border-radius: 3px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .tbar > span { position: absolute; top: 0; bottom: 0; border-radius: 3px; min-width: 2px; }
+  .tbar .q, .wf .q { background: var(--c-other); }
+  .tbar .g, .wf .g { background: var(--c-vram); }
+
+  /* Logs */
+  .volume { padding: 12px 18px 10px; border-bottom: 1px solid var(--line); }
+  .volume .legend { margin: 0; font-size: 11.5px; gap: 4px 12px; }
+  .vol-bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; height: 44px; align-items: end; border-bottom: 1px solid var(--line-2); }
+  .vol-col { height: 100%; display: flex; flex-direction: column-reverse; gap: 1px; border-radius: 3px 3px 0 0; }
+  .vol-col:hover { background: var(--hover); }
+  .vol-col > span { display: block; width: 100%; flex: none; }
+  .vol-col > span:last-child { border-radius: 2px 2px 0 0; }
+  .vol-col .i { background: var(--c-other); }
+  .vol-col .w { background: var(--warn-dot); }
+  .vol-col .e { background: var(--err-dot); }
+  .live.paused i { background: var(--faint); animation: none; }
+
+  /* Grupos */
+  .grp { padding: 12px 18px; border-top: 1px solid var(--line); }
+  .grp:first-child { border-top: 0; }
+  .grp-row { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+  .grp-main { flex: 1 1 200px; min-width: 0; }
+  .group-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grp-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grp-cmds { width: 156px; font-size: 12px; color: var(--muted); }
+  .grp-cmds .meter { margin-top: 5px; }
+  .grp.off .grp-main, .grp.off .avatar, .grp.off .grp-cmds { opacity: .5; }
+  .cmd-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 2px 46px; }
+  .cmd-chip { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 999px; font: 12.5px var(--mono); color: var(--muted); cursor: pointer; user-select: none; }
+  .cmd-chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .cmd-chip .ic { width: 13px; height: 13px; stroke-width: 2.2; display: none; }
+  .cmd-chip:hover { border-color: var(--faint); color: var(--text); }
+  .cmd-chip:has(input:checked) { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
+  .cmd-chip:has(input:checked) .ic { display: block; }
+  .cmd-chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cmd-note { margin: 8px 0 0 46px; font-size: 12px; color: var(--muted); }
+
+  /* Cotas e admins */
+  .member { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  #owner .member { border-top: 0; padding-top: 2px; }
+  .member-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .member-main b, .person b { font-weight: 600; }
+  .add-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .person { display: flex; align-items: center; gap: 10px; }
+  .usage { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .usage .meter { width: 120px; flex: none; }
+
+  /* Prompts */
+  .editor, .composer { border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .editor:focus-within, .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .editor-bar, .editor-foot, .composer-bar { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 7px 12px; background: var(--card-2); font-size: 12px; color: var(--muted); }
+  .editor-bar { border-bottom: 1px solid var(--line); }
+  .editor-bar .meter { width: 90px; height: 4px; }
+  .editor-foot, .composer-bar { border-top: 1px solid var(--line); }
+  .editor-foot .ic { width: 14px; height: 14px; }
+  .editor textarea, .composer textarea { border: 0 !important; border-radius: 0; box-shadow: none !important; padding: 12px 14px; }
+  .editor textarea { min-height: 300px; }
+  .composer-bar { padding: 8px 10px; }
+  .composer-bar select { height: 30px; max-width: min(300px, 100%); }
+  .composer-bar button.primary { margin-left: auto; height: 30px; }
+  .kbd { font: 11px var(--mono); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--card); color: var(--muted); }
+  .chat { display: flex; gap: 10px; margin-top: 14px; align-items: flex-start; }
+  .chat .avatar { width: 28px; height: 28px; }
+  .bubble { flex: 1; min-width: 0; background: var(--card-2); border: 1px solid var(--line); border-radius: 4px 14px 14px 14px; padding: 10px 14px; white-space: pre-wrap; word-break: break-word; font-size: 13.5px; }
+  .bubble.mono { font: 12.5px/1.55 var(--mono); }
+  .bubble.typing { flex: none; display: inline-flex; gap: 4px; padding: 13px 14px; }
+  .bubble.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); animation: blink 1.2s infinite; }
+  .bubble.typing i:nth-child(2) { animation-delay: .2s; }
+  .bubble.typing i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .3; transform: none; } 40% { opacity: 1; transform: translateY(-2px); } }
+  .pr-item .dot { width: 7px; height: 7px; border-radius: 50%; margin-left: auto; flex: none; }
+
+  /* detalhe de um pedido: painel que abre pela direita */
+  dialog.drawer { position: fixed; inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: 100dvh; width: min(600px, 100vw); max-width: 100vw; border: 0; border-left: 1px solid var(--line-2); border-radius: 0; }
+  dialog.drawer[open] { display: flex; flex-direction: column; animation: drawer-in .22s cubic-bezier(.3, .7, .2, 1); }
+  @keyframes drawer-in { from { transform: translateX(32px); opacity: 0; } }
+  .drawer .dlg-head { align-items: flex-start; padding: 16px 16px 14px 20px; }
+  .dlg-headmain { flex: 1; min-width: 0; }
+  .dlg-kicker { font-size: 12px; color: var(--muted); }
+  .dlg-title { font-weight: 650; font-size: 16px; line-height: 1.35; margin: 2px 0 8px; overflow-wrap: anywhere; }
+  .drawer .dlg-body { flex: 1; max-height: none; padding: 18px 20px 28px; outline: none; }
+  .dlg-section { margin-top: 24px; }
+  .dlg-section > .section-label { margin-bottom: 10px; }
+  .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; margin: 0; }
+  .facts > div { min-width: 0; }
+  .facts > div.wide { grid-column: 1 / -1; }
+  .facts dt { font-size: 12px; color: var(--muted); }
+  .facts dd { margin: 2px 0 0; font-weight: 500; overflow-wrap: anywhere; }
+  .wf { display: grid; grid-template-columns: 104px minmax(0, 1fr) 70px; gap: 9px 12px; align-items: center; font-size: 12.5px; }
+  .wf-track { position: relative; height: 10px; border-radius: 4px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line); }
+  .wf-track > span { position: absolute; top: 0; bottom: 0; border-radius: 4px; min-width: 3px; }
+  .wf .t { text-align: right; font-variant-numeric: tabular-nums; }
+  .wf .label { color: var(--muted); }
+  .wf-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); }
+  .dlg-logs { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 6px 0; font-family: var(--mono); font-size: 12px; line-height: 1.55; }
+  .dlg-logs > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 1px 12px 1px 10px; border-left: 2px solid transparent; white-space: pre-wrap; word-break: break-word; }
+  .dlg-logs .t { color: var(--faint); }
+  .dlg-logs .warn, .logs .warn { background: color-mix(in srgb, var(--warn-dot) 9%, transparent); border-left-color: var(--warn-dot); color: var(--warn); }
+  .dlg-logs .error, .logs .error { background: color-mix(in srgb, var(--err-dot) 9%, transparent); border-left-color: var(--err-dot); color: var(--err); }
+  .dlg-logs .none { display: block; color: var(--muted); padding: 10px 12px; font-family: var(--sans); }
 
   /* ===== Telas menores ===== */
   @media (max-width: 1100px) {
@@ -388,10 +572,25 @@
     .pr-list { position: static; max-height: none; display: flex; gap: 4px; overflow-x: auto; padding: 6px; }
     .pr-group { display: none; }
     .pr-item { width: auto; flex: none; white-space: nowrap; }
+    .kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cmd-chips, .cmd-note { margin-left: 0; }
+    .grp-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; }
+    .grp-row > .switch { grid-area: 1 / 3; }
+    .grp-cmds { grid-area: 2 / 2 / 3 / 4; width: auto; }
+    .grp-row > label.check { grid-area: 3 / 2 / 4 / 4; }
+    .card-head, .card-foot, .grp, .volume { padding-left: 14px; padding-right: 14px; }
+    .card-body { padding: 14px; }
+    .card-head > .right { margin-left: 0; width: 100%; }
+    .card-head > .right .search { width: auto !important; flex: 1; }
+    .logs { height: 60vh; }
   }
   @media (max-width: 560px) {
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .kpi:last-child { grid-column: 1 / -1; }
+    .kpis:not(.k4) .kpi:last-child { grid-column: 1 / -1; }
+    .facts { grid-template-columns: 1fr; }
+    .wf { grid-template-columns: 84px minmax(0, 1fr) 56px; }
+    .usage .meter { width: 64px; }
+    .logs > div { grid-template-columns: 1fr; gap: 0; }
     .hw { grid-template-columns: 124px minmax(0, 1fr); grid-template-areas: "icon head" "body body"; column-gap: 16px; }
     .hw-body { margin-top: 12px; }
     .hw-value b { font-size: 28px; }
@@ -430,6 +629,21 @@
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4.2 3 19.5h18z"/><path d="M12 10v4.2M12 17.1v.1"/></symbol>
   <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="9" rx="1.5"/><path d="M7 10v3M11 10v3M15 10v3M5 16v3M19 16v3M9 16v2M13 16v2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2a1.5 1.5 0 0 0 1.5 1.3h6.2a1.5 1.5 0 0 0 1.5-1.3L17.5 7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 3 7.6 7 9 4-1.4 7-4.7 7-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9.5 3.5h5M10.5 3.5v5.2L5 18.2a1.5 1.5 0 0 0 1.3 2.3h11.4a1.5 1.5 0 0 0 1.3-2.3L13.5 8.7V3.5"/><path d="M7.5 14.5h9"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 3.9-5.8 7.5-5.8s6.5 2 7.5 5.8"/></symbol>
 </svg>
 
 <div class="app" id="app">
@@ -503,71 +717,75 @@
       <div class="card"><h2><svg class="ic"><use href="#i-list"/></svg>Fila da GPU <span class="right">um pedido de IA por vez</span></h2><div id="queue"></div></div>
       <div class="card"><h2><svg class="ic"><use href="#i-chart"/></svg>Hoje</h2><div id="today"></div></div>
     </div>
-    <div class="card"><h2><svg class="ic"><use href="#i-clock"/></svg>Últimos pedidos <span class="right"><a href="#historico">ver o histórico</a></span></h2><div class="table-wrap" id="recent"></div></div>
+    <div class="card flush"><div class="card-head"><h2><svg class="ic"><use href="#i-clock"/></svg>Últimos pedidos</h2><span class="right"><a href="#historico">ver o histórico</a></span></div><div class="table-wrap" id="recent"></div></div>
   </section>
 
   <!-- ===== Histórico ===== -->
-  <section id="view-historico" hidden>
-    <div class="card">
-      <div class="toolbar">
-        <input type="search" id="h-search" placeholder="Buscar comando, pessoa ou grupo" style="flex:1; min-width:220px">
-        <select id="h-state">
-          <option value="">Todas as situações</option>
-          <option value="running">Em andamento</option>
-          <option value="ok">Concluídos</option>
-          <option value="failed">Falharam</option>
-          <option value="refused">Recusados</option>
-        </select>
-        <label class="check small"><input type="checkbox" id="h-system"> tarefas internas</label>
+  <section id="view-historico" class="stack" hidden>
+    <div class="kpis" id="h-kpis"></div>
+    <div class="card flush">
+      <div class="card-head">
+        <div class="seg" id="h-state" role="group" aria-label="Situação"></div>
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="h-search" placeholder="Buscar comando, pessoa ou grupo" aria-label="Buscar no histórico"></label>
+        <label class="switch-label"><span class="switch sm"><input type="checkbox" id="h-system"><span></span></span>tarefas internas</label>
       </div>
       <div class="table-wrap" id="history"></div>
-      <p class="muted small">Guarda os últimos 300 pedidos (também depois de reiniciar o bot). Clique num pedido para ver as etapas e os logs dele.</p>
+      <div class="card-foot">
+        <span id="h-foot"></span>
+        <span class="legend"><span><i style="background:var(--c-other)"></i>fila da GPU</span><span><i style="background:var(--c-vram)"></i>na GPU</span><span><i class="free"></i>resto do pedido</span></span>
+      </div>
     </div>
   </section>
 
   <!-- ===== Logs ===== -->
   <section id="view-logs" hidden>
-    <div class="card">
-      <div class="toolbar">
-        <select id="l-level">
-          <option value="">Tudo</option>
-          <option value="warn">Avisos e erros</option>
-          <option value="error">Só erros</option>
-        </select>
-        <input type="search" id="l-search" placeholder="Filtrar texto" style="flex:1; min-width:200px">
-        <label class="check small"><input type="checkbox" id="l-follow" checked> seguir o fim</label>
-        <button id="l-pause">Pausar</button>
+    <div class="card flush">
+      <div class="card-head">
+        <div class="seg" id="l-level" role="group" aria-label="Nível"></div>
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="l-search" placeholder="Filtrar texto" aria-label="Filtrar os logs"></label>
+        <label class="switch-label"><span class="switch sm"><input type="checkbox" id="l-follow" checked><span></span></span>seguir o fim</label>
+        <button id="l-pause"><svg class="ic"><use href="#i-pause"/></svg><span>Pausar</span></button>
       </div>
-      <div class="logs" id="logs"></div>
-      <p class="muted small">As últimas 2000 linhas do terminal desde que o bot ligou.</p>
+      <div class="volume">
+        <div class="spark-title"><span>Linhas por minuto, últimos 30 min</span><span class="legend"><span><i style="background:var(--c-other)"></i>normais</span><span><i style="background:var(--warn-dot)"></i>avisos</span><span><i style="background:var(--err-dot)"></i>erros</span></span></div>
+        <div class="vol-bars" id="l-volume" role="img"></div>
+        <div class="spark-axis"><span>há 30 min</span><span>há 15 min</span><span>agora</span></div>
+      </div>
+      <div class="logs" id="logs" role="log"></div>
+      <div class="card-foot"><span class="live" id="l-live"><i></i><span>ao vivo</span></span><span id="l-foot"></span></div>
     </div>
   </section>
 
   <!-- ===== Grupos ===== -->
   <section id="view-grupos" class="stack" hidden>
     <div id="cfg-error"></div>
+    <div class="kpis k4" id="g-kpis"></div>
     <div class="card">
-      <h2>Onde o bot responde</h2>
-      <div class="option">
-        <div class="text">
-          <div><label class="check"><input type="radio" name="g-mode" value="all"> Em todos os grupos</label></div>
-          <div><label class="check"><input type="radio" name="g-mode" value="some"> Só nos grupos marcados abaixo</label></div>
-          <div class="source muted" id="src-ALLOWED_GROUPS"></div>
-        </div>
+      <h2><svg class="ic"><use href="#i-globe"/></svg>Onde o bot responde</h2>
+      <div class="choices two" role="radiogroup" aria-label="Onde o bot responde">
+        <label class="choice"><input type="radio" name="g-mode" value="all"><span class="radio"></span><span class="choice-main"><span class="choice-title">Em todos os grupos</span><span class="choice-sub">Qualquer grupo em que o bot estiver, inclusive os novos.</span></span></label>
+        <label class="choice"><input type="radio" name="g-mode" value="some"><span class="radio"></span><span class="choice-main"><span class="choice-title">Só nos grupos marcados</span><span class="choice-sub">Você liga cada grupo na lista abaixo.</span></span></label>
       </div>
+      <div class="source muted" id="src-ALLOWED_GROUPS"></div>
       <div class="option">
-        <label class="switch"><input type="checkbox" id="opt-direct"><span></span></label>
+        <label class="switch"><input type="checkbox" id="opt-direct" aria-label="Conversas diretas"><span></span></label>
         <div class="text"><b>Conversas diretas (privado)</b><div class="muted small">Desligado, quem manda mensagem no privado do bot é ignorado.</div><div class="source muted" id="src-ALLOW_DIRECT"></div></div>
       </div>
       <div class="option">
-        <label class="switch"><input type="checkbox" id="opt-welcome"><span></span></label>
+        <label class="switch"><input type="checkbox" id="opt-welcome" aria-label="Boas-vindas e tchau"><span></span></label>
         <div class="text"><b>Boas-vindas e tchau</b><div class="muted small">Mensagem automática quando alguém entra ou sai de um grupo.</div><div class="source muted" id="src-WELCOME_GOODBYE"></div></div>
       </div>
     </div>
-    <div class="card">
-      <h2>Grupos do bot <span class="right"><button class="link small" id="g-refresh">atualizar a lista</button></span></h2>
-      <div class="source muted" id="src-GROUP_COMMANDS" style="margin-bottom:6px"></div>
+    <div class="card flush">
+      <div class="card-head">
+        <h2><svg class="ic"><use href="#i-users"/></svg>Grupos do bot</h2>
+        <div class="right">
+          <label class="search" style="width:220px"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="g-search" placeholder="Buscar grupo" aria-label="Buscar grupo"></label>
+          <button class="ghost small" id="g-refresh"><svg class="ic"><use href="#i-refresh"/></svg>Atualizar</button>
+        </div>
+      </div>
       <div id="groups"></div>
+      <div class="card-foot"><span class="source" id="src-GROUP_COMMANDS"></span></div>
     </div>
     <div class="savebar" id="savebar-grupos" hidden>
       <span class="muted" id="savebar-grupos-text"></span>
@@ -579,40 +797,41 @@
   <!-- ===== Cotas e admins ===== -->
   <section id="view-cotas" class="stack" hidden>
     <div id="cfg-error2"></div>
+    <div class="kpis k4" id="c-kpis"></div>
     <div class="grid">
       <div class="card">
-        <h2>Cota diária</h2>
+        <h2><svg class="ic"><use href="#i-gauge"/></svg>Cota diária</h2>
         <div class="option">
           <div class="text">
-            <b>Pedidos de IA por pessoa por dia</b>
+            <b>Pedidos de IA por pessoa</b>
             <div class="muted small">Zera à meia-noite (horário de Brasília). Admins não têm limite.</div>
             <div class="source muted" id="src-MAX_PER_DAY"></div>
           </div>
-          <input type="number" id="opt-max" min="1" max="10000" style="width:90px">
+          <span class="num-unit"><input type="number" id="opt-max" min="1" max="10000" aria-label="Pedidos por pessoa por dia"><span>por dia</span></span>
         </div>
         <div class="option">
           <div class="text">
-            <b>Pedidos na fila ao mesmo tempo, por pessoa</b>
+            <b>Pedidos na fila ao mesmo tempo</b>
             <div class="muted small">Impede que alguém enfileire vários vídeos e trave a GPU do grupo.</div>
             <div class="source muted" id="src-MAX_PENDING_PER_PERSON"></div>
           </div>
-          <input type="number" id="opt-pending" min="1" max="20" style="width:90px">
+          <span class="num-unit"><input type="number" id="opt-pending" min="1" max="20" aria-label="Pedidos na fila por pessoa"><span>por pessoa</span></span>
         </div>
       </div>
       <div class="card">
-        <h2>Admins</h2>
-        <p class="muted small" style="margin-top:0">Admins não têm cota e podem usar comandos restritos, como o !Grupos.</p>
-        <div id="owner" class="small"></div>
+        <h2><svg class="ic"><use href="#i-shield"/></svg>Admins</h2>
+        <p class="muted small lead">Admins não têm cota e podem usar comandos restritos, como o !Grupos.</p>
+        <div id="owner"></div>
         <div id="admins"></div>
-        <div class="row" style="margin-top:10px">
-          <input type="text" id="admin-new" placeholder="Número com DDI e DDD (ex.: 5511999999999)" style="flex:1; min-width:200px">
-          <button id="admin-add">Adicionar</button>
+        <div class="add-row">
+          <label class="search"><svg class="ic"><use href="#i-user"/></svg><input type="text" id="admin-new" placeholder="Número com DDI e DDD (ex.: 5511999999999)" aria-label="Número do novo admin"></label>
+          <button id="admin-add"><svg class="ic"><use href="#i-plus"/></svg>Adicionar</button>
         </div>
         <div class="source muted" id="src-ADMIN_IDS" style="margin-top:8px"></div>
       </div>
     </div>
-    <div class="card">
-      <h2>Uso de hoje</h2>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-chart"/></svg>Uso de hoje</h2><span class="right">zera à meia-noite</span></div>
       <div class="table-wrap" id="usage"></div>
     </div>
     <div class="savebar" id="savebar-cotas" hidden>
@@ -625,62 +844,65 @@
   <!-- ===== Modelos ===== -->
   <section id="view-modelos" class="stack" hidden>
     <div id="mod-error"></div>
-    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));">
-      <div class="card">
-        <h2>IA de texto <span class="right muted small" id="mod-ia-host"></span></h2>
-        <div class="option">
-          <div class="text">
-            <b>Modelo</b>
-            <div class="muted small">Usado por todos os comandos de IA. Ao salvar com a fila da GPU vazia, o bot já carrega o novo modelo.</div>
-            <div class="small field-help" id="mod-model-info"></div>
-            <div class="source muted" id="src-AI_MODEL"></div>
-          </div>
-          <select id="opt-AI_MODEL" style="max-width:300px"></select>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-sparkles"/></svg>IA de texto <span class="right" id="mod-ia-host"></span></h2>
+      <div class="setting">
+        <div class="setting-head"><b>Modelo</b><span class="muted small">usado por todos os comandos de IA</span></div>
+        <div class="muted small">Ao salvar com a fila da GPU vazia, o bot já carrega o novo modelo.</div>
+        <div class="choices" id="opt-AI_MODEL" role="radiogroup" aria-label="Modelo de texto"></div>
+        <div id="mod-swap"></div>
+        <div class="source muted" id="src-AI_MODEL"></div>
+      </div>
+      <div class="option">
+        <div class="text">
+          <b>Temperatura</b>
+          <div class="muted small">Mais alta, respostas mais soltas e variadas; mais baixa, mais previsíveis.</div>
+          <div class="source muted" id="src-AI_TEMPERATURE"></div>
         </div>
-        <div class="option">
-          <div class="text">
-            <b>Temperatura</b>
-            <div class="muted small">Mais alta, respostas mais soltas e variadas; mais baixa, mais previsíveis. De 0 a 2.</div>
-            <div class="source muted" id="src-AI_TEMPERATURE"></div>
-          </div>
-          <input type="number" id="opt-AI_TEMPERATURE" min="0" max="2" step="0.05" style="width:90px">
-        </div>
-        <div class="option">
-          <div class="text">
-            <b>Teto de tokens por resposta</b>
-            <div class="muted small">Tamanho máximo de cada resposta, contando o raciocínio do modelo. A !Musica e o !Video usam teto próprio.</div>
-            <div class="source muted" id="src-AI_MAX_TOKENS"></div>
-          </div>
-          <input type="number" id="opt-AI_MAX_TOKENS" min="64" max="32768" step="64" style="width:100px">
-        </div>
-        <div class="option">
-          <label class="switch"><input type="checkbox" id="opt-AI_WARMUP_AFTER_MEDIA"><span></span></label>
-          <div class="text">
-            <b>Recarregar depois de imagem, vídeo ou música</b>
-            <div class="muted small">O bot tira a IA de texto da GPU para gerar mídia. Ligado, ele a recarrega assim que a fila esvazia, e o próximo pedido não espera o modelo subir.</div>
-            <div class="source muted" id="src-AI_WARMUP_AFTER_MEDIA"></div>
-          </div>
+        <div class="range">
+          <div><input type="range" id="rng-AI_TEMPERATURE" min="0" max="2" step="0.05" aria-label="Temperatura"><div class="range-ends"><span>previsível</span><span>solta</span></div></div>
+          <input type="number" id="opt-AI_TEMPERATURE" min="0" max="2" step="0.05" style="width:78px" aria-label="Temperatura, de 0 a 2">
         </div>
       </div>
-      <div class="card">
-        <h2>Imagem, música e vídeo <span class="right muted small" id="mod-comfy-host"></span></h2>
-        <p class="muted small" style="margin-top:0">O padrão de cada comando. Quem pede ainda escolhe outro na mensagem (ex.: !Meme rapido, !Musica hq, !Video hq).</p>
-        <div class="option">
-          <div class="text"><b>Imagem</b> <span class="muted small">!Meme e !Figurinha</span><div class="muted small field-help" id="help-IMAGE_MODEL"></div><div class="source muted" id="src-IMAGE_MODEL"></div></div>
-          <select id="opt-IMAGE_MODEL"></select>
+      <div class="option">
+        <div class="text">
+          <b>Teto de tokens por resposta</b>
+          <div class="muted small">Tamanho máximo de cada resposta, contando o raciocínio do modelo. A !Musica e o !Video usam teto próprio.</div>
+          <div class="source muted" id="src-AI_MAX_TOKENS"></div>
         </div>
-        <div class="option">
-          <div class="text"><b>Música</b> <span class="muted small">!Musica</span><div class="muted small field-help" id="help-MUSIC_MODEL"></div><div class="source muted" id="src-MUSIC_MODEL"></div></div>
-          <select id="opt-MUSIC_MODEL"></select>
+        <span class="num-unit"><input type="number" id="opt-AI_MAX_TOKENS" min="64" max="32768" step="64" aria-label="Teto de tokens"><span>tokens</span></span>
+      </div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="opt-AI_WARMUP_AFTER_MEDIA" aria-label="Recarregar depois de mídia"><span></span></label>
+        <div class="text">
+          <b>Recarregar depois de imagem, vídeo ou música</b>
+          <div class="muted small">O bot tira a IA de texto da GPU para gerar mídia. Ligado, ele a recarrega assim que a fila esvazia, e o próximo pedido não espera o modelo subir.</div>
+          <div class="source muted" id="src-AI_WARMUP_AFTER_MEDIA"></div>
         </div>
-        <div class="option">
-          <label class="switch"><input type="checkbox" id="opt-VIDEO_FAST_MODE"><span></span></label>
-          <div class="text"><b>!Video no modo rápido</b><div class="muted small">Ligado: 4 passos, ~1 min. Desligado: qualidade, 20 passos, ~7 min.</div><div class="source muted" id="src-VIDEO_FAST_MODE"></div></div>
-        </div>
-        <div class="option">
-          <div class="text"><b>Vídeo com foto</b> <span class="muted small">!Video com foto</span><div class="muted small field-help" id="help-VIDEO_PHOTO_MODEL"></div><div class="source muted" id="src-VIDEO_PHOTO_MODEL"></div></div>
-          <select id="opt-VIDEO_PHOTO_MODEL"></select>
-        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-image"/></svg>Imagem, música e vídeo <span class="right" id="mod-comfy-host"></span></h2>
+      <p class="muted small lead">O padrão de cada comando. Quem pede ainda escolhe outro na mensagem (ex.: !Meme rapido, !Musica hq, !Video hq).</p>
+      <div class="setting">
+        <div class="setting-head"><svg class="ic"><use href="#i-image"/></svg><b>Imagem</b><span class="muted small">!Meme e !Figurinha</span></div>
+        <div class="choices" id="opt-IMAGE_MODEL" role="radiogroup" aria-label="Modelo de imagem"></div>
+        <div class="source muted" id="src-IMAGE_MODEL"></div>
+      </div>
+      <div class="setting">
+        <div class="setting-head"><svg class="ic"><use href="#i-music"/></svg><b>Música</b><span class="muted small">!Musica</span></div>
+        <div class="choices" id="opt-MUSIC_MODEL" role="radiogroup" aria-label="Modelo de música"></div>
+        <div class="source muted" id="src-MUSIC_MODEL"></div>
+      </div>
+      <div class="setting">
+        <div class="setting-head"><svg class="ic"><use href="#i-video"/></svg><b>Vídeo</b><span class="muted small">!Video</span></div>
+        <div class="choices" id="opt-VIDEO_FAST_MODE" role="radiogroup" aria-label="Modo do vídeo"></div>
+        <div class="source muted" id="src-VIDEO_FAST_MODE"></div>
+      </div>
+      <div class="setting">
+        <div class="setting-head"><svg class="ic"><use href="#i-video"/></svg><b>Vídeo com foto</b><span class="muted small">!Video com foto</span></div>
+        <div class="choices" id="opt-VIDEO_PHOTO_MODEL" role="radiogroup" aria-label="Modelo de vídeo com foto"></div>
+        <div class="source muted" id="src-VIDEO_PHOTO_MODEL"></div>
       </div>
     </div>
     <div class="savebar" id="savebar-modelos" hidden>
@@ -694,7 +916,7 @@
   <section id="view-prompts" hidden>
     <div id="pr-error"></div>
     <div class="prompts-layout">
-      <nav class="card pr-list" id="pr-list"></nav>
+      <nav class="card pr-list" id="pr-list" aria-label="Prompts"></nav>
       <div class="stack" id="pr-editor"><div class="card empty">Carregando…</div></div>
     </div>
   </section>
@@ -702,9 +924,12 @@
   </div>
 </div>
 
-<dialog id="dlg">
-  <div class="dlg-head"><b id="dlg-title"></b><span id="dlg-state"></span><button class="link" id="dlg-close" style="margin-left:auto">fechar</button></div>
-  <div class="dlg-body" id="dlg-body"></div>
+<dialog id="dlg" class="drawer" aria-labelledby="dlg-title">
+  <div class="dlg-head">
+    <div class="dlg-headmain"><div class="dlg-kicker">Pedido</div><div class="dlg-title" id="dlg-title"></div><div class="row" id="dlg-state"></div></div>
+    <button class="ghost" id="dlg-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body" id="dlg-body" tabindex="-1" autofocus></div>
 </dialog>
 <div id="toast" hidden></div>
 <div class="tip" id="tip" role="tooltip" hidden></div>
@@ -799,6 +1024,26 @@ function aiText(ai) {
   if (ai.coldLoad) parts.push('carregou o modelo');
   return parts.join(' · ');
 }
+const timeOf = (ts) => (ts ? new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—');
+function median(list) {
+  const a = list.filter((x) => Number.isFinite(x)).sort((x, y) => x - y);
+  if (!a.length) return null;
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+// blocos de números do topo das abas: [cor do ponto, rótulo, valor (HTML), linha de baixo]
+function kpiTiles(tiles) {
+  return tiles.map(([tone, label, value, sub]) =>
+    `<div class="card kpi"><div class="kpi-label"><i class="sdot ${tone}"></i>${label}</div><div class="kpi-value">${value}</div><div class="kpi-sub">${sub}</div></div>`).join('');
+}
+// avatar com as iniciais e uma cor tirada do nome (a mesma pessoa ou grupo tem sempre a mesma cor)
+function hueOf(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) % 360; return h; }
+function initials(name) {
+  const words = String(name || '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
+const avatar = (name, key, cls = '') => `<span class="avatar ${cls}" style="--h:${hueOf(key || name)}" aria-hidden="true">${esc(initials(name))}</span>`;
 
 // ===================== abas, menu e tema =====================
 const TABS = ['agora', 'historico', 'logs', 'grupos', 'cotas', 'modelos', 'prompts'];
@@ -815,7 +1060,9 @@ let tab = 'agora';
 let needLogin = false;
 function showTab() {
   const wanted = location.hash.slice(1);
+  const before = tab;
   tab = TABS.includes(wanted) ? wanted : 'agora';
+  if (tab !== before) window.scrollTo(0, 0); // cada aba abre do começo
   for (const t of TABS) $(`view-${t}`).hidden = needLogin || t !== tab;
   $('view-login').hidden = !needLogin;
   $('app').classList.toggle('locked', needLogin);
@@ -1000,8 +1247,7 @@ function renderKpis(t) {
     ['warn', 'Recusados', num(t.refused), 'cota, bloqueio ou recusa'],
     ['run', 'GPU ocupada', dur(t.gpuMs), 'por pedidos, hoje'],
   ];
-  setHTML($('kpis'), tiles.map(([tone, label, value, sub]) =>
-    `<div class="card kpi"><div class="kpi-label"><i class="sdot ${tone}"></i>${label}</div><div class="kpi-value">${value}</div><div class="kpi-sub">${sub}</div></div>`).join(''));
+  setHTML($('kpis'), kpiTiles(tiles));
 }
 
 // --- GPU e memória: ícones que se enchem conforme o uso, barra e gráfico dos últimos 30 min
@@ -1358,79 +1604,150 @@ function renderToday(t) {
     `<div class="section-label" style="margin-top:18px"><span>Por comando</span></div>${list}`);
 }
 
+// mini linha do tempo de um pedido: a espera na fila e o uso da GPU dentro do tempo total
+function spanStyle(rec, a, b) {
+  const total = Math.max(1, totalMs(rec));
+  const left = clamp(((a - rec.createdAt) / total) * 100, 0, 100);
+  return `left:${left.toFixed(1)}%;width:${clamp(((b - a) / total) * 100, 0, 100 - left).toFixed(1)}%`;
+}
+function timingCell(r) {
+  const end = r.endedAt || serverNow();
+  const wait = waitMs(r), gpu = gpuMs(r);
+  const parts = [];
+  if (r.gpu) parts.push(`<span class="q" style="${spanStyle(r, r.gpu.queuedAt, r.gpu.startedAt || end)}"></span>`);
+  if (r.gpu && r.gpu.startedAt) parts.push(`<span class="g" style="${spanStyle(r, r.gpu.startedAt, r.gpu.endedAt || end)}"></span>`);
+  const tip = [wait != null ? `fila ${dur(wait)}` : '', gpu != null ? `GPU ${dur(gpu)}` : '', `total ${dur(totalMs(r))}`].filter(Boolean).join(' · ');
+  return `<div class="timing" data-tip="${esc(tip)}"><span class="tbar">${parts.join('')}</span><span>${dur(totalMs(r))}</span></div>`;
+}
+function dayLabel(ts) {
+  const d = new Date(ts), today = new Date(serverNow());
+  if (d.toDateString() === today.toDateString()) return 'Hoje';
+  const y = new Date(today); y.setDate(y.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Ontem';
+  return cap(d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
+}
 function recordsTable(records, full) {
-  if (!records.length) return `<div class="empty">Nenhum pedido ainda.</div>`;
-  const rows = records.map((r) => {
-    const wait = waitMs(r), gpu = gpuMs(r);
-    return `<tr class="click ${r.system ? 'system' : ''}" data-id="${r.id}">` +
-      `<td class="small muted" style="white-space:nowrap">${clock(r.createdAt)}</td>` +
-      `<td class="cmdcell"><span class="cmd">${esc(r.command)}</span>${r.args ? `<div class="args small">${esc(r.args)}</div>` : ''}</td>` +
-      `<td>${esc(r.user || (r.system ? 'bot' : '—'))}${full ? `<div class="muted small">${esc(r.chat)}</div>` : ''}</td>` +
-      (full ? `<td class="small nowrap">${wait != null ? dur(wait) : '—'}</td><td class="small nowrap">${gpu != null ? dur(gpu) : '—'}</td><td class="small muted">${esc(aiText(r.ai))}</td>` : `<td class="small muted">${esc(r.chat)}</td>`) +
-      `<td class="small nowrap">${dur(totalMs(r))}</td>` +
-      `<td>${statePill(r)}${r.note && r.state !== 'ok' ? `<div class="small muted" style="max-width:260px">${esc(r.note)}</div>` : ''}</td></tr>`;
-  }).join('');
+  if (!records.length) return `<div class="empty">${full ? 'Nenhum pedido com esse filtro.' : 'Nenhum pedido ainda.'}</div>`;
+  const row = (r) => `<tr class="click ${r.system ? 'system' : ''}" data-id="${r.id}">` +
+    `<td class="small muted nowrap">${full ? timeOf(r.createdAt) : clock(r.createdAt)}</td>` +
+    `<td class="cmdcell"><span class="cmd">${esc(r.command)}</span>${r.args ? `<div class="args small">${esc(r.args)}</div>` : ''}</td>` +
+    `<td class="who">${esc(r.user || (r.system ? 'bot' : '—'))}${full ? `<div class="muted small">${esc(r.chat)}</div>` : ''}</td>` +
+    (full ? `<td>${timingCell(r)}</td><td class="small muted">${esc(aiText(r.ai)) || '—'}</td>` : `<td class="small muted">${esc(r.chat)}</td><td class="small nowrap">${dur(totalMs(r))}</td>`) +
+    `<td>${statePill(r)}${r.note && r.state !== 'ok' ? `<div class="small muted" style="max-width:260px">${esc(r.note)}</div>` : ''}</td></tr>`;
+  let body = '';
+  if (full) {
+    // separados por dia, com quantos pedidos teve em cada um
+    const days = [];
+    for (const r of records) {
+      const label = dayLabel(r.createdAt);
+      if (!days.length || days[days.length - 1].label !== label) days.push({ label, list: [] });
+      days[days.length - 1].list.push(r);
+    }
+    body = days.map((d) => `<tr class="day"><td colspan="6">${esc(d.label)}<span>${d.list.length} ${d.list.length === 1 ? 'pedido' : 'pedidos'}</span></td></tr>` + d.list.map(row).join('')).join('');
+  } else body = records.map(row).join('');
   const head = full
-    ? '<th>Quando</th><th>Comando</th><th>Quem / onde</th><th>Fila</th><th>GPU</th><th>IA</th><th>Total</th><th>Situação</th>'
+    ? '<th>Hora</th><th>Comando</th><th>Quem / onde</th><th>Tempo</th><th>IA</th><th>Situação</th>'
     : '<th>Quando</th><th>Comando</th><th>Quem</th><th>Onde</th><th>Total</th><th>Situação</th>';
-  return `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
 
-// detalhes de um pedido (clique em qualquer linha com data-id)
+// detalhes de um pedido (clique em qualquer linha com data-id): painel que abre pela direita
 document.addEventListener('click', (ev) => {
   const row = ev.target.closest('[data-id]');
   if (row && !ev.target.closest('button, a, input')) openRecord(row.dataset.id);
 });
+function waterfall(rec) {
+  const end = rec.endedAt || serverNow();
+  const total = Math.max(1, end - rec.createdAt);
+  const rows = [];
+  if (rec.gpu) {
+    rows.push(['Fila da GPU', 'q', rec.gpu.queuedAt, rec.gpu.startedAt || end]);
+    if (rec.gpu.startedAt) rows.push(['Na GPU', 'g', rec.gpu.startedAt, rec.gpu.endedAt || end]);
+  } else rows.push(['Pedido', 'q', rec.createdAt, end]);
+  return `<div class="wf">` +
+    rows.map(([label, cls, a, b]) => `<span class="label">${label}</span><div class="wf-track"><span class="${cls}" style="${spanStyle(rec, a, b)}"></span></div><span class="t">${dur(b - a)}</span>`).join('') +
+    `<span></span><div class="wf-axis"><span>0 s</span><span>${dur(total / 2)}</span><span>${dur(total)}</span></div><span></span>` +
+    `</div>`;
+}
 async function openRecord(id) {
   let rec;
   try { rec = (await api(`/api/tarefa?id=${encodeURIComponent(id)}`)).record; } catch (err) { return toast(err.message, true); }
-  $('dlg-title').textContent = `${rec.command}${rec.args ? ' ' + rec.args : ''}`.slice(0, 90);
-  $('dlg-state').innerHTML = statePill(rec);
-  const wait = waitMs(rec), gpu = gpuMs(rec);
-  $('dlg-body').innerHTML = `<dl class="kv">` +
-    `<dt>Quem</dt><dd>${esc(rec.user || (rec.system ? 'o próprio bot' : '—'))}</dd>` +
-    `<dt>Onde</dt><dd>${esc(rec.chat || '—')}</dd>` +
-    `<dt>Pedido</dt><dd>${esc(rec.command)} ${esc(rec.args)}</dd>` +
-    `<dt>Começou</dt><dd>${clock(rec.createdAt)} (${ago(rec.createdAt)})</dd>` +
-    `<dt>Duração</dt><dd>${dur(totalMs(rec))}${rec.state === 'running' ? ' até agora' : ''}</dd>` +
-    (rec.gpu ? `<dt>Fila da GPU</dt><dd>esperou ${dur(wait)}${gpu != null ? ` · usou a GPU por ${dur(gpu)}` : ''}</dd>` : '') +
-    (rec.stage ? `<dt>Etapa agora</dt><dd>${esc(rec.stage)}</dd>` : '') +
-    (rec.ai ? `<dt>IA de texto</dt><dd>${esc(rec.ai.model)} · ${esc(aiText(rec.ai))}${rec.ai.sec != null ? ` · ${String(rec.ai.sec).replace('.', ',')} s` : ''}</dd>` : '') +
-    (rec.note ? `<dt>Motivo</dt><dd>${esc(rec.note)}</dd>` : '') +
-    `</dl>` +
-    `<div class="dlg-logs">${rec.logs.length ? rec.logs.map((l) => `<div class="${esc(l.level)}"><span style="color:#6b7280">${clock(l.t)}</span>  ${esc(l.text)}</div>`).join('') : '<span style="color:#6b7280">Nenhuma linha de log neste pedido.</span>'}</div>`;
+  $('dlg-title').textContent = `${rec.command}${rec.args ? ' ' + rec.args : ''}`.slice(0, 160);
+  $('dlg-state').innerHTML = `${statePill(rec)}<span class="muted small">${clock(rec.createdAt)} · ${ago(rec.createdAt)}</span>`;
+  const facts = [
+    ['Quem', esc(rec.user || (rec.system ? 'o próprio bot' : '—'))],
+    ['Onde', esc(rec.chat || '—')],
+    ['Duração', `${dur(totalMs(rec))}${rec.state === 'running' ? ' até agora' : ''}`],
+    rec.gpu ? ['Fila da GPU', `esperou ${dur(waitMs(rec))}${gpuMs(rec) != null ? ` · usou a GPU por ${dur(gpuMs(rec))}` : ''}`] : null,
+    rec.stage ? ['Etapa agora', esc(rec.stage)] : null,
+    rec.ai ? ['IA de texto', `${esc(rec.ai.model)}<div class="muted small">${esc(aiText(rec.ai))}${rec.ai.sec != null ? ` · ${String(rec.ai.sec).replace('.', ',')} s` : ''}</div>`, true] : null,
+    rec.note ? ['Motivo', esc(rec.note), true] : null,
+  ].filter(Boolean);
+  $('dlg-body').innerHTML =
+    `<dl class="facts">${facts.map(([k, v, wide]) => `<div class="${wide ? 'wide' : ''}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` +
+    `<div class="dlg-section"><div class="section-label"><span>Linha do tempo</span><span>${dur(totalMs(rec))}</span></div>${waterfall(rec)}</div>` +
+    `<div class="dlg-section"><div class="section-label"><span>Logs deste pedido</span><span>${rec.logs.length} ${rec.logs.length === 1 ? 'linha' : 'linhas'}</span></div>` +
+    `<div class="dlg-logs">${rec.logs.length
+      ? rec.logs.map((l) => `<div class="${l.level === 'error' ? 'error' : l.level === 'warn' ? 'warn' : ''}"><span class="t">${timeOf(l.t)}</span><span>${esc(l.text)}</span></div>`).join('')
+      : '<div class="none">Nenhuma linha de log neste pedido.</div>'}</div></div>`;
   if (!$('dlg').open) $('dlg').showModal();
+  $('dlg-body').scrollTop = 0;
 }
 $('dlg-close').addEventListener('click', () => $('dlg').close());
 $('dlg').addEventListener('click', (ev) => { if (ev.target === $('dlg')) $('dlg').close(); });
 
 // ===================== Histórico =====================
 let historyRecords = [];
+let hState = '';
+const H_STATES = [['', 'Todos'], ['running', 'Em andamento', 'run'], ['ok', 'Concluídos', 'ok'], ['failed', 'Falharam', 'err'], ['refused', 'Recusados', 'warn']];
+const stateMatch = (r, st) => !st || (st === 'failed' ? ['failed', 'interrupted'].includes(r.state) : r.state === st);
 async function loadHistory() {
   try {
     const data = await api('/api/historico?limite=300');
     serverOffset = data.now - Date.now();
     historyRecords = data.records;
     renderHistory();
-  } catch (err) { $('history').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
+  } catch (err) { $('history').innerHTML = `<div class="notice err" style="margin:14px 18px">${esc(err.message)}</div>`; }
 }
 function renderHistory() {
   const q = $('h-search').value.trim().toLowerCase();
-  const st = $('h-state').value;
   const sys = $('h-system').checked;
-  const list = historyRecords.filter((r) => {
-    if (!sys && r.system) return false;
-    if (st && (st === 'failed' ? !['failed', 'interrupted'].includes(r.state) : r.state !== st)) return false;
-    if (q && !`${r.command} ${r.args} ${r.user} ${r.chat} ${r.note}`.toLowerCase().includes(q)) return false;
-    return true;
-  });
-  $('history').innerHTML = recordsTable(list, true);
+  const base = historyRecords.filter((r) => (sys || !r.system) && (!q || `${r.command} ${r.args} ${r.user} ${r.chat} ${r.note}`.toLowerCase().includes(q)));
+  const list = base.filter((r) => stateMatch(r, hState));
+  setHTML($('h-state'), H_STATES.map(([v, label, tone]) =>
+    `<button type="button" data-state="${v}" aria-pressed="${v === hState}">${tone ? `<i class="sdot ${tone}"></i>` : ''}${label}<span class="n">${num(base.filter((r) => stateMatch(r, v)).length)}</span></button>`).join(''));
+  setHTML($('history'), recordsTable(list, true));
+  $('h-foot').textContent = `${num(list.length)} de ${num(historyRecords.length)} pedidos · guarda os últimos 300, também depois de reiniciar o bot`;
+  renderHistoryKpis();
 }
-['h-search', 'h-state', 'h-system'].forEach((id) => $(id).addEventListener('input', renderHistory));
+function renderHistoryKpis() {
+  const recs = historyRecords.filter((r) => !r.system);
+  const ok = recs.filter((r) => r.state === 'ok').length;
+  const bad = recs.filter((r) => r.state === 'failed' || r.state === 'interrupted').length;
+  const rate = ok + bad ? ok / (ok + bad) : null;
+  const waits = recs.map(waitMs).filter((x) => x != null);
+  const gpus = recs.map(gpuMs).filter((x) => x != null);
+  const tps = recs.map((r) => r.ai && r.ai.tps).filter(Boolean);
+  const first = recs.length ? Math.min(...recs.map((r) => r.createdAt)) : null;
+  setHTML($('h-kpis'), kpiTiles([
+    ['', 'Pedidos', num(recs.length), first ? `desde ${clock(first)}` : 'nenhum ainda'],
+    [rate == null ? '' : rate >= 0.9 ? 'ok' : rate >= 0.7 ? 'warn' : 'err', 'Deram certo', rate == null ? '—' : pctText(rate), `${num(ok)} concluídos · ${num(bad)} falharam`],
+    ['', 'Espera na fila', waits.length ? dur(median(waits)) : '—', waits.length ? `mediana · máx. ${dur(Math.max(...waits))}` : 'ninguém esperou a GPU'],
+    ['run', 'Tempo na GPU', gpus.length ? dur(median(gpus)) : '—', gpus.length ? `mediana · ${dur(gpus.reduce((a, b) => a + b, 0))} no total` : 'nada usou a GPU'],
+    ['', 'Velocidade da IA', tps.length ? `${num(Math.round(median(tps)))}<small>tok/s</small>` : '—', tps.length ? `mediana de ${num(tps.length)} respostas` : 'nenhuma resposta ainda'],
+  ]));
+}
+$('h-state').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-state]'); if (!b) return;
+  hState = b.dataset.state; renderHistory();
+});
+['h-search', 'h-system'].forEach((id) => $(id).addEventListener('input', renderHistory));
 
 // ===================== Logs =====================
-let logSeq = 0, logLines = [], logPaused = false;
+let logSeq = 0, logLines = [], logPaused = false, logLevel = '';
+const LOG_LEVELS = [['', 'Tudo'], ['warn', 'Avisos e erros', 'warn'], ['error', 'Só erros', 'err']];
+const logMatch = (l, lvl) => !lvl || l.level === 'error' || (lvl === 'warn' && l.level === 'warn');
 async function loadLogs() {
   if (logPaused) return;
   try {
@@ -1441,22 +1758,53 @@ async function loadLogs() {
       logLines = logLines.concat(data.lines).slice(-2000);
       renderLogs();
     } else if (!$('logs').childElementCount) renderLogs();
-  } catch (err) { $('logs').innerHTML = `<div class="error">${esc(err.message)}</div>`; }
+    else renderVolume();
+  } catch (err) { $('logs').innerHTML = `<div class="none" style="color:var(--err)">${esc(err.message)}</div>`; }
 }
 function renderLogs() {
-  const lvl = $('l-level').value, q = $('l-search').value.trim().toLowerCase();
+  const q = $('l-search').value.trim().toLowerCase();
   const box = $('logs');
   const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
-  const lines = logLines.filter((l) => (!lvl || l.level === 'error' || (lvl === 'warn' && l.level === 'warn')) && (!q || l.text.toLowerCase().includes(q)));
+  setHTML($('l-level'), LOG_LEVELS.map(([v, label, tone]) =>
+    `<button type="button" data-level="${v}" aria-pressed="${v === logLevel}">${tone ? `<i class="sdot ${tone}"></i>` : ''}${label}<span class="n">${num(logLines.filter((l) => logMatch(l, v)).length)}</span></button>`).join(''));
+  const lines = logLines.filter((l) => logMatch(l, logLevel) && (!q || l.text.toLowerCase().includes(q)));
   box.innerHTML = lines.length
-    ? lines.map((l) => `<div class="${l.level === 'error' ? 'error' : l.level === 'warn' ? 'warn' : ''}"><span class="t">${clock(l.t)}</span>${esc(l.text)}</div>`).join('')
-    : '<div class="t">Nada por aqui ainda.</div>';
+    ? lines.map((l) => `<div class="${l.level === 'error' ? 'error' : l.level === 'warn' ? 'warn' : ''}"><span class="t">${timeOf(l.t)}</span><span>${esc(l.text)}</span></div>`).join('')
+    : `<div class="none">${logLines.length ? 'Nenhuma linha com esse filtro.' : 'Nada por aqui ainda.'}</div>`;
   if ($('l-follow').checked || atEnd) box.scrollTop = box.scrollHeight;
+  $('l-foot').textContent = `${num(lines.length)} de ${num(logLines.length)} linhas · guarda as últimas 2000 desde que o bot ligou`;
+  renderVolume();
 }
-['l-level', 'l-search'].forEach((id) => $(id).addEventListener('input', renderLogs));
+// linhas por minuto nos últimos 30 min, empilhadas por nível
+function renderVolume() {
+  const span = 60000, n = 30, start = serverNow() - n * span;
+  const buckets = Array.from({ length: n }, () => [0, 0, 0]);
+  for (const l of logLines) {
+    if (l.t < start) continue;
+    buckets[Math.min(n - 1, Math.floor((l.t - start) / span))][l.level === 'error' ? 2 : l.level === 'warn' ? 1 : 0] += 1;
+  }
+  const max = Math.max(1, ...buckets.map((b) => b[0] + b[1] + b[2]));
+  const total = buckets.reduce((a, b) => a + b[0] + b[1] + b[2], 0);
+  setHTML($('l-volume'), buckets.map((b, i) => {
+    const at = new Date(start + i * span).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const sum = b[0] + b[1] + b[2];
+    const tip = `${at} · ${sum} ${sum === 1 ? 'linha' : 'linhas'}${b[1] ? ` · ${b[1]} ${b[1] === 1 ? 'aviso' : 'avisos'}` : ''}${b[2] ? ` · ${b[2]} ${b[2] === 1 ? 'erro' : 'erros'}` : ''}`;
+    const segs = [['i', b[0]], ['w', b[1]], ['e', b[2]]].filter(([, v]) => v)
+      .map(([c, v]) => `<span class="${c}" style="height:${((v / max) * 100).toFixed(1)}%"></span>`).join('');
+    return `<div class="vol-col" data-tip="${esc(tip)}">${segs}</div>`;
+  }).join(''));
+  $('l-volume').setAttribute('aria-label', `${total} linhas de log nos últimos 30 minutos`);
+}
+$('l-level').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-level]'); if (!b) return;
+  logLevel = b.dataset.level; renderLogs();
+});
+$('l-search').addEventListener('input', renderLogs);
 $('l-pause').addEventListener('click', () => {
   logPaused = !logPaused;
-  $('l-pause').textContent = logPaused ? 'Continuar' : 'Pausar';
+  $('l-pause').innerHTML = `${icon(logPaused ? 'play' : 'pause')}<span>${logPaused ? 'Continuar' : 'Pausar'}</span>`;
+  $('l-live').classList.toggle('paused', logPaused);
+  $('l-live').lastElementChild.textContent = logPaused ? 'pausado' : 'ao vivo';
   if (!logPaused) loadLogs();
 });
 
@@ -1541,11 +1889,23 @@ function renderGroups() {
   $('opt-welcome').checked = draft.welcome;
   const g = cfg.groups;
   if (!g.ok) {
-    $('groups').innerHTML = `<div class="notice">Não consegui ler os grupos: ${esc(g.error)}. As regras salvas continuam valendo.</div>` + orphanList([]);
+    $('groups').innerHTML = `<div class="notice" style="margin:14px 18px">Não consegui ler os grupos: ${esc(g.error)}. As regras salvas continuam valendo.</div>` + orphanList([]);
     return;
   }
+  // depois de redesenhar, o foco volta para o mesmo controle (quem usa o teclado não se perde)
+  const a = document.activeElement;
+  const keep = a && $('groups').contains(a) && a.closest('[data-group]') ? [a.closest('[data-group]').dataset.group, a.dataset.act, a.dataset.cmd] : null;
   const known = new Set(g.groups.map((x) => x.id.toLowerCase()));
-  $('groups').innerHTML = (g.groups.length ? g.groups.map(groupBlock).join('') : `<div class="empty">O bot não está em nenhum grupo.</div>`) + orphanList([...known]);
+  const q = $('g-search').value.trim().toLowerCase();
+  const shown = g.groups.filter((x) => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q));
+  $('groups').innerHTML = (g.groups.length
+    ? (shown.length ? shown.map(groupBlock).join('') : `<div class="empty">Nenhum grupo com esse nome.</div>`)
+    : `<div class="empty">O bot não está em nenhum grupo.</div>`) + orphanList([...known]);
+  if (keep) {
+    const box = [...$('groups').querySelectorAll('[data-group]')].find((x) => x.dataset.group === keep[0]);
+    const el = box && [...box.querySelectorAll('input[data-act]')].find((x) => x.dataset.act === keep[1] && (x.dataset.cmd || '') === (keep[2] || ''));
+    if (el && !el.disabled) el.focus();
+  }
 }
 
 function groupBlock(gr) {
@@ -1555,14 +1915,20 @@ function groupBlock(gr) {
   const all = !set || set.has('all');
   const total = cfg.commands.length;
   const count = all ? total : cfg.commands.filter((c) => set.has(c.key)).length;
-  return `<div class="group" data-group="${esc(id)}">` +
-    `<div class="group-head">` +
-    `<label class="switch" title="O bot responde neste grupo"><input type="checkbox" data-act="answer" ${answering ? 'checked' : ''} ${draft.mode === 'all' ? 'disabled' : ''}><span></span></label>` +
-    `<div style="flex:1; min-width:180px"><div class="group-name">${esc(gr.name)}</div><div class="muted small">${gr.members != null ? `${gr.members} membros · ` : ''}<span class="mono">${esc(id)}</span></div></div>` +
+  const share = answering && total ? count / total : 0;
+  const switchTip = draft.mode === 'all' ? 'Com "Em todos os grupos", o bot responde em todos' : 'O bot responde neste grupo';
+  return `<div class="grp ${answering ? '' : 'off'}" data-group="${esc(id)}">` +
+    `<div class="grp-row">` +
+    avatar(gr.name, id, 'sq') +
+    `<div class="grp-main"><div class="group-name">${esc(gr.name)}</div><div class="grp-sub">${gr.members != null ? `${gr.members} membros · ` : ''}<span class="mono">${esc(id)}</span></div></div>` +
+    `<div class="grp-cmds">${answering ? `${count} de ${total} comandos` : 'o bot não responde aqui'}<div class="meter"><span style="width:${(share * 100).toFixed(1)}%"></span></div></div>` +
     `<label class="check small"><input type="checkbox" data-act="all" ${all ? 'checked' : ''} ${answering ? '' : 'disabled'}> todos os comandos</label>` +
-    `<span class="muted small">${answering ? `${count} de ${total} comandos` : 'bot não responde aqui'}</span>` +
+    `<label class="switch" title="${esc(switchTip)}"><input type="checkbox" data-act="answer" aria-label="${esc(`Responder em ${gr.name}`)}" ${answering ? 'checked' : ''} ${draft.mode === 'all' ? 'disabled' : ''}><span></span></label>` +
     `</div>` +
-    (!all && answering ? `<div class="cmd-grid">${cfg.commands.map((c) => `<label class="check"><input type="checkbox" data-act="cmd" data-cmd="${esc(c.key)}" ${set.has(c.key) ? 'checked' : ''}> <span title="${esc(c.label)}">${esc(c.label.split(' ')[0])}</span></label>`).join('')}</div><div class="muted small">O ${esc('!Comandos')} sempre funciona.</div>` : '') +
+    (!all && answering
+      ? `<div class="cmd-chips">${cfg.commands.map((c) => `<label class="cmd-chip" title="${esc(c.label)}"><input type="checkbox" data-act="cmd" data-cmd="${esc(c.key)}" ${set.has(c.key) ? 'checked' : ''}>${icon('check')}${esc(c.label.split(' ')[0])}</label>`).join('')}</div>` +
+        `<div class="cmd-note">Clique num comando para ligar ou desligar. O !Comandos sempre funciona.</div>`
+      : '') +
     `</div>`;
 }
 
@@ -1571,8 +1937,22 @@ function orphanList(knownLower) {
   const ids = new Set([...draft.allowed].map((x) => x.toLowerCase()).concat([...draft.commands.keys()]));
   const orphans = [...ids].filter((id) => !known.has(id));
   if (!orphans.length || !knownLower.length) return '';
-  return `<div class="notice" style="margin-top:12px">Regras para grupos em que o bot não está mais:` +
+  return `<div class="notice" style="margin:12px 18px 16px">Regras para grupos em que o bot não está mais:` +
     orphans.map((id) => `<div class="row" style="margin-top:6px"><span class="mono">${esc(id)}</span><button class="link" data-orphan="${esc(id)}">remover</button></div>`).join('') + `</div>`;
+}
+
+function renderGroupKpis() {
+  const g = cfg.groups, list = g.ok ? g.groups : [];
+  const on = (x) => draft.mode === 'all' || draft.allowed.has(x.id);
+  const members = list.reduce((a, x) => a + (x.members || 0), 0);
+  const answering = list.filter(on).length;
+  const limited = list.filter((x) => { const s = draft.commands.get(x.id.toLowerCase()); return on(x) && s && !s.has('all'); }).length;
+  setHTML($('g-kpis'), kpiTiles([
+    ['', 'Grupos do bot', g.ok ? num(list.length) : '—', g.ok ? `${num(members)} membros no total` : 'não consegui ler os grupos'],
+    [answering ? 'ok' : 'warn', 'Respondendo em', g.ok ? `${num(answering)}<small>de ${num(list.length)}</small>` : '—', draft.mode === 'all' ? 'todos os grupos, inclusive novos' : 'só os grupos marcados'],
+    ['', 'Comandos limitados', num(limited), limited ? `${limited === 1 ? 'grupo usa' : 'grupos usam'} só alguns comandos` : 'todos usam todos os comandos'],
+    [draft.allowDirect ? 'ok' : '', 'Conversas diretas', draft.allowDirect ? 'Ligadas' : 'Desligadas', draft.allowDirect ? 'o bot atende no privado' : 'o privado do bot é ignorado'],
+  ]));
 }
 
 $('groups').addEventListener('change', (ev) => {
@@ -1609,6 +1989,7 @@ for (const r of document.querySelectorAll('input[name=g-mode]')) {
 $('opt-direct').addEventListener('change', (ev) => { draft.allowDirect = ev.target.checked; updateSaveBars(); });
 $('opt-welcome').addEventListener('change', (ev) => { draft.welcome = ev.target.checked; updateSaveBars(); });
 $('g-refresh').addEventListener('click', () => loadConfig(true));
+$('g-search').addEventListener('input', () => { if (cfg && draft) renderGroups(); });
 
 function formatPhone(id) {
   const s = String(id);
@@ -1621,17 +2002,43 @@ function renderQuota() {
   $('opt-max').value = draft.maxPerDay;
   $('opt-pending').value = draft.maxPending;
   const o = cfg.owner;
-  $('owner').innerHTML = o ? `<div class="row" style="padding:6px 0"><span class="pill plain ok">dono</span> ${esc(o.name || 'número do bot')} <span class="muted">+${esc(o.number)}</span> <span class="muted small">· sempre admin</span></div>` : '';
+  $('owner').innerHTML = o
+    ? `<div class="member"><span class="avatar bot">${icon('bot')}</span><div class="member-main"><b>${esc(o.name || 'número do bot')}</b><div class="small muted">+${esc(o.number)}</div></div><span class="pill plain ok">dono · sempre admin</span></div>`
+    : '';
   const names = Object.fromEntries(cfg.admins.map((a) => [a.id, a.name]));
   $('admins').innerHTML = draft.admins.length
-    ? draft.admins.map((id) => `<div class="row" style="padding:6px 0; border-top:1px solid var(--line)"><span>${esc(names[id] || '')}</span> <span class="muted">${esc(formatPhone(id))}</span><button class="link danger" style="margin-left:auto" data-admin-del="${esc(id)}">remover</button></div>`).join('')
-    : `<div class="empty">Nenhum admin além do dono.</div>`;
-  const u = cfg.usage;
+    ? draft.admins.map((id) => {
+      const who = names[id] || formatPhone(id);
+      return `<div class="member">${avatar(who, id)}<div class="member-main"><b>${esc(names[id] || 'sem nome')}</b><div class="small muted">${esc(formatPhone(id))}</div></div>` +
+        `<button class="ghost danger" data-admin-del="${esc(id)}" title="Remover admin" aria-label="${esc(`Remover ${who}`)}">${icon('trash')}</button></div>`;
+    }).join('')
+    : `<div class="member muted small">Nenhum admin além do dono.</div>`;
+  const u = [...cfg.usage].sort((a, b) => b.count - a.count);
   $('usage').innerHTML = u.length
-    ? `<table><thead><tr><th>Pessoa</th><th>Usou</th><th>Restam</th><th>Na fila</th><th></th></tr></thead><tbody>` +
-      u.map((x) => `<tr><td>${esc(x.name || 'sem nome')} <div class="muted small">${esc(formatPhone(x.id))}</div></td><td>${x.count}</td><td>${x.remaining}</td><td>${x.pending || '—'}</td>` +
-        `<td style="text-align:right"><button class="link" data-reset-quota="${esc(x.id)}">zerar a cota de hoje</button></td></tr>`).join('') + `</tbody></table>`
+    ? `<table><thead><tr><th>Pessoa</th><th>Usou hoje</th><th>Restam</th><th>Na fila</th><th></th></tr></thead><tbody>` +
+      u.map((x) => {
+        const limit = x.count + x.remaining;
+        const p = limit ? x.count / limit : 1;
+        const tone = p >= 1 ? 'crit' : p >= 0.8 ? 'warn' : '';
+        return `<tr><td><div class="person">${avatar(x.name || formatPhone(x.id), x.id)}<div><b>${esc(x.name || 'sem nome')}</b><div class="muted small">${esc(formatPhone(x.id))}</div></div></div></td>` +
+          `<td><div class="usage"><div class="meter ${tone}"><span style="width:${(clamp(p, 0, 1) * 100).toFixed(1)}%"></span></div><span><b>${x.count}</b> <span class="muted">de ${limit}</span></span></div></td>` +
+          `<td>${x.remaining}</td><td>${x.pending || '—'}</td>` +
+          `<td style="text-align:right"><button class="ghost small" data-reset-quota="${esc(x.id)}">${icon('refresh')}Zerar</button></td></tr>`;
+      }).join('') + `</tbody></table>`
     : `<div class="empty">Ninguém usou a cota hoje.</div>`;
+}
+
+function renderQuotaKpis() {
+  const u = cfg.usage;
+  const used = u.reduce((a, x) => a + x.count, 0);
+  const near = u.filter((x) => x.count + x.remaining > 0 && x.remaining / (x.count + x.remaining) <= 0.2).length;
+  const admins = draft.admins.length + (cfg.owner ? 1 : 0);
+  setHTML($('c-kpis'), kpiTiles([
+    ['', 'Cota por pessoa', `${num(cfg.quota.maxPerDay)}<small>por dia</small>`, `até ${num(cfg.quota.maxPending)} na fila por vez`],
+    ['', 'Usaram hoje', `${num(u.length)}<small>${u.length === 1 ? 'pessoa' : 'pessoas'}</small>`, `${num(used)} pedidos de IA contados`],
+    [near ? 'warn' : 'ok', 'Perto do limite', num(near), near ? 'com 20% ou menos da cota' : 'ninguém perto do limite'],
+    ['', 'Admins', num(admins), 'contando o dono · sem cota'],
+  ]));
 }
 $('opt-max').addEventListener('input', (ev) => { draft.maxPerDay = ev.target.value; updateSaveBars(); });
 $('opt-pending').addEventListener('input', (ev) => { draft.maxPending = ev.target.value; updateSaveBars(); });
@@ -1646,7 +2053,8 @@ $('admin-add').addEventListener('click', () => {
 $('admin-new').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') $('admin-add').click(); });
 
 document.addEventListener('click', async (ev) => {
-  const t = ev.target;
+  const t = ev.target.closest && ev.target.closest('[data-admin-del], [data-reset-quota], [data-reset]');
+  if (!t) return;
   if (t.dataset.adminDel) {
     draft.admins = draft.admins.filter((x) => x !== t.dataset.adminDel);
     renderQuota(); updateSaveBars();
@@ -1668,6 +2076,7 @@ function updateSaveBars() {
   $('savebar-cotas-text').textContent = `${q.length} opção(ões) alterada(s), ainda não salva(s)`;
   markDirty('grupos', g.length);
   markDirty('cotas', q.length);
+  if (cfg && draft) { renderGroupKpis(); renderQuotaKpis(); }
 }
 
 async function save(changes) {
@@ -1702,7 +2111,11 @@ window.addEventListener('beforeunload', (ev) => {
 
 // ===================== Modelos =====================
 const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL'];
-const MBOOL = ['AI_WARMUP_AFTER_MEDIA', 'VIDEO_FAST_MODE'];
+const MEDIA_KEYS = ['IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_PHOTO_MODEL'];
+const VIDEO_SPEED = [
+  { value: 'true', label: 'Rápido', help: '4 passos, ~1 min' },
+  { value: 'false', label: 'Qualidade', help: '20 passos, ~7 min' },
+];
 let mods = null; // o que está valendo no bot
 let mdraft = null; // o que está sendo editado
 function modelChanges() {
@@ -1719,59 +2132,57 @@ async function loadModels() {
     renderModels();
   } catch (err) { $('mod-error').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
 }
-function optionTags(list, value) {
-  const known = list.some((c) => c.value === value);
-  return (known ? '' : `<option value="${esc(value)}">${esc(value)} (do .env)</option>`) +
-    list.map((c) => `<option value="${esc(c.value)}" ${c.value === value ? 'selected' : ''}>${esc(c.label)}</option>`).join('');
+const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
+const inUse = (name, value) => (String(mods.values[name]) === String(value) ? '<span class="badge use">em uso</span>' : '');
+// opções em cartões; um valor do .env fora da lista aparece primeiro
+function choiceCards(name, list, value) {
+  const items = !value || list.some((c) => c.value === value) ? list : [{ value, label: value, help: 'valor do .env, fora da lista' }, ...list];
+  return items.map((c) => `<label class="choice"><input type="radio" name="${name}" value="${esc(c.value)}" ${c.value === value ? 'checked' : ''}><span class="radio"></span>` +
+    `<span class="choice-main"><span class="choice-title">${esc(c.label)}${inUse(name, c.value)}</span>${c.help ? `<span class="choice-sub">${esc(cap(c.help))}</span>` : ''}</span></label>`).join('');
 }
 function renderModels() {
   if (!mods) return;
   for (const k of MKEYS) $(`src-${k}`).innerHTML = sourceText(k, mods.options);
   $('mod-ia-host').textContent = mods.text.server;
   $('mod-comfy-host').textContent = mods.comfyServer;
-  // modelo de texto: os do servidor, e o configurado mesmo que ele não esteja lá
-  const ids = mods.text.models.map((m) => m.id);
-  const extra = [mods.values.AI_MODEL, mdraft.AI_MODEL].filter((v, i, a) => v && !ids.includes(v) && a.indexOf(v) === i);
-  $('opt-AI_MODEL').innerHTML =
-    (mdraft.AI_MODEL ? '' : '<option value="">(escolha um modelo)</option>') +
-    extra.map((v) => `<option value="${esc(v)}">${esc(v)} (não está no servidor)</option>`).join('') +
-    ids.map((id) => `<option value="${esc(id)}">${esc(id)}</option>`).join('');
-  $('opt-AI_MODEL').value = mdraft.AI_MODEL;
   $('opt-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
+  $('rng-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
   $('opt-AI_MAX_TOKENS').value = mdraft.AI_MAX_TOKENS;
-  for (const k of MBOOL) $(`opt-${k}`).checked = mdraft[k] === 'true';
-  for (const k of ['IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_PHOTO_MODEL']) $(`opt-${k}`).innerHTML = optionTags(mods.choices[k], mdraft[k]);
+  $('opt-AI_WARMUP_AFTER_MEDIA').checked = mdraft.AI_WARMUP_AFTER_MEDIA === 'true';
+  for (const k of MEDIA_KEYS) $(`opt-${k}`).innerHTML = choiceCards(k, mods.choices[k], mdraft[k]);
+  $('opt-VIDEO_FAST_MODE').innerHTML = choiceCards('VIDEO_FAST_MODE', VIDEO_SPEED, mdraft.VIDEO_FAST_MODE);
   renderModelInfo();
   updateModelBar();
 }
-// o que se sabe do modelo escolhido, e se ele está na GPU agora (do /api/estado)
+// os modelos de texto do servidor, com o que se sabe de cada um e se está na GPU agora (do /api/estado)
 function renderModelInfo() {
   if (!mods) return;
-  for (const k of ['IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_PHOTO_MODEL']) {
-    const c = mods.choices[k].find((x) => x.value === mdraft[k]);
-    $(`help-${k}`).textContent = c && c.help ? c.help.charAt(0).toUpperCase() + c.help.slice(1) : '';
-  }
-  if (!mods.text.ok) {
-    $('mod-model-info').innerHTML = `<span style="color:var(--err)">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</span>`;
-    return;
-  }
-  const id = mdraft.AI_MODEL;
-  const m = mods.text.models.find((x) => x.id === id);
-  const facts = [];
-  if (m && m.context) facts.push(`contexto de ${Math.round(m.context / 1024)} mil tokens`);
-  if (m && m.reasoning) facts.push('raciocina');
-  if (m && m.vision) facts.push('vê imagens');
+  const ids = mods.text.ok ? mods.text.models.map((m) => m.id) : [];
+  const missing = [mods.values.AI_MODEL, mdraft.AI_MODEL].filter((v, i, a) => v && !ids.includes(v) && a.indexOf(v) === i);
+  const cards = missing.map((id) => ({ id, missing: true })).concat(mods.text.ok ? mods.text.models : []);
   // o llama-swap lista o modelo já enquanto ele sobe (state "starting"); "ready" = pronto
   const loaded = lastState && lastState.ai && lastState.ai.ok ? lastState.ai.loaded.filter((x) => x.state !== 'stopped') : null;
-  const entry = loaded && loaded.find((x) => x.model === id);
-  let gpu = '';
-  if (loaded) {
-    gpu = !entry ? '<span class="pill plain">fora da GPU</span>'
-      : entry.state === 'ready' ? '<span class="pill ok">na GPU agora</span>' : '<span class="pill run">subindo na GPU…</span>';
-  }
-  const swap = id !== mods.values.AI_MODEL && id
-    ? `<div class="muted" style="margin-top:4px">Ao salvar, o bot passa a usar este modelo; ele sobe na GPU em ~10 a 30 s.</div>` : '';
-  $('mod-model-info').innerHTML = `<div class="row">${gpu}<span class="muted">${esc(facts.join(' · '))}</span></div>${swap}`;
+  const html = cards.map((m) => {
+    const entry = loaded && loaded.find((x) => x.model === m.id);
+    const gpu = !entry ? '' : entry.state === 'ready' ? '<span class="pill ok">na GPU</span>' : '<span class="pill run">subindo…</span>';
+    const facts = [];
+    if (m.missing) facts.push(mods.text.ok ? 'não está no servidor' : 'do .env');
+    if (m.context) facts.push(`contexto de ${Math.round(m.context / 1024)} mil tokens`);
+    if (m.reasoning) facts.push('raciocina');
+    if (m.vision) facts.push('vê imagens');
+    return `<label class="choice"><input type="radio" name="AI_MODEL" value="${esc(m.id)}" ${m.id === mdraft.AI_MODEL ? 'checked' : ''}><span class="radio"></span>` +
+      `<span class="choice-main"><span class="choice-title">${esc(m.id)}</span>` +
+      `<span class="badges">${inUse('AI_MODEL', m.id)}${facts.map((f) => `<span class="badge">${esc(f)}</span>`).join('')}</span></span>${gpu}</label>`;
+  }).join('');
+  const box = $('opt-AI_MODEL');
+  const focused = box.contains(document.activeElement);
+  setHTML(box, html || '<div class="muted small">Nenhum modelo.</div>');
+  if (focused && !box.contains(document.activeElement)) { const c = box.querySelector('input:checked'); if (c) c.focus(); }
+  $('mod-swap').innerHTML = !mods.text.ok
+    ? `<div class="notice err small" style="margin:10px 0 0">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</div>`
+    : mdraft.AI_MODEL && mdraft.AI_MODEL !== mods.values.AI_MODEL
+      ? `<div class="hint">${icon('alert')}<span>Ao salvar, o bot passa a usar <b>${esc(mdraft.AI_MODEL)}</b>; ele sobe na GPU em ~10 a 30 s.</span></div>`
+      : '';
 }
 function updateModelBar() {
   const n = modelChanges().length;
@@ -1781,10 +2192,11 @@ function updateModelBar() {
 }
 $('view-modelos').addEventListener('input', (ev) => {
   const el = ev.target;
-  if (!el.id || !el.id.startsWith('opt-') || !mdraft) return;
-  const key = el.id.slice(4);
+  if (!mdraft) return;
+  const key = el.type === 'radio' ? el.name : el.id === 'rng-AI_TEMPERATURE' ? 'AI_TEMPERATURE' : el.id && el.id.startsWith('opt-') ? el.id.slice(4) : '';
   if (!MKEYS.includes(key)) return;
   mdraft[key] = el.type === 'checkbox' ? String(el.checked) : el.value;
+  if (key === 'AI_TEMPERATURE') $(el.type === 'range' ? 'opt-AI_TEMPERATURE' : 'rng-AI_TEMPERATURE').value = el.value;
   renderModelInfo(); updateModelBar();
 });
 async function saveModels(changes) {
@@ -1853,26 +2265,34 @@ function renderPromptEditor() {
   const fields = p.json ? p.json.map((f) => `<span class="mono">"${esc(f)}"</span>`).join(', ') : '';
   const models = prModels && prModels.ok ? prModels.models.map((m) => m.id) : (prBotModel ? [prBotModel] : []);
   $('pr-editor').innerHTML =
-    `<div class="card">` +
-    `<h2>${esc(p.label)} <span class="right">${prSourcePill(p)}</span></h2>` +
-    `<p class="muted" style="margin-top:0">${esc(p.help)}</p>` +
+    `<div class="card flush">` +
+    `<div class="card-head"><h2>${icon('prompt')}${esc(p.label)}</h2><span class="right">${prSourcePill(p)}</span></div>` +
+    `<div class="card-body">` +
+    `<p class="muted" style="margin:0 0 12px">${esc(p.help)}</p>` +
     (p.json ? `<div class="notice small">O bot lê a resposta como JSON, com ${fields}. Mantenha esses campos no prompt, senão o comando não entende a resposta.</div>` : '') +
-    `<textarea id="pr-text" class="code" rows="16" spellcheck="false"></textarea>` +
-    `<div class="row small muted" style="margin-top:6px"><span id="pr-count"></span><span style="margin-left:auto">As regras de segurança contra prompt injection entram sempre, depois deste texto.</span></div>` +
-    (p.source === 'painel' ? `<details class="small" style="margin-top:10px"><summary>ver o texto ${p.baseFromEnv ? 'do .env' : 'padrão'}</summary><pre class="answer">${esc(p.base)}</pre></details>` : '') +
-    `<div class="row" style="margin-top:12px">` +
-    (p.source === 'painel' ? `<button class="link" id="pr-restore">${backTo}</button>` : '') +
-    `<span style="margin-left:auto"></span><button id="pr-discard">Descartar</button><button class="primary" id="pr-save">Salvar</button></div>` +
+    `<div class="editor">` +
+    `<div class="editor-bar">${icon('code')}<span>Prompt do sistema</span><span style="margin-left:auto" id="pr-count"></span><div class="meter" id="pr-meter"><span></span></div></div>` +
+    `<textarea id="pr-text" class="code" rows="16" spellcheck="false" aria-label="${esc(`Prompt do ${p.label}`)}"></textarea>` +
+    `<div class="editor-foot">${icon('shield')}<span>As regras de segurança contra prompt injection entram sempre, depois deste texto.</span></div>` +
     `</div>` +
-    `<div class="card">` +
-    `<h2>Testar <span class="right muted small">entra na fila da GPU · não gasta a cota de ninguém</span></h2>` +
-    `<p class="muted small" style="margin-top:0">Manda o texto acima, mesmo sem salvar, com a mensagem de exemplo abaixo, no formato que o comando usa.</p>` +
-    `<textarea id="pr-sample" rows="4"></textarea>` +
-    `<div class="row" style="margin-top:10px"><span class="small muted">Modelo</span>` +
-    `<select id="pr-model">${models.map((id) => `<option value="${esc(id)}" ${id === prBotModel ? 'selected' : ''}>${esc(id)}${id === prBotModel ? ' · o do bot' : ''}</option>`).join('')}</select>` +
-    `<button class="primary" id="pr-test" style="margin-left:auto">Testar</button></div>` +
+    (p.source === 'painel' ? `<details class="small" style="margin-top:12px"><summary>ver o texto ${p.baseFromEnv ? 'do .env' : 'padrão'}</summary><pre class="answer">${esc(p.base)}</pre></details>` : '') +
+    `</div>` +
+    `<div class="card-foot">` +
+    (p.source === 'painel' ? `<button class="link small" id="pr-restore">${backTo}</button>` : '') +
+    `<span><span class="kbd">⌘ S</span> salva</span>` +
+    `<span style="margin-left:auto"></span><button id="pr-discard">Descartar</button><button class="primary" id="pr-save">Salvar</button>` +
+    `</div>` +
+    `</div>` +
+    `<div class="card flush">` +
+    `<div class="card-head"><h2>${icon('flask')}Testar</h2><span class="right">entra na fila da GPU · não gasta a cota de ninguém</span></div>` +
+    `<div class="card-body">` +
+    `<p class="muted small" style="margin:0 0 10px">Manda o texto acima, mesmo sem salvar, com a mensagem de exemplo abaixo, no formato que o comando usa.</p>` +
+    `<div class="composer"><textarea id="pr-sample" rows="3" aria-label="Mensagem de exemplo"></textarea>` +
+    `<div class="composer-bar"><span>Modelo</span>` +
+    `<select id="pr-model" aria-label="Modelo do teste">${models.map((id) => `<option value="${esc(id)}" ${id === prBotModel ? 'selected' : ''}>${esc(id)}${id === prBotModel ? ' · o do bot' : ''}</option>`).join('')}</select>` +
+    `<button class="primary" id="pr-test"></button></div></div>` +
     `<div id="pr-result"></div>` +
-    `</div>`;
+    `</div></div>`;
   $('pr-text').value = prDraft[p.key] !== undefined ? prDraft[p.key] : p.text;
   $('pr-sample').value = prSample[p.key] !== undefined ? prSample[p.key] : p.sample;
   updatePromptState();
@@ -1881,13 +2301,17 @@ function renderPromptEditor() {
 function updatePromptState() {
   const p = prOf(prSel); if (!p || !$('pr-text')) return;
   const len = $('pr-text').value.length;
+  const share = len / prMax;
   $('pr-count').innerHTML = `<span style="${len > prMax ? 'color:var(--err)' : ''}">${len.toLocaleString('pt-BR')} de ${prMax.toLocaleString('pt-BR')} caracteres</span>`;
+  $('pr-meter').className = `meter ${share > 1 ? 'crit' : share >= 0.9 ? 'warn' : ''}`;
+  $('pr-meter').firstChild.style.width = `${(clamp(share, 0, 1) * 100).toFixed(1)}%`;
   const dirty = prDirty(p.key);
   $('pr-save').disabled = !dirty;
   $('pr-discard').disabled = !dirty;
   const busy = prTest && (prTest.state === 'fila' || prTest.state === 'rodando');
   $('pr-test').disabled = !!busy;
-  $('pr-test').textContent = busy ? 'Testando…' : 'Testar';
+  const label = busy ? '<span class="spin sm"></span><span>Testando…</span>' : `${icon('play')}<span>Testar</span>`;
+  if ($('pr-test')._html !== label) { $('pr-test').innerHTML = label; $('pr-test')._html = label; }
 }
 $('pr-list').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-pr]'); if (!b) return;
@@ -1905,12 +2329,13 @@ $('pr-editor').addEventListener('keydown', (ev) => {
   if (ev.target.id === 'pr-text' && (ev.metaKey || ev.ctrlKey) && ev.key === 's') { ev.preventDefault(); savePrompt(); }
 });
 $('pr-editor').addEventListener('click', (ev) => {
-  const id = ev.target.id;
+  const el = ev.target.closest('button') || ev.target;
+  const id = el.id;
   if (id === 'pr-save') savePrompt();
   else if (id === 'pr-discard') { delete prDraft[prSel]; renderPromptList(); renderPromptEditor(); }
   else if (id === 'pr-restore') restorePrompt();
   else if (id === 'pr-test') runPromptTest();
-  else if (ev.target.dataset && ev.target.dataset.showTest) { prSel = ev.target.dataset.showTest; renderPromptList(); renderPromptEditor(); }
+  else if (el.dataset && el.dataset.showTest) { prSel = el.dataset.showTest; renderPromptList(); renderPromptEditor(); }
 });
 async function savePrompt() {
   const p = prOf(prSel); if (!p || !prDirty(p.key)) return;
@@ -1958,27 +2383,29 @@ function pollTest() {
 function renderTest() {
   const box = $('pr-result'); if (!box) return;
   const t = prTest;
-  if (!t) { box.innerHTML = ''; return; }
+  if (!t) { setHTML(box, ''); return; }
   const label = (prOf(t.key) || {}).label || t.key;
   if (t.key !== prSel) {
-    box.innerHTML = `<p class="small muted" style="margin-bottom:0">Último teste: ${esc(label)} (${t.state === 'ok' ? 'pronto' : t.state === 'erro' ? 'falhou' : 'em andamento'}). <button class="link small" data-show-test="${esc(t.key)}">ver</button></p>`;
+    setHTML(box, `<p class="small muted" style="margin:12px 0 0">Último teste: ${esc(label)} (${t.state === 'ok' ? 'pronto' : t.state === 'erro' ? 'falhou' : 'em andamento'}). <button class="link small" data-show-test="${esc(t.key)}">ver</button></p>`);
     return;
   }
-  const now = serverNow();
-  let head;
+  const bot = `<span class="avatar bot">${icon('bot')}</span>`;
+  let head, body = '';
   if (t.state === 'fila') {
-    head = `<span class="pill run">na fila</span><span class="muted small">${t.position ? `${t.position}º da fila · ` : ''}esperando há <span data-since="${t.createdAt}">${dur(now - t.createdAt)}</span></span>`;
+    head = `<span class="pill run">na fila</span><span class="muted small">${t.position ? `${t.position}º da fila · ` : ''}esperando há <span data-since="${t.createdAt}"></span></span>`;
+    body = `<div class="chat">${bot}<div class="bubble typing" aria-label="esperando"><i></i><i></i><i></i></div></div>`;
   } else if (t.state === 'rodando') {
-    head = `<span class="pill run">gerando</span><span class="muted small">${esc(t.stage || t.model)} · <span data-since="${t.startedAt}">${dur(now - t.startedAt)}</span></span>`;
+    head = `<span class="pill run">gerando</span><span class="muted small">${esc(t.stage || t.model)} · <span data-since="${t.startedAt}"></span></span>`;
+    body = `<div class="chat">${bot}<div class="bubble typing" aria-label="gerando"><i></i><i></i><i></i></div></div>`;
   } else if (t.state === 'ok') {
     const stats = [t.model, aiText(t.ai), t.startedAt ? dur(t.endedAt - t.startedAt) : ''].filter(Boolean).join(' · ');
     const json = t.json ? (t.json.ok ? '<span class="pill ok">JSON no formato certo</span>' : `<span class="pill err">${esc(t.json.error)}</span>`) : '';
     head = `<span class="pill ok">pronto</span>${json}<span class="muted small">${esc(stats)}</span>`;
+    body = `<div class="chat">${bot}<div class="bubble ${t.json ? 'mono' : ''}">${esc(t.answer) || '<span class="muted">(resposta vazia)</span>'}</div></div>`;
   } else {
     head = `<span class="pill err">falhou</span><span class="small">${esc(t.error)}</span>`;
   }
-  box.innerHTML = `<div class="row" style="margin-top:12px">${head}</div>` +
-    (t.state === 'ok' ? `<div class="answer">${esc(t.answer) || '<span class="muted">(resposta vazia)</span>'}</div>` : '');
+  setHTML(box, `<div class="row" style="margin-top:14px">${head}</div>${body}`);
 }
 
 // ===================== atualização automática =====================
