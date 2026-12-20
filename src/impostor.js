@@ -35,7 +35,9 @@ function isGoodCandidate(m) {
   if (/@\d{7,}/.test(t)) return false; // evita menção numérica bruta de LID
   const words = t.split(/\s+/).filter(Boolean);
   if (words.length < 4) return false;
-  if (/^(k+|ha+|he+|rs+|hue+)+$/i.test(t.replace(/\s+/g, ''))) return false;
+  // só risada (kkk, haha, rsrs, huehue). Sem quantificador dentro de quantificador: a versão
+  // anterior, (k+|ha+...)+, levava minutos numa gargalhada longa seguida de texto e travava o bot
+  if (/^(?:k|h(?:a+|e+|ue+)|rs+)+$/i.test(t.replace(/\s+/g, ''))) return false;
   return true;
 }
 

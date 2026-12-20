@@ -95,9 +95,9 @@ const IMAGE_SHORTCUTS = {
   'z-image': 'z-image',
 };
 
+// Sem "pro": é a contração de "para o" ("!musica pro aniversário da Ana") e trocava o modelo sem querer
 const MUSIC_SHORTCUTS = {
   hq: 'minimax',
-  pro: 'minimax',
   minimax: 'minimax',
   rapido: 'acestep-xl',
   rápido: 'acestep-xl',

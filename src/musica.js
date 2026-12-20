@@ -722,6 +722,13 @@ const KNOWN_STYLES = [...new Set([...Object.keys(STYLE_PROFILES), ...Object.keys
 
 const RANDOM_STYLES = ['pagode', 'funk', 'sertanejo', 'piseiro', 'brega', 'rock', 'rap'];
 
+// Estilos que também são palavras comuns: no FIM da frase não decidem o estilo sozinhos
+// ("...perdeu o emprego no comercial" não é jingle, "frango com salsa" não é salsa).
+// Nesses casos a IA lê o pedido inteiro e escolhe (inferStyle). No início da frase continuam valendo.
+const AMBIGUOUS_END_STYLES = new Set(
+  ['comercial', 'propaganda', 'vinheta', 'epico', 'classica', 'gaucha', 'choro', 'disco', 'salsa', 'metal', 'brega', 'anime', 'trilha sonora']
+);
+
 function normStyle(s) {
   return String(s || '')
     .normalize('NFD')
@@ -780,17 +787,22 @@ function parseStyleAndTheme(rawArg) {
     }
   }
 
-  // 2) Pedido explícito no meio/fim: "... no estilo <estilo>" ou "... estilo <estilo>"
-  const explicitMatch = /\b(?:no\s+estilo|estilo)\s+([^,.;!?]+)$/i.exec(text);
+  // 2) Pedido explícito no meio/fim: "... no estilo <estilo>" ou "... estilo <estilo>".
+  //    Estilo conhecido vale com os dois; nome livre ("no estilo Mr Catra") só depois de
+  //    "no/num/ao/em estilo" e com até 4 palavras: "sobre o estilo de vida do João" é tema.
+  const explicitMatch = /(?:^|\s)(?:(no|num|ao|em)\s+)?estilo\s+([^,.;!?]+)$/i.exec(text);
   if (explicitMatch) {
-    const explicitStyle = explicitMatch[1].trim();
+    const explicitStyle = explicitMatch[2].trim();
     const restTheme = text.slice(0, explicitMatch.index).trim();
-    if (explicitStyle) return { style: explicitStyle, theme: restTheme };
+    const known = KNOWN_STYLES.some((st) => normStyle(st) === normStyle(explicitStyle));
+    const freeForm = Boolean(explicitMatch[1]) && explicitStyle.split(/\s+/).length <= 4;
+    if (explicitStyle && (known || freeForm)) return { style: explicitStyle, theme: restTheme };
   }
 
   // 3) Estilo conhecido no final da frase: "!musica <tema> vaneira"
   for (const st of sorted) {
     const stNorm = normStyle(st);
+    if (AMBIGUOUS_END_STYLES.has(stNorm)) continue;
     if (lowerNorm.endsWith(' ' + stNorm)) {
       return {
         style: text.slice(text.length - st.length).trim(),

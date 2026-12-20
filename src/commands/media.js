@@ -375,7 +375,8 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
   // inteiro ("faça um jingle...", artistas citados). Antes era sorteado.
   let style = parsedStyle.style;
   const mentionJids = getMentionedIds(msg);
-  const onlyMentionInTheme = theme && /^(@\S+\s*)+$/.test(theme);
+  // só menções (@fulano @ciclano); escrita sem (@\S+\s*)+, que travava o bot com muitos "@" seguidos
+  const onlyMentionInTheme = theme && /^@\S+(?:\s+@\S+)*\s*$/.test(theme);
 
   let pedidoTexto = ''; // o que a letra deve contar (o estilo entra depois de escolhido)
   let styleRequest = ''; // texto usado para escolher o estilo

@@ -32,6 +32,49 @@ function clearImpostorTimer(chatJid) {
   }
 }
 
+const quizTimers = new Map(); // chatJid → NodeJS.Timeout
+
+function clearQuizTimer(chatJid) {
+  const t = quizTimers.get(String(chatJid));
+  if (t) {
+    clearTimeout(t);
+    quizTimers.delete(String(chatJid));
+  }
+}
+
+// Chats onde um !Impostor está lendo o histórico (antes de o jogo existir): barra o segundo
+const impostorStarting = new Set();
+
+// Palavras que sozinhas não acertam um !Quiz ("dos" não acerta "Rio dos Macacos")
+const QUIZ_STOPWORDS = new Set([
+  'de', 'da', 'do', 'das', 'dos', 'e', 'em', 'o', 'a', 'os', 'as', 'um', 'uma',
+  'the', 'of', 'and', 'del', 'la', 'le', 'los', 'las',
+]);
+
+/** Texto comparável do !Quiz: minúsculo, sem acento nem pontuação, palavras separadas por 1 espaço. */
+function quizWords(s) {
+  return normName(s).replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/**
+ * O palpite acerta a resposta? Vale se ele traz a resposta inteira ("acho que é Lisboa") ou um
+ * pedaço dela em palavras inteiras com alguma palavra de verdade ("Cabral" para "Pedro Álvares
+ * Cabral"). Pedaço de palavra não vale: "boa" não acerta "Lisboa", nem "17" acerta "7".
+ */
+function quizGuessMatches(text, resposta) {
+  const guess = quizWords(text);
+  const answer = quizWords(resposta);
+  if (!guess || !answer) return false;
+  const hasWords = (whole, part) => ` ${whole} `.includes(` ${part} `);
+  if (hasWords(guess, answer)) return true;
+  return hasWords(answer, guess) && guess.split(' ').some((w) => w.length >= 3 && !QUIZ_STOPWORDS.has(w));
+}
+
+/** Fim do !Quiz por tempo — mensagem com a resposta. */
+function quizTimeUpText(game) {
+  return `⏰ Tempo esgotado. A resposta era *${game.resposta}*.\nO nível desse grupo continua decepcionando.`;
+}
+
 /** Contagem de votos (!Votação): { sim: n, nao: n } */
 function tallyVotes(votos) {
   let sim = 0;
@@ -89,7 +132,7 @@ async function refuseIfGameActive(msg, chat, userName) {
  * - !Votação: só "!vote sim" / "!vote não" são entradas do jogo (aceita acento ou não)
  * - os demais jogos: mensagem começando com "!" → NÃO é resposta (segue o roteamento normal)
  * - o host não responde o próprio jogo (fora a votação, onde ele pode votar)
- * - !10seg = 1º a responder PAGA; !Quiz = acerta (inclução, sem acento) ganha; errada → silêncio, jogo continua
+ * - !10seg = 1º a responder PAGA; !Quiz = acerta (palavras inteiras, sem acento) ganha; errada → silêncio, jogo continua
  * - janela expirada → a PRÓXIMA mensagem comum revela "tempo esgotado"
  * Retorna: 'end' (consumiu e o jogo terminou) | 'keep' (consumiu, jogo continua) | false (não era do jogo).
  */
@@ -175,31 +218,23 @@ async function handleGameInput(game, { msg, text, userName, chat }) {
   }
 
   if (game.type === 'quiz') {
-    const guess = normName(text);
-    const answer = normName(game.resposta);
-    const acertou =
-      guess.length >= 3 &&
-      answer.length >= 3 &&
-      (guess.includes(answer) || answer.includes(guess));
-
-    if (acertou) {
-      if (!jogos.endGame(chatJid, game)) return 'end'; // alguém acertou um instante antes
-      await sendToChat(
-        chat,
-        `👑 ${userName} acertou: *${game.resposta}*.\nPelo menos um neurônio ainda funciona aqui.`
-      );
-      return 'end';
-    }
+    // o prazo vem antes da resposta: acerto depois do tempo não vale
+    // (rede de segurança caso o timer do quiz não tenha disparado)
     if (Date.now() > game.expiresAt) {
       if (jogos.endGame(chatJid, game)) {
-        await sendToChat(
-          chat,
-          `⏰ Tempo esgotado. A resposta era *${game.resposta}*.\nO nível desse grupo continua decepcionando.`
-        );
+        clearQuizTimer(chatJid);
+        await sendToChat(chat, quizTimeUpText(game));
       }
       return 'end';
     }
-    return 'keep'; // errada → silêncio, jogo continua
+    if (!quizGuessMatches(text, game.resposta)) return 'keep'; // errada → silêncio, jogo continua
+    if (!jogos.endGame(chatJid, game)) return 'end'; // alguém acertou um instante antes
+    clearQuizTimer(chatJid);
+    await sendToChat(
+      chat,
+      `👑 ${userName} acertou: *${game.resposta}*.\nPelo menos um neurônio ainda funciona aqui.`
+    );
+    return 'end';
   }
 
   jogos.endGame(chatJid, game);
@@ -279,13 +314,30 @@ const commands = [
       // a pergunta demorou na fila: se outro jogo começou nesse meio tempo, não atropela (e não cobra)
       if (await refuseIfGameActive(msg, chat, userName)) return;
       consumeQuota(msg); // só cobra quando o quiz começa de fato
-      jogos.startGame(chat.id._serialized, {
+      const chatJid = chat.id._serialized;
+      const quizId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      jogos.startGame(chatJid, {
         type: 'quiz',
         host: sender,
         hostName: userName,
         resposta: result.resposta,
+        quizId,
         expiresAt: Date.now() + config.quizWindowSec * 1000,
       });
+      // anuncia o fim na hora (antes só aparecia na próxima mensagem do grupo, às vezes horas depois)
+      clearQuizTimer(chatJid);
+      quizTimers.set(
+        chatJid,
+        setTimeout(() => {
+          quizTimers.delete(chatJid);
+          const g = jogos.getGame(chatJid);
+          if (!g || g.type !== 'quiz' || g.quizId !== quizId) return; // já acertaram
+          if (!jogos.endGame(chatJid, g)) return;
+          sendToChat(chat, quizTimeUpText(g), 'avisar o fim do !Quiz').catch((err) =>
+            console.error('⚠️ Falha ao encerrar o !Quiz:', err.message)
+          );
+        }, config.quizWindowSec * 1000)
+      );
       await replyWithMention(
         msg,
         `🧠 *QUIZ* (${userName}):\n\n❓ ${result.pergunta}\n\n_${config.quizWindowSec}s. Vamos ver se alguém acerta sem apelar pro Google._`
@@ -378,8 +430,21 @@ const commands = [
         return;
       }
       if (await refuseIfGameActive(msg, chat, userName)) return;
-
-      const { msgs } = await readGroupToday(chat, msg);
+      // ler o histórico leva segundos: um segundo !Impostor nesse meio tempo também passaria pela
+      // checagem acima e sortearia outra frase por cima desta
+      if (impostorStarting.has(chatJid)) {
+        await replyWithMention(msg, `⏳ ${userName}, já tô sorteando uma frase. Calma.`);
+        return;
+      }
+      impostorStarting.add(chatJid);
+      let msgs;
+      try {
+        ({ msgs } = await readGroupToday(chat, msg));
+      } finally {
+        impostorStarting.delete(chatJid);
+      }
+      // outro jogo (!10seg, !Quiz...) pode ter começado enquanto o histórico era lido
+      if (await refuseIfGameActive(msg, chat, userName)) return;
       const picked = impostor.pickQuote(msgs, chatJid);
       if (picked.empty) {
         await replyWithMention(

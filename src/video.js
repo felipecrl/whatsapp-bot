@@ -33,7 +33,8 @@ function alignTo16(n) {
 
 /**
  * Extrai atalhos opcionais do início do argumento de !Video (em qualquer ordem):
- *   hq | qualidade | pro         -> modo qualidade (20 passos, ~7 min)
+ *   hq | qualidade               -> modo qualidade (20 passos, ~7 min)
+ *   (sem "pro": é "para o" em "!video pro gol..." e ligava o modo de ~7 min sem querer)
  *   rapido | rápido | fast       -> modo rápido (Lightning 4 passos, ~1 min)
  *   horizontal | landscape | 16:9 -> 832x480
  *   vertical | retrato | 9:16     -> 480x832
@@ -51,7 +52,7 @@ function parseVideoOptions(rawArg) {
     const token = (spaceIdx === -1 ? rest : rest.slice(0, spaceIdx)).toLowerCase();
     let matched = true;
 
-    if (token === 'hq' || token === 'qualidade' || token === 'pro') {
+    if (token === 'hq' || token === 'qualidade') {
       fastMode = false;
     } else if (token === 'rapido' || token === 'rápido' || token === 'fast') {
       fastMode = true;

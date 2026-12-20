@@ -66,6 +66,14 @@ async function todayMessages(chat, limit = 5000, { cachedName = () => '' } = {})
   return { msgs, mediaCount: mediaMsgs.length, mediaMsgs };
 }
 
+/**
+ * Comando para o bot ("!Pesquisa ...", "!vote sim", "!quemdisse pizza"): não é conversa do grupo.
+ * "!!!" sozinho (ênfase) continua sendo conversa.
+ */
+function isBotCommand(texto) {
+  return /^![\p{L}\p{N}]/u.test(String(texto || '').trim());
+}
+
 /** Busca "quem disse X hoje" — substring, sem diferenciar caixa/acentos. */
 function quemDisse(msgs, query) {
   const alvo = stripAccents(query);
@@ -160,6 +168,9 @@ function quemDisseText(found, query, total) {
  * Mescla o log em arquivo (dia inteiro) com o cache do WhatsApp
  * (cobre o período em que o bot estava desligado). Deduplica por
  * remetente + hora + texto, para a mesma mensagem não contar duas vezes.
+ * Devolve as mensagens em ordem de horário: as que o bot recuperou do WhatsApp entram no fim do
+ * arquivo, e quem pega "as últimas N" (!Zoa, !Duelo, !Musica) recebia as do período desligado.
+ * Comandos para o bot ficam de fora (o !QuemDisse achava o próprio pedido; o !Top10 contava comando).
  * @param {Array} fileEntries — linhas do data/historia/AAAA-MM-DD.jsonl
  * @param {{msgs: Array, mediaCount: number}} cache — retorno de todayMessages
  */
@@ -171,7 +182,7 @@ function mergeToday(fileEntries, cache) {
     return `${stripDevice(e.autor)}:${e.ts}:${(e.texto || '').slice(0, 40)}`;
   };
   const add = (e) => {
-    if (!e || !e.autor) return;
+    if (!e || !e.autor || isBotCommand(e.texto)) return;
     const autor = stripDevice(e.autor);
     const key = makeKey(e);
     if (vistos.has(key)) return;
@@ -184,6 +195,7 @@ function mergeToday(fileEntries, cache) {
   };
   for (const e of fileEntries) if (e.texto) add(e);
   for (const e of cache.msgs) add(e);
+  msgs.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0)); // estável: mesmo segundo mantém a ordem
 
   const midiasVistas = new Set();
   let mediaCount = 0;
@@ -203,4 +215,4 @@ function mergeToday(fileEntries, cache) {
   return { msgs, mediaCount };
 }
 
-module.exports = { todayMessages, quemDisse, stats, top10Text, quemDisseText, mergeToday };
+module.exports = { todayMessages, quemDisse, stats, top10Text, quemDisseText, mergeToday, isBotCommand };
