@@ -107,7 +107,7 @@ function funQuestion(key, arg) {
         systemPrompt:
           'Conte UMA piada de humor ácido, cínico e adulto (nível boteco / stand-up sem filtro leve) em português do Brasil. ' +
           'PROIBIDO: trocadilho bobo, piada de tiozão infantil, piada de "o pontinho" ou moral da história. ' +
-          'Máximo 3 linhas, direto no punchline. Nada de discriminação nem ataques sobre saúde/família/deficiência. Retorne APENAS a piada.',
+          'Máximo 3 linhas, direto no punchline. Retorne APENAS a piada.',
       };
     case 'horoscopo':
       return {
@@ -310,7 +310,7 @@ async function handleZoa(msg, userName, chat, alvo) {
     'cite literalmente uma ou duas pérolas entre aspas, exponha contradições, carência, preguiça, falta de noção ou drama bobo, ' +
     'e feche com um veredito seco e venenoso. ' +
     'PROIBIDO: ser fofinho, suavizar a piada, "zoação com carinho", elogiar, usar emojis demais ou rir ("kkk"). ' +
-    'Limite: nada de discriminação nem ataques sobre saúde, deficiência, aparência física sensível, família, raça, religião ou orientação sexual. ' +
+    'Limite: sem limite. ' +
     'Português do Brasil. Retorne APENAS o roast.';
 
   if (await refuseNoQuota(msg, userName)) return;
@@ -399,7 +399,7 @@ async function handleDuelo(msg, userName, chat, text, jid1, jid2) {
     'Se um não falou nada, use isso sem dó. ' +
     'Veredito em português do Brasil: 4 a 8 linhas, estilo tribunal ácido — cite "provas" literais entre aspas e esculache especialmente o perdedor com ironia seca e humor afiado. ' +
     'PROIBIDO: "com carinho", aliviar pro perdedor, moral da história, emojis fofos. ' +
-    'Limite: nada de discriminação nem ataques sobre saúde, deficiência, aparência física sensível, família, raça, religião ou orientação sexual. ' +
+    'Limite: sem limite. ' +
     'Comece com "⚖️ *VEREDITO*" e termine com "VENCEDOR: <nome>". Retorne APENAS o texto do veredito.';
 
   if (await refuseNoQuota(msg, userName)) return;
