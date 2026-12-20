@@ -8,6 +8,8 @@ const historiaFile = require('./historiaFile');
 const meme = require('./meme');
 const musica = require('./musica');
 const video = require('./video');
+const ai = require('./ai');
+const comfy = require('./comfyuiClient');
 const { createWaGuard } = require('./waGuard');
 const { handleGameInput } = require('./commands/games');
 const { historyBackfilled } = require('./core/history');
@@ -120,6 +122,20 @@ function createBot() {
   }
 
   let cleanupTimer = null;
+  let serversReported = false;
+
+  /** Mostra no terminal se o servidor de IA (llama-swap e ComfyUI) está no ar. Só na 1ª conexão. */
+  async function reportAiServers() {
+    if (serversReported) return;
+    serversReported = true;
+    const text = await ai.checkServer();
+    if (!text.ok) console.warn(`⚠️  IA de texto (${config.ai.baseUrl}): ${text.error}`);
+    else if (!text.models.includes(config.ai.model)) {
+      console.warn(`⚠️  IA de texto: o modelo "${config.ai.model}" (AI_MODEL) não existe no servidor. Há: ${text.models.join(', ')}`);
+    } else console.log(`🔌 IA de texto no ar: ${config.ai.baseUrl} (modelo "${config.ai.model}")`);
+    if (await comfy.isAvailable()) console.log(`🖥️  ComfyUI no ar: ${comfy.baseUrl()}`);
+    else console.warn('⚠️  ComfyUI fora do ar por enquanto: !Meme, !Figurinha, !Video e !Musica avisam o grupo até ele voltar.');
+  }
 
   // (os ganchos da aba — frame desconectado, aba travada, Chrome caiu — ficam no waGuard)
   client.on('ready', () => {
@@ -147,9 +163,10 @@ function createBot() {
    ${parts.join('\n   ')}
    (grupos não listados → todos os comandos)`);
     }
-    if (!config.ollama.model) {
-      console.log('⚠️  OLLAMA_MODEL ainda não definido no .env — defina antes de testar o !Pesquisa');
+    if (!config.ai.model) {
+      console.log('⚠️  AI_MODEL ainda não definido no .env — defina antes de testar o !Pesquisa');
     }
+    reportAiServers().catch(() => {});
   });
 
   // ===== Bem-vindo / Tchau automático (grupo) =====

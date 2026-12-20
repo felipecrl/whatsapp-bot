@@ -1,5 +1,5 @@
 /**
- * 🖥️ Provider de imagens via ComfyUI (Windows RTX 4090 via Tailscale).
+ * 🖥️ Provider de imagens via ComfyUI (PC da IA com RTX 4090, via Tailscale).
  *
  * Modelos suportados (parâmetros conferidos com os templates oficiais do ComfyUI):
  *   - qwen21 (padrão): Qwen Image 2.1 — texto→imagem (`qwen_image_2_1_t2i.json`) e edição com foto

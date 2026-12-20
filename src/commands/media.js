@@ -20,8 +20,8 @@ const { getMentionedIds, replyWithMention, resolveMentionNames, senderId, stripD
 
 /**
  * 🎨 !Meme <tema> — meme local em 2 atos:
- * 1. IA local (Ollama) escreve a legenda (PT-BR) + prompt de imagem (EN) em JSON;
- * 2. ComfyUI (Windows) desenha o PNG (~20-60s) e o bot manda imagem + legenda no grupo.
+ * 1. IA local escreve a legenda (PT-BR) + prompt de imagem (EN) em JSON;
+ * 2. ComfyUI (PC da IA) desenha o PNG (~20-60s) e o bot manda imagem + legenda no grupo.
  * Consome cota (IA + compute local). Falhou = cota NÃO consumida.
  */
 // Camisas dos clubes mais pedidos (meme, figurinha e vídeo): modelos de imagem não sabem desenhar
@@ -580,7 +580,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
 
   // Foto: 14B se instalado no ComfyUI, senão 5B (VIDEO_PHOTO_MODEL)
   const photoModel = photoPath ? await video.resolvePhotoModel() : null;
-  // Tempos no Windows (RTX 4090): foto 5B ~1 min (rápido) / ~3 min (hq), medidos;
+  // Tempos na RTX 4090: foto 5B ~1 min (rápido) / ~3 min (hq);
   // texto 14B ~1 min / ~7 min; foto 14B ~47s (rápido) / ~5,6 min (hq) — todos medidos
   const photoHqEta = photoModel === '14b' ? '~6 min' : '~3 min';
   const etaText = photoPath
@@ -708,7 +708,7 @@ function comfyOfflineMessage(userName) {
 
 // ===== Comandos deste módulo (a ordem geral fica em commands/index.js) =====
 const commands = [
-  // ===== !Meme <tema> — IA escreve a piada + prompt; ComfyUI (Windows) desenha a imagem (IA local, consome cota) =====
+  // ===== !Meme <tema> — IA escreve a piada + prompt; ComfyUI desenha a imagem (IA local, consome cota) =====
   {
     name: 'meme',
     match: (lower) => lower === config.memeCommand || lower.startsWith(config.memeCommand + ' '),

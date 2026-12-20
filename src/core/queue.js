@@ -1,5 +1,5 @@
 'use strict';
-/** Fila global: um pedido de IA por vez (Ollama e ComfyUI dividem a mesma GPU). */
+/** Fila global: um pedido de IA por vez (a IA de texto e o ComfyUI dividem a mesma GPU). */
 
 const ai = require('../ai');
 const config = require('../config');
@@ -16,7 +16,7 @@ function enqueue(task) {
     queuedJobs--;
     // A fila esvaziou depois de imagem/vídeo/música: recarrega a IA de texto já,
     // para o próximo pedido (todos começam por ela) não esperar o modelo subir.
-    if (queuedJobs === 0 && config.ollama.warmAfterMedia && ai.needsWarmUp()) {
+    if (queuedJobs === 0 && config.ai.warmAfterMedia && ai.needsWarmUp()) {
       enqueue(() => ai.warmUp()).catch(() => {});
     }
   });

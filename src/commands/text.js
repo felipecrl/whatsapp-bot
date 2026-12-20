@@ -564,7 +564,7 @@ const commands = [
       if (!result) {
         await replyWithMention(
           msg,
-          `😔 ${userName}, a IA local não conseguiu gerar a resposta agora (ela pode estar ocupada com outro uso do Ollama). Tente novamente em alguns segundos — sua cota de hoje NÃO foi consumida.`
+          `😔 ${userName}, a IA local não conseguiu gerar a resposta agora (ela pode estar ocupada ou o PC da IA pode estar desligado). Tente novamente em alguns segundos — sua cota de hoje NÃO foi consumida.`
         );
         return;
       }

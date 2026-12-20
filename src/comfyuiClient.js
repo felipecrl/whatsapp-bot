@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Cliente HTTP compartilhado para a API do ComfyUI no Windows (via Tailscale).
- * Reutilizado por geração de imagens (!Meme/!Figurinha) e músicas (!Musica).
+ * Cliente HTTP compartilhado para a API do ComfyUI no servidor Ubuntu (via Tailscale).
+ * Reutilizado por geração de imagens (!Meme/!Figurinha), vídeos (!Video) e músicas (!Musica).
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -31,10 +31,15 @@ async function httpJSON(url, options = {}, timeoutMs = 15000) {
   }
 }
 
+/** Endereço do ComfyUI (COMFYUI_BASE_URL). */
+function baseUrl() {
+  return config.comfyui.baseUrl;
+}
+
 /** Check rápido de disponibilidade (timeout de 3s). */
 async function isAvailable() {
   try {
-    const { ok } = await httpJSON(`${config.comfyui.baseUrl}/system_stats`, {}, 3000);
+    const { ok } = await httpJSON(`${baseUrl()}/system_stats`, {}, 3000);
     return ok;
   } catch {
     return false;
@@ -45,8 +50,8 @@ async function isAvailable() {
 async function assertAvailable() {
   if (await isAvailable()) return;
   const err = new Error(
-    'ComfyUI (Windows) está offline. Verifique se o PC Windows está ligado, ' +
-      'o Tailscale está conectado e o ComfyUI está rodando (COMFYUI_BASE_URL no .env).'
+    'ComfyUI está offline. Verifique se o servidor de IA está ligado, ' +
+      `o Tailscale está conectado e o ComfyUI está rodando (${baseUrl()}).`
   );
   err.code = 'COMFY_OFFLINE';
   throw err;
@@ -79,7 +84,7 @@ async function waitForVramRelease(before, maxMs = 15000) {
 /** Lê VRAM e RAM livres/totais no servidor ComfyUI (/system_stats). */
 async function getMemoryStats() {
   try {
-    const { ok, body } = await httpJSON(`${config.comfyui.baseUrl}/system_stats`, {}, 3000);
+    const { ok, body } = await httpJSON(`${baseUrl()}/system_stats`, {}, 3000);
     if (!ok || !body) return null;
     const gpu = Array.isArray(body.devices) ? body.devices[0] : null;
     const sys = body.system || null;
@@ -96,14 +101,14 @@ async function getMemoryStats() {
   }
 }
 
-/** Libera a VRAM e a RAM do ComfyUI após a geração para o Ollama caber depois. */
+/** Libera a VRAM e a RAM do ComfyUI após a geração para a IA de texto caber depois. */
 async function freeMemory(contextLabel = '') {
   const tag = contextLabel ? `ComfyUI/${contextLabel}` : 'ComfyUI';
   const before = await getMemoryStats();
   const startedAt = Date.now();
   try {
     const { ok, status } = await httpJSON(
-      `${config.comfyui.baseUrl}/api/free`,
+      `${baseUrl()}/api/free`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -113,7 +118,7 @@ async function freeMemory(contextLabel = '') {
     );
     if (ok) {
       // o /api/free só marca o pedido; o ComfyUI descarrega logo depois. Espera a VRAM
-      // de fato voltar, para o Ollama não subir com a GPU ainda ocupada (iria para a RAM).
+      // de fato voltar, para a IA de texto não subir com a GPU ainda ocupada (iria para a RAM).
       const after = await waitForVramRelease(before);
       const elapsedMs = Date.now() - startedAt;
       if (before && after && before.vramFreeGB && after.vramFreeGB) {
@@ -156,7 +161,7 @@ async function uploadImage(localPath) {
   form.append('overwrite', 'true');
   form.append('subfolder', BOT_SUBFOLDER);
   form.append('type', 'temp');
-  const res = await fetch(`${config.comfyui.baseUrl}/upload/image`, {
+  const res = await fetch(`${baseUrl()}/upload/image`, {
     method: 'POST',
     body: form,
     signal: AbortSignal.timeout(20000),
@@ -192,7 +197,7 @@ function prepareWorkflowForBot(workflow) {
 
 /** Procura o job na fila do ComfyUI: 'running' | 'pending' | null (não está na fila). */
 async function queueState(promptId) {
-  const { ok, body } = await httpJSON(`${config.comfyui.baseUrl}/api/queue`, {}, 10000);
+  const { ok, body } = await httpJSON(`${baseUrl()}/api/queue`, {}, 10000);
   if (!ok || !body) throw new Error('fila do ComfyUI indisponível');
   const has = (list) => Array.isArray(list) && list.some((item) => item && item[1] === promptId);
   if (has(body.queue_running)) return 'running';
@@ -204,7 +209,7 @@ async function queueState(promptId) {
 async function cancelPrompt(promptId) {
   const post = (url, body) =>
     httpJSON(
-      `${config.comfyui.baseUrl}${url}`,
+      `${baseUrl()}${url}`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
       10000
     ).catch(() => null);
@@ -232,7 +237,7 @@ async function waitForPrompt(promptId, timeoutMs) {
     await sleep(POLL_MS);
     polls += 1;
     try {
-      const h = await httpJSON(`${config.comfyui.baseUrl}/api/history/${promptId}`, {}, 10000);
+      const h = await httpJSON(`${baseUrl()}/api/history/${promptId}`, {}, 10000);
       const entry = h.ok && h.body ? h.body[promptId] : null;
       netFailSince = null;
       if (entry) {
@@ -257,7 +262,7 @@ async function waitForPrompt(promptId, timeoutMs) {
         if (state === 'running' && runningSince === null) runningSince = Date.now();
         if (state === null) {
           // pode ter acabado entre as duas consultas: confere o histórico mais uma vez
-          const again = await httpJSON(`${config.comfyui.baseUrl}/api/history/${promptId}`, {}, 10000);
+          const again = await httpJSON(`${baseUrl()}/api/history/${promptId}`, {}, 10000);
           if (!(again.ok && again.body && again.body[promptId])) {
             const err = new Error('o ComfyUI reiniciou ou perdeu o job no meio da geração');
             err.jobGone = true;
@@ -308,7 +313,7 @@ async function runWorkflowAndDownload({
   let entry;
   try {
     const { ok, status, body } = await httpJSON(
-      `${config.comfyui.baseUrl}/api/prompt`,
+      `${baseUrl()}/api/prompt`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -348,7 +353,7 @@ async function runWorkflowAndDownload({
   console.log(`📦 ComfyUI${modelTag}: concluído em ${execSec}s — baixando "${fileMeta.filename}"...`);
 
   const viewUrl =
-    `${config.comfyui.baseUrl}/api/view?filename=${encodeURIComponent(fileMeta.filename)}` +
+    `${baseUrl()}/api/view?filename=${encodeURIComponent(fileMeta.filename)}` +
     `&subfolder=${encodeURIComponent(fileMeta.subfolder || '')}&type=${encodeURIComponent(fileMeta.type || 'output')}`;
   const res = await fetch(viewUrl, { signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`falha ao baixar o arquivo do ComfyUI (HTTP ${res.status})`);
@@ -381,6 +386,7 @@ function cleanOldFiles(dir, maxAgeMs = 24 * 60 * 60 * 1000) {
 module.exports = {
   loadWorkflow,
   httpJSON,
+  baseUrl,
   isAvailable,
   assertAvailable,
   freeMemory,

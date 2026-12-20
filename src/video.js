@@ -7,7 +7,7 @@ const imageEditor = require('./memeComfyui');
 const { unloadModel } = require('./ai');
 
 /**
- * 🎬 Geração de vídeo via ComfyUI (Windows RTX 4090, via Tailscale).
+ * 🎬 Geração de vídeo via ComfyUI (PC da IA com RTX 4090, via Tailscale).
  *
  * Texto → vídeo: Wan 2.2 14B (wan2_2_14b_t2v.json)
  *   - Modo rápido (padrão): LoRA Lightning (4 passos, ~55s para 5s @ 640x640)
@@ -16,8 +16,8 @@ const { unloadModel } = require('./ai');
  *   - Wan 2.2 I2V 14B (wan2_2_14b_i2v.json): ≈ 832x480, rápido 4 passos (~47s) | hq 20 passos (~5,6 min)
  *   - Wan 2.2 TI2V 5B (wan2_2_5b_ti2v.json): rápido ≈ 832x480 (~1 min) | hq ≈ 1280x704 (~3 min)
  *
- * Atenção à RAM (32 GB no Windows): usa dois modelos de ~13 GB, portanto
- * sempre descarregamos o Ollama antes e liberamos o ComfyUI (/api/free) no finally.
+ * Atenção à RAM (32 GB no PC da IA): usa dois modelos de ~13 GB, portanto
+ * sempre descarregamos a IA de texto antes e liberamos o ComfyUI (/api/free) no finally.
  */
 
 const PRESET_DIMENSIONS = {
@@ -125,7 +125,7 @@ const I2V_5B_FPS = 24; // o 5B roda nativo a 24 fps (o 14B usa VIDEO_FPS, padrã
 /** true se todos os arquivos já aparecem nas listas de modelos do ComfyUI. */
 async function installedOnComfy(files) {
   for (const [folder, names] of Object.entries(files)) {
-    const { ok, body } = await comfy.httpJSON(`${config.comfyui.baseUrl}/models/${folder}`, {}, 5000);
+    const { ok, body } = await comfy.httpJSON(`${comfy.baseUrl()}/models/${folder}`, {}, 5000);
     if (!ok || !Array.isArray(body) || !names.every((n) => body.includes(n))) return false;
   }
   return true;
@@ -274,7 +274,7 @@ async function generateVideo({
       outputNodeId = '80';
     }
 
-    // Garante VRAM e RAM livres do Ollama antes dos dois modelos de 13 GB do Wan 2.2 14B
+    // Garante VRAM e RAM livres da IA de texto antes dos dois modelos de 13 GB do Wan 2.2 14B
     await unloadModel(`ComfyUI/${modeLabel}`);
 
     try {
@@ -288,7 +288,7 @@ async function generateVideo({
         modelLabel: modeLabel,
       });
       const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
-      console.log(`🎬 !Video: MP4 gerado no Windows (ComfyUI/${modeLabel}, ${safeW}x${safeH}, ${elapsedSec}s)`);
+      console.log(`🎬 !Video: MP4 gerado (ComfyUI/${modeLabel}, ${safeW}x${safeH}, ${elapsedSec}s)`);
       return {
         videoPath: saved,
         elapsedSec,

@@ -1,7 +1,7 @@
 {
   "name": "whatsapp-pesquisa-bot",
   "version": "1.0.0",
-  "description": "Bot de WhatsApp que responde ao comando !Pesquisa usando IA local (Ollama)",
+  "description": "Bot de WhatsApp que responde ao comando !Pesquisa usando IA local (llama-swap no servidor Ubuntu)",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

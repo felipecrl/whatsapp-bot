@@ -12,7 +12,7 @@ function checkUrl(label, value, errors) {
     const u = new URL(value);
     if (!/^https?:$/.test(u.protocol)) throw new Error('protocolo');
   } catch {
-    errors.push(`${label} não é uma URL válida: "${value}" (ex.: http://100.x.x.x:8188)`);
+    errors.push(`${label} não é uma URL válida: "${value}" (ex.: http://meu-servidor:8188)`);
   }
 }
 
@@ -31,9 +31,10 @@ function checkConfig() {
   const errors = [];
   const warnings = [];
 
-  checkUrl('OLLAMA_BASE_URL', config.ollama.baseUrl, errors);
+  checkUrl('AI_BASE_URL', config.ai.baseUrl, errors);
   checkUrl('COMFYUI_BASE_URL', config.comfyui.baseUrl, errors);
-  if (!config.ollama.model) warnings.push('OLLAMA_MODEL vazio: os comandos de IA vão falhar até você definir o modelo.');
+  if (!config.ai.model) warnings.push('AI_MODEL vazio: os comandos de IA vão falhar até você definir o modelo.');
+  if (!config.ai.apiKey) warnings.push('AI_API_KEY vazio: o llama-swap exige a chave, e os pedidos de IA vão voltar com erro 401.');
 
   for (const id of config.groups) {
     if (!id.endsWith('@g.us')) warnings.push(`ALLOWED_GROUPS: "${id}" não parece um ID de grupo (termina em @g.us). Use !Grupos para ver os IDs.`);

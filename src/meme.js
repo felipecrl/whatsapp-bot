@@ -6,13 +6,13 @@ const { unloadModel } = require('./ai');
 /**
  * 🎨 Geração de imagem para o !Meme e !Figurinha.
  *
- * Modelos no Windows (RTX 4090, via Tailscale):
+ * Modelos no ComfyUI do PC da IA (RTX 4090, via Tailscale):
  *   - qwen21 (padrão t2i): Qwen Image 2.1
  *   - flux3  (rápido t2i): FLUX 3 Image Klein
  *   - flux1  (legado / img2img com foto base): Flux 1 Dev
  */
 
-/** Gera via ComfyUI (Windows). Resolve com o caminho absoluto do PNG. */
+/** Gera via ComfyUI. Resolve com o caminho absoluto do PNG. */
 async function generateComfyui({ prompt, outputPath, imagePath = null, model = null }) {
   return comfyui.generate({
     prompt,
@@ -28,7 +28,7 @@ async function generateComfyui({ prompt, outputPath, imagePath = null, model = n
 
 /**
  * Gera a imagem com swap de memória:
- * descarrega o Ollama → gera no ComfyUI → libera a memória do ComfyUI (/api/free).
+ * descarrega a IA de texto → gera no ComfyUI → libera a memória do ComfyUI (/api/free).
  */
 async function generateMemeImage({ prompt, outputPath, imagePath = null, model = null }) {
   await comfyClient.assertAvailable();
@@ -38,7 +38,7 @@ async function generateMemeImage({ prompt, outputPath, imagePath = null, model =
 
   try {
     const out = await generateComfyui({ prompt, outputPath, imagePath, model: effectiveModel });
-    console.log(`🖥️  !Meme/!Figurinha: imagem gerada no Windows (ComfyUI/${effectiveModel})`);
+    console.log(`🖥️  !Meme/!Figurinha: imagem gerada (ComfyUI/${effectiveModel})`);
     return out;
   } finally {
     await comfyui.freeMemory(effectiveModel);

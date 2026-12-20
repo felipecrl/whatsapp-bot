@@ -36,20 +36,6 @@ function parseGroupCommands(raw) {
   return map;
 }
 
-function clampKeepAlive(raw) {
-  const s = String(raw ?? '5m').trim();
-  if (!s) return '5m';
-  if (s === '0' || s === '0s' || s === '0m') return 0;
-  const m = /^(\d+)\s*(s|m|h)?$/i.exec(s);
-  if (!m) return '5m';
-  const n = parseInt(m[1], 10);
-  const unit = (m[2] || 's').toLowerCase();
-  const secs = unit === 'h' ? n * 3600 : unit === 'm' ? n * 60 : n;
-  if (secs <= 0) return 0;
-  if (secs > 300) return '5m';
-  return `${secs}s`;
-}
-
 module.exports = {
   // Comando de ativação (comparado sem diferenciar maiúsculas/minúsculas)
   command: (process.env.COMMAND || '!Pesquisa').toLowerCase(),
@@ -104,8 +90,8 @@ module.exports = {
   // !Duelo @a @b: IA julga quem venceu a discussão (IA local, consome cota)
   dueloCommand: (process.env.DUELO_COMMAND || '!Duelo').toLowerCase(),
 
-  // 🎨 !Meme — a IA escreve a legenda e um prompt, e o ComfyUI (Windows) desenha
-  // IA local (consome cota) + geração de imagem via ComfyUI no Windows (~20-60s)
+  // 🎨 !Meme — a IA escreve a legenda e um prompt, e o ComfyUI desenha
+  // IA local (consome cota) + geração de imagem via ComfyUI no PC da IA (~20-60s)
   memeCommand: (process.env.MEME_COMMAND || '!Meme').toLowerCase(),
   // 🏷️ !Figurinha — foto/sticker (+ legenda opcional) vira sticker; só texto gera via IA + ComfyUI
   figurinhaCommand: (process.env.FIGURINHA_COMMAND || '!Figurinha').toLowerCase(),
@@ -144,6 +130,7 @@ module.exports = {
 
   // 🖥️ Geração de imagem — Qwen Image 2.1 (padrão) | FLUX 3 Klein (rápido) | Flux 1 Dev / Z-Image Turbo (antigos)
   comfyui: {
+    // ComfyUI no servidor Ubuntu (ex.: http://meu-servidor:8188)
     baseUrl: (process.env.COMFYUI_BASE_URL || 'http://127.0.0.1:8188').replace(/\/+$/, ''),
     imageModel: (process.env.IMAGE_MODEL || 'qwen21').trim().toLowerCase(),
     qwenLlmRefine: bool(process.env.QWEN_LLM_REFINE, false),
@@ -229,19 +216,17 @@ module.exports = {
     maxPendingPerPerson: Math.max(1, parseInt(process.env.MAX_PENDING_PER_PERSON || '1', 10) || 1),
   },
 
-  // IA local (Ollama — API compatível com OpenAI, porta 11434)
-  ollama: {
-    baseUrl: (process.env.OLLAMA_BASE_URL || 'http://localhost:11434/v1').replace(/\/+$/, ''),
-    model: (process.env.OLLAMA_MODEL || '').trim(),
-    apiKey: process.env.OLLAMA_API_KEY || 'ollama',
-    maxTokens: Math.max(64, parseInt(process.env.OLLAMA_MAX_TOKENS || '512', 10)),
-    temperature: Math.min(2, Math.max(0, parseFloat(process.env.OLLAMA_TEMPERATURE || '0.7'))),
-    timeoutMs: Math.max(5000, parseInt(process.env.OLLAMA_TIMEOUT_MS || '180000', 10)),
-    // Máximo 5m para dividir a 4090 com segurança com o ComfyUI
-    keepAlive: clampKeepAlive(process.env.OLLAMA_KEEP_ALIVE || '5m'),
+  // IA de texto: llama-swap no servidor Ubuntu (formato da OpenAI, exige a chave)
+  ai: {
+    baseUrl: (process.env.AI_BASE_URL || 'http://localhost:8080/v1').trim().replace(/\/+$/, ''),
+    apiKey: (process.env.AI_API_KEY || '').trim(),
+    model: (process.env.AI_MODEL || '').trim(),
+    maxTokens: Math.max(64, parseInt(process.env.AI_MAX_TOKENS || '512', 10)),
+    temperature: Math.min(2, Math.max(0, parseFloat(process.env.AI_TEMPERATURE || '0.7'))),
+    timeoutMs: Math.max(5000, parseInt(process.env.AI_TIMEOUT_MS || '180000', 10)),
     // Depois de imagem/vídeo/música, recarrega a IA de texto com a fila vazia,
     // para o próximo pedido não esperar o modelo subir do zero
-    warmAfterMedia: !/^(false|0|nao|não|no)$/i.test(String(process.env.OLLAMA_WARMUP_AFTER_MEDIA || 'true').trim()),
+    warmAfterMedia: !/^(false|0|nao|não|no)$/i.test(String(process.env.AI_WARMUP_AFTER_MEDIA || 'true').trim()),
   },
 
   // Chave PIX opcional, exibida quando a cota diária acaba (vazio = só a piada)

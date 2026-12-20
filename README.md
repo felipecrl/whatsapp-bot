@@ -6,7 +6,7 @@ Bot de WhatsApp que funciona como **Agente de IA**: qualquer pessoa no grupo dig
 !Pesquisa <sua pergunta>
 ```
 
-e o bot consulta a **IA local (Ollama)** e responde no grupo, mencionando quem perguntou.
+e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no grupo, mencionando quem perguntou.
 
 - ✅ Cada pessoa tem **10 consultas por dia** (meia-noite em São Paulo; configurável via `MAX_PER_DAY`)
 - ✅ Respostas processadas **em fila** (uma por vez, na ordem da pergunta)
@@ -69,8 +69,7 @@ e o bot consulta a **IA local (Ollama)** e responde no grupo, mencionando quem p
 ## Pré-requisitos
 
 - Node.js 18+ (testado com Node 24)
-- Ollama rodando no PC Windows (com o modelo baixado) — acessível via Tailscale
-- ComfyUI + Flux rodando no PC Windows (para o `!Meme`) — acessível via Tailscale
+- Servidor de IA Ubuntu acessível via Tailscale: llama-swap na porta 8080 (com chave) e ComfyUI na 8188, ligando sozinhos como serviços
 
 ## Setup (uma vez)
 
@@ -84,41 +83,34 @@ e o bot consulta a **IA local (Ollama)** e responde no grupo, mencionando quem p
    cp .env.example .env
    ```
 
-3. **Garantir que o Ollama está rodando no Windows**
-    - No Windows: `ollama list` para ver os modelos (baixe com `ollama pull <modelo>` se preciso)
-    - Confirme que o Ollama está acessível pelo IP do Tailscale do Windows
-    - No .env do Mac, aponte `OLLAMA_BASE_URL` para `http://IP-TAILSCALE-WINDOWS:11434/v1`
-   - Confirme com:
+3. **Apontar o bot para o servidor de IA**
+
+   O servidor Ubuntu roda a IA de texto (llama-swap) e o ComfyUI. Nos exemplos, ele se chama `meu-servidor` no Tailscale: troque pelo nome do seu. No `.env`:
+   ```env
+   AI_BASE_URL=http://meu-servidor:8080/v1
+   AI_API_KEY=<chave do llama-swap>
+   AI_MODEL=qwen3.8-27b-uncensored
+   COMFYUI_BASE_URL=http://meu-servidor:8188
+   ```
+   - A chave fica no servidor: `ssh usuario@meu-servidor cat .config/llama-swap/chave.txt`. Sem ela, todo pedido de IA volta com erro 401.
+   - Modelos de texto: `qwen3.8-27b`, `qwen3.8-27b-uncensored` (responde palavrão e humor negro) e `qwen3.8-flash-next`.
+   - Use o nome do servidor, não o IP: o `qwen3.8-flash-next` (PolyStrata) só aceita os nomes liberados em `STRATA_ALLOWED_HOSTS` e responde 403 "Host is not allowed" a qualquer outro.
+   - Confira o servidor e os modelos com:
    ```bash
    npm run models
    ```
-   Isso lista os ids de modelos disponíveis.
+   Ao conectar, o bot também escreve no terminal se a IA de texto e o ComfyUI estão no ar.
 
-4. **Definir o modelo no .env**
-   ```env
-   OLLAMA_MODEL=<o-id-listado-acima>
-   ```
-   Versão sem censura do Qwen 3.8 27B (mesma qualidade e tamanho; responde palavrão e humor negro): no Windows, `ollama pull orcarouter/Qwen3.8-27B-Uncensored:q4_K_M` e depois crie uma cópia com a aceleração do modelo oficial (`draft_num_predict 4`; sem ela fica ~2× mais lento):
-   ```
-   FROM orcarouter/Qwen3.8-27B-Uncensored:q4_K_M
-   PARAMETER draft_num_predict 4
-   PARAMETER temperature 1
-   PARAMETER top_k 20
-   PARAMETER top_p 0.95
-   PARAMETER min_p 0
-   PARAMETER repeat_penalty 1
-   PARAMETER presence_penalty 0
-   ```
-   (salve como `Modelfile` e rode `ollama create qwen3.8-27b-sem-censura -f Modelfile`; use `OLLAMA_MODEL=qwen3.8-27b-sem-censura`).
+   O raciocínio do modelo é desligado com `chat_template_kwargs: {"enable_thinking": false}`. Antes de gerar imagem, vídeo ou música, o bot tira a IA de texto da GPU (`POST /api/models/unload` no llama-swap) e a recarrega quando a fila esvazia. Parado, o llama-swap tira o modelo da GPU sozinho depois de 5 min (`ttl: 300`).
 
-5. **Rodar o bot**
+4. **Rodar o bot**
    ```bash
    npm run start:forever
    ```
    Mantém o bot no ar: se ele cair, religa sozinho em 5s, e o Mac não dorme enquanto ele roda. `Ctrl+C` encerra de vez.
    Para rodar uma vez só (sem religar), use `npm start`.
 
-6. **Escanear o QR code**
+5. **Escanear o QR code**
    - Aparece no terminal
    - No celular: WhatsApp → **Aparelhos conectados** → **Conectar aparelho**
    - O login fica salvo em `.wwebjs_auth` — nas próximas vezes não precisa escanear
@@ -139,7 +131,7 @@ Para restringir o bot a grupos específicos, use o próprio bot (como **dono**):
 
 ## Configuração (.env)
 
-Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por exemplo: um comando com nome errado no `GROUP_COMMANDS` (que ficaria bloqueado sem aviso), um grupo que não termina em `@g.us`, dois comandos com o mesmo nome ou texto no lugar de número. Uma URL inválida no `OLLAMA_BASE_URL` ou no `COMFYUI_BASE_URL` impede o bot de subir, com a explicação.
+Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por exemplo: um comando com nome errado no `GROUP_COMMANDS` (que ficaria bloqueado sem aviso), um grupo que não termina em `@g.us`, dois comandos com o mesmo nome ou texto no lugar de número. Uma URL inválida no `AI_BASE_URL` ou `COMFYUI_BASE_URL` impede o bot de subir, com a explicação. Também avisa se faltar a `AI_API_KEY` do llama-swap.
 
 | Variável | Default | Descrição |
 |---|---|---|
@@ -175,7 +167,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `IMPOSTOR_COMMAND` | `!Impostor` | Jogo de adivinhar quem disse uma frase de hoje (grátis) |
 | `IMPOSTOR_WINDOW_SEC` | `45` | Janela (s) do `!Impostor` |
 | `DUELO_COMMAND` | `!Duelo` | Duelo: IA julga quem venceu a discussão entre 2 lutadores (consome cota) |
-| `MEME_COMMAND` | `!Meme` | Meme: IA escreve a piada + ComfyUI (Windows) desenha a imagem (consome cota) |
+| `MEME_COMMAND` | `!Meme` | Meme: IA escreve a piada + ComfyUI desenha a imagem (consome cota) |
 | `FIGURINHA_COMMAND` | `!Figurinha` | Converte foto em figurinha (grátis) ou gera via IA+ComfyUI (consome cota) |
 | `MUSICA_COMMAND` | `!Musica` | Cria letra (IA) + MP3 cantado no ComfyUI (consome cota) |
 | `VIDEO_COMMAND` | `!Video` | Cria cena (IA) + vídeo MP4 via Wan 2.2 14B no ComfyUI (consome cota) |
@@ -183,8 +175,12 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `MUSIC_MODEL` | `acestep-xl` | Modelo padrão de música (`acestep-xl` \| `minimax` \| `acestep-aio`) |
 | `VIDEO_FAST_MODE` | `true` | Modo padrão do `!Video` (`true` = Lightning 4 passos ~1m; `false` = 20 passos ~7m) |
 | `VIDEO_PHOTO_MODEL` | `auto` | Modelo do `!Video` com foto: `auto` = Wan 2.2 I2V 14B se instalado no ComfyUI, senão TI2V 5B; `14b` \| `5b` força |
-| `OLLAMA_KEEP_ALIVE` | `5m` | Tempo máximo que o Ollama mantém o modelo na VRAM (teto: `5m`) |
-| `OLLAMA_WARMUP_AFTER_MEDIA` | `true` | Depois de imagem/vídeo/música, com a fila vazia, já recarrega a IA de texto (o próximo pedido responde na hora em vez de esperar ~10s) |
+| `AI_BASE_URL` | `http://localhost:8080/v1` | IA de texto (llama-swap no Ubuntu: `http://meu-servidor:8080/v1`) |
+| `AI_API_KEY` | *(vazio)* | Chave do llama-swap (`~/.config/llama-swap/chave.txt` no servidor) |
+| `AI_MODEL` | *(vazio)* | Modelo de texto (`qwen3.8-27b` \| `qwen3.8-27b-uncensored` \| `qwen3.8-flash-next`) |
+| `AI_MAX_TOKENS` / `AI_TEMPERATURE` / `AI_TIMEOUT_MS` | `512` / `0.7` / `180000` | Teto de tokens, temperatura e prazo de cada resposta |
+| `COMFYUI_BASE_URL` | `http://127.0.0.1:8188` | ComfyUI (Ubuntu: `http://meu-servidor:8188`) |
+| `AI_WARMUP_AFTER_MEDIA` | `true` | Depois de imagem/vídeo/música, com a fila vazia, já recarrega a IA de texto (o próximo pedido responde na hora em vez de esperar ~10s) |
 | `MAX_PENDING_PER_PERSON` | `1` | Pedidos de IA na fila ao mesmo tempo por pessoa (admin sem limite) |
 | `CHROME_PATH` | *(vazio)* | Navegador do WhatsApp Web. Vazio = Chrome for Testing do Puppeteer (recomendado). Trocar pode exigir escanear o QR de novo |
 
@@ -206,7 +202,7 @@ src/core/                o que os comandos compartilham
   whatsapp.js            envio seguro, menções, admins; quota.js (cota); queue.js (fila da GPU)
   permissions.js         GROUP_COMMANDS; media.js (fotos e arquivos temporários); history.js (mensagens do dia)
   configCheck.js         conferência do .env ao iniciar; housekeeping.js (limpezas)
-src/*.js                 integrações: ai (Ollama), comfyuiClient, memeComfyui, video, musica, warzone...
+src/*.js                 integrações: ai (llama-swap), comfyuiClient, memeComfyui, video, musica, warzone...
 ```
 
 **Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota.

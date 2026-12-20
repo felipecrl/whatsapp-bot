@@ -1,6 +1,13 @@
 const config = require('./config');
 
 /**
+ * IA de texto: llama-swap no servidor Ubuntu (AI_BASE_URL, ex.: http://meu-servidor:8080/v1), no
+ * formato da OpenAI e com a chave no cabeçalho (Authorization: Bearer). Modelos: qwen3.8-27b,
+ * qwen3.8-27b-uncensored e qwen3.8-flash-next. O llama-swap abre o modelo pedido e o tira da GPU
+ * depois de 5 min parado (ttl: 300).
+ */
+
+/**
  * ⚔️ CAMADA DE SEGURANÇA CONTRA PROMPT INJECTION (fixa, não pode ser desligada via .env)
  *
  * Qualquer texto que venha do grupo — a pergunta do !Pesquisa ou a transcrição
@@ -20,70 +27,116 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function formatGB(bytes) {
-  return (Number(bytes || 0) / 1073741824).toFixed(1);
+/** Endereço do llama-swap sem o /v1 (onde ficam /running e /api/models/unload). */
+function rootUrl() {
+  return config.ai.baseUrl.replace(/\/v1\/?$/, '');
 }
 
-/** Consulta /api/ps do Ollama para saber quais modelos estão carregados na VRAM/RAM agora. */
-async function getLoadedOllamaModels() {
-  const nativeBase = config.ollama.baseUrl.replace(/\/v1\/?$/, '');
+function authHeaders(extra = {}) {
+  return config.ai.apiKey ? { ...extra, Authorization: `Bearer ${config.ai.apiKey}` } : extra;
+}
+
+/** Erro de rede (servidor desligado, reiniciando, Tailscale fora), e não uma resposta do servidor. */
+function isConnectionError(err) {
+  const code = err && err.cause && err.cause.code;
+  return (
+    (err && err.name === 'TypeError' && /fetch failed/i.test(err.message)) ||
+    ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT',
+      'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'].includes(code)
+  );
+}
+
+/** Modelos abertos no llama-swap agora (nomes) ou null (não deu para saber). */
+async function getLoadedModels() {
   try {
-    const res = await fetch(`${nativeBase}/api/ps`, {
-      headers: { Authorization: `Bearer ${config.ollama.apiKey}` },
-      signal: AbortSignal.timeout(2500),
-    });
+    const res = await fetch(`${rootUrl()}/running`, { headers: authHeaders(), signal: AbortSignal.timeout(2500) });
     if (!res.ok) return null;
     const json = await res.json();
-    return Array.isArray(json.models) ? json.models : [];
+    return Array.isArray(json.running)
+      ? json.running.filter((m) => m && m.state !== 'stopped').map((m) => m.model || m.name)
+      : [];
   } catch {
     return null;
   }
 }
 
-function logOllamaLoaded(model, psModels, startedAt) {
+function logLoaded(startedAt) {
   const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
-  const found = Array.isArray(psModels)
-    ? psModels.find((m) => m.name === model || m.model === model)
-    : null;
-  const vram = found && found.size_vram ? ` (${formatGB(found.size_vram)} GB VRAM)` : '';
-  console.log(`✅ Swap → Ollama: "${model}" carregado${vram} e respondeu em ${sec}s`);
+  console.log(`✅ Swap → llama-swap: "${config.ai.model}" carregado e respondeu em ${sec}s`);
+}
+
+/** Se o modelo ainda não está na GPU, avisa no log e devolve a hora do início (para medir a carga). */
+async function noteColdLoad() {
+  const loaded = await getLoadedModels();
+  if (!Array.isArray(loaded) || loaded.includes(config.ai.model)) return null;
+  console.log(`🔄 Swap → llama-swap: carregando "${config.ai.model}" na GPU...`);
+  return Date.now();
 }
 
 /**
- * Envia a pergunta à IA local (Ollama, API compatível com OpenAI)
- * e retorna o texto da resposta.
+ * Corpo do pedido no formato da OpenAI. reasoningEffort 'none' desliga o raciocínio do Qwen pelo
+ * template (chat_template_kwargs). 'low'/'medium' não têm equivalente no llama.cpp: o modelo pensa
+ * no padrão dele, e a repetição sem raciocínio do askAI cobre o caso de ele gastar o teto pensando.
+ */
+function buildBody({ systemPrompt, question, maxTokens, effort }) {
+  return {
+    model: config.ai.model,
+    temperature: config.ai.temperature,
+    max_tokens: maxTokens,
+    stream: false,
+    messages: [
+      { role: 'system', content: systemPrompt + '\n\n' + SECURITY_GUARD },
+      { role: 'user', content: question },
+    ],
+    ...(effort === 'none' ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+  };
+}
+
+/** Tira o raciocínio que vier dentro do texto (<think>…</think>), se o servidor não o separar. */
+function cleanContent(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+}
+
+/** Dica para os erros HTTP que têm causa conhecida na configuração. */
+function httpHint(status, body) {
+  if (status === 401) return ' — chave recusada: confira AI_API_KEY no .env';
+  if (status === 403 && /host/i.test(body)) {
+    return ' — chame o servidor pelo nome liberado em STRATA_ALLOWED_HOSTS (ex.: http://meu-servidor:8080/v1 em AI_BASE_URL)';
+  }
+  if ((status === 400 || status === 404) && /model|handler/i.test(body)) {
+    return ` — o modelo "${config.ai.model}" existe no servidor? Confira AI_MODEL (npm run models)`;
+  }
+  return '';
+}
+
+/**
+ * Envia a pergunta à IA de texto e retorna o texto da resposta.
  *
  * Estratégia de robustez (o modelo pode gastar o orçamento de tokens
  * raciocinando internamente):
- *  1. Resposta vazia/truncada (gastou o teto raciocinando) → repete SEM raciocínio
- *     (reasoning effort 'none'), que responde em segundos; se já era sem raciocínio, dobra o teto
+ *  1. Resposta vazia/truncada (gastou o teto raciocinando) → repete SEM raciocínio,
+ *     que responde em segundos; se já era sem raciocínio, dobra o teto
  *  2. Estourou o tempo → repete uma vez sem raciocínio (antes repetia igual, com o dobro de
  *     tokens no mesmo prazo: morria de novo e travava a fila por ~7 min)
- *  3. Erro de conexão (Ollama reiniciando) → espera um pouco e repete igual
+ *  3. Erro de conexão (servidor reiniciando) → espera um pouco e repete igual
  *  4. Se tudo der errado, devolve a melhor resposta parcial; só lança erro se não houver texto
  */
 async function askAI(
   question,
   {
-    timeoutMs = config.ollama.timeoutMs,
+    timeoutMs = config.ai.timeoutMs,
     maxRetries = 2,
     systemPrompt = config.systemPrompt,
-    maxTokens = config.ollama.maxTokens,
+    maxTokens = config.ai.maxTokens,
     reasoningEffort = null,
   } = {}
 ) {
-  const { baseUrl, model, apiKey, temperature, keepAlive } = config.ollama;
-
-  if (!model) {
-    throw new Error('OLLAMA_MODEL não definido no arquivo .env');
+  if (!config.ai.model) {
+    throw new Error('AI_MODEL não definido no arquivo .env');
   }
 
-  const psBefore = await getLoadedOllamaModels();
-  const wasColdLoad = Array.isArray(psBefore) && !psBefore.some((m) => m.name === model || m.model === model);
-  const loadStartedAt = Date.now();
-  if (wasColdLoad) {
-    console.log(`🔄 Swap → Ollama: carregando "${model}" na GPU (keep_alive=${keepAlive})...`);
-  }
+  const coldSince = await noteColdLoad();
 
   const totalTentativas = maxRetries + 1;
   let ultimoErro = null;
@@ -96,36 +149,16 @@ async function askAI(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const res = await fetch(`${baseUrl}/chat/completions`, {
+      const res = await fetch(`${config.ai.baseUrl}/chat/completions`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          temperature,
-          max_tokens: tetoTentativa,
-          keep_alive: keepAlive,
-          // 'none' desliga o raciocínio: no /v1 do Ollama só funciona como reasoning.effort
-          // (reasoning_effort: 'none' é ignorado e o modelo continua pensando)
-          ...(effort === 'none'
-            ? { reasoning: { effort: 'none' } }
-            : effort
-              ? { reasoning_effort: effort }
-              : {}),
-          stream: false,
-          messages: [
-            { role: 'system', content: systemPrompt + '\n\n' + SECURITY_GUARD },
-            { role: 'user', content: question },
-          ],
-        }),
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(buildBody({ systemPrompt, question, maxTokens: tetoTentativa, effort })),
         signal: controller.signal,
       });
 
       if (!res.ok) {
         const body = await res.text().catch(() => '');
-        ultimoErro = new Error(`Ollama respondeu HTTP ${res.status}: ${body.slice(0, 200)}`);
+        ultimoErro = new Error(`A IA respondeu HTTP ${res.status}: ${body.slice(0, 200)}${httpHint(res.status, body)}`);
         if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
           ultimoErro.noRetry = true;
         }
@@ -134,7 +167,7 @@ async function askAI(
 
       const json = await res.json();
       const escolha = json.choices?.[0];
-      const conteudo = escolha?.message?.content?.trim();
+      const conteudo = cleanContent(escolha?.message?.content);
       const truncada = escolha?.finish_reason === 'length';
 
       if (!conteudo || truncada) {
@@ -161,17 +194,22 @@ async function askAI(
           '⚠️  A IA estourou o teto de tokens em todas as tentativas; ' +
           'devolvendo a melhor resposta gerada (pode estar incompleta).'
         );
-        if (wasColdLoad) logOllamaLoaded(model, await getLoadedOllamaModels(), loadStartedAt);
+        if (coldSince) logLoaded(coldSince);
         return resposta;
       }
 
-      if (wasColdLoad) logOllamaLoaded(model, await getLoadedOllamaModels(), loadStartedAt);
+      if (coldSince) logLoaded(coldSince);
       return conteudo;
     } catch (err) {
       ultimoErro =
         err.name === 'AbortError'
           ? new Error(`A IA demorou mais de ${Math.round(timeoutMs / 1000)}s para responder.`)
-          : err;
+          : isConnectionError(err)
+            ? new Error(
+                `servidor de IA sem conexão (${err.cause?.code || err.message}): ` +
+                  `o servidor está ligado e no Tailscale? (${config.ai.baseUrl})`
+              )
+            : err;
 
       if (err.noRetry) break;
 
@@ -205,116 +243,123 @@ async function askAI(
   throw ultimoErro;
 }
 
-/**
- * Descarrega o modelo da memória do Ollama (libera RAM/VRAM).
- *
- * Usa a API NATIVA do Ollama (sem o sufixo /v1) com keep_alive: 0 —
- * o modelo é liberado da memória logo após a resposta. A PRÓXIMA request
- * (sua ou do bot) recarrega o modelo automaticamente (custa ~10-30s).
- *
- * Usado pelo !Meme: o Windows não cabe Ollama (qwen 27B) + ComfyUI (Flux)
- * ao mesmo tempo, então o bot libera a memória antes de gerar a imagem.
- * Falha de forma silenciosa (log) — nunca derruba o fluxo do meme.
- */
-// true depois que o bot tirou o Ollama da GPU para o ComfyUI (ver warmUp)
+// true depois que o bot tirou a IA de texto da GPU para o ComfyUI (ver warmUp)
 let unloadedForMedia = false;
 
-/** Espera o Ollama sumir do /api/ps (o unload é assíncrono no servidor). Retorna ms esperados. */
-async function waitUntilUnloaded(model, maxMs = 10000) {
+/** Espera o llama-swap fechar os modelos (o unload termina no servidor depois da resposta). */
+async function waitUntilUnloaded(maxMs = 20000) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < maxMs) {
-    const ps = await getLoadedOllamaModels();
-    if (!Array.isArray(ps) || !ps.some((m) => m.name === model || m.model === model)) break;
+    const loaded = await getLoadedModels();
+    if (!Array.isArray(loaded) || loaded.length === 0) break;
     await sleep(300);
   }
   return Date.now() - startedAt;
 }
 
+/**
+ * Tira a IA de texto da GPU (POST /api/models/unload no llama-swap) antes de o ComfyUI gerar
+ * imagem, vídeo ou música: a 4090 não comporta o Qwen 27B e os modelos do ComfyUI ao mesmo tempo.
+ * A PRÓXIMA pergunta recarrega o modelo sozinha (~10-30s). Falha de forma silenciosa (log) —
+ * nunca derruba o fluxo da mídia.
+ */
 async function unloadModel(nextTarget = 'ComfyUI') {
-  const { baseUrl, model, apiKey } = config.ollama;
-  if (!model) return;
   unloadedForMedia = true;
-  const nativeBase = baseUrl.replace(/\/v1\/?$/, '');
-  const psBefore = await getLoadedOllamaModels();
-  if (Array.isArray(psBefore) && psBefore.length === 0) {
-    console.log(`ℹ️  Swap [Ollama → ${nextTarget}]: Ollama já estava fora da memória (0 GB VRAM)`);
+  const loaded = await getLoadedModels();
+  if (Array.isArray(loaded) && loaded.length === 0) {
+    console.log(`ℹ️  Swap [llama-swap → ${nextTarget}]: a IA de texto já estava fora da memória`);
     return;
   }
-  const active = Array.isArray(psBefore)
-    ? psBefore.find((m) => m.name === model || m.model === model) || psBefore[0]
-    : null;
-  const memText = active && active.size_vram ? ` (${formatGB(active.size_vram)} GB VRAM)` : '';
-  console.log(`🔄 Swap [Ollama → ${nextTarget}]: descarregando "${model}"${memText}...`);
+  const nomes = Array.isArray(loaded) ? loaded.join(', ') : config.ai.model;
+  console.log(`🔄 Swap [llama-swap → ${nextTarget}]: descarregando "${nomes}"...`);
   const startedAt = Date.now();
   try {
-    const res = await fetch(`${nativeBase}/api/generate`, {
+    const res = await fetch(`${rootUrl()}/api/models/unload`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({ model, prompt: '', keep_alive: 0 }),
-      signal: AbortSignal.timeout(15000),
+      headers: authHeaders(),
+      signal: AbortSignal.timeout(30000),
     });
+    await res.text().catch(() => '');
     if (res.ok) {
       // só segue quando a VRAM estiver de fato livre: senão o ComfyUI carrega o modelo
       // dele com a GPU cheia e joga parte para a RAM (fica bem mais lento)
-      await waitUntilUnloaded(model);
-      console.log(`🧹 Swap: Ollama descarregado em ${Date.now() - startedAt}ms (keep_alive=0)`);
+      await waitUntilUnloaded();
+      console.log(`🧹 Swap: llama-swap descarregado em ${Date.now() - startedAt}ms`);
     } else {
-      console.log(`⚠️  Ollama unload: HTTP ${res.status} — seguindo mesmo assim`);
+      console.log(`⚠️  llama-swap unload: HTTP ${res.status} — seguindo mesmo assim`);
     }
   } catch (e) {
-    console.log(`⚠️  Ollama unload falhou (${e.message}) — seguindo mesmo assim`);
+    console.log(`⚠️  llama-swap unload falhou (${e.message}) — seguindo mesmo assim`);
   }
 }
 
-/** Lista os modelos disponíveis no servidor local (para descobrir o id do modelo). */
+/** Lista os modelos do servidor (para conferir o AI_MODEL). Lança erro com o motivo se não der. */
 async function listModels() {
-  const { baseUrl, apiKey } = config.ollama;
-  const res = await fetch(`${baseUrl}/models`, {
-    headers: { Authorization: `Bearer ${apiKey}` },
-    signal: AbortSignal.timeout(15000),
-  });
+  let res;
+  try {
+    res = await fetch(`${config.ai.baseUrl}/models`, { headers: authHeaders(), signal: AbortSignal.timeout(8000) });
+  } catch (e) {
+    if (e.name === 'TimeoutError') throw new Error('sem resposta em 8s (servidor desligado?)');
+    if (isConnectionError(e)) throw new Error(`sem conexão (${e.cause?.code || e.message})`);
+    throw e;
+  }
   if (!res.ok) {
-    throw new Error(`Ollama respondeu HTTP ${res.status} ao listar modelos`);
+    throw new Error(`HTTP ${res.status}${res.status === 401 ? ' (chave errada ou faltando em AI_API_KEY)' : ''}`);
   }
   const json = await res.json();
   return (json.data || []).map((m) => m.id);
 }
 
 /**
- * Recarrega o modelo de texto na GPU (prompt vazio = só carrega), se o bot o tirou para
- * gerar mídia. Todo pedido começa pela IA de texto, então isso adianta o próximo.
+ * Confere na partida se o servidor responde e aceita a chave. Devolve
+ * { ok: true, models } ou { ok: false, error } — nunca lança.
+ */
+async function checkServer() {
+  try {
+    return { ok: true, models: await listModels() };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+/**
+ * Recarrega o modelo de texto na GPU, se o bot o tirou para gerar mídia. Todo pedido começa
+ * pela IA de texto, então isso adianta o próximo. O llama-swap abre o modelo no primeiro
+ * pedido: um pedido de 1 token basta.
  */
 async function warmUp() {
   if (!unloadedForMedia) return false;
   unloadedForMedia = false;
-  const { baseUrl, model, apiKey, keepAlive } = config.ollama;
-  if (!model) return false;
-  const ps = await getLoadedOllamaModels();
-  if (!Array.isArray(ps) || ps.some((m) => m.name === model || m.model === model)) return false;
+  if (!config.ai.model) return false;
+  const loaded = await getLoadedModels();
+  if (!Array.isArray(loaded) || loaded.includes(config.ai.model)) return false;
   const startedAt = Date.now();
   try {
-    const res = await fetch(`${baseUrl.replace(/\/v1\/?$/, '')}/api/generate`, {
+    const res = await fetch(`${config.ai.baseUrl}/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, keep_alive: keepAlive }),
-      signal: AbortSignal.timeout(120000),
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        model: config.ai.model,
+        max_tokens: 1,
+        stream: false,
+        messages: [{ role: 'user', content: 'oi' }],
+        chat_template_kwargs: { enable_thinking: false },
+      }),
+      signal: AbortSignal.timeout(180000),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     await res.text().catch(() => '');
-    logOllamaLoaded(model, await getLoadedOllamaModels(), startedAt);
+    logLoaded(startedAt);
     return true;
   } catch (e) {
-    console.log(`⚠️  Não consegui pré-carregar o Ollama (${e.message}); ele carrega no próximo pedido`);
+    console.log(`⚠️  Não consegui pré-carregar a IA de texto (${e.message}); ela carrega no próximo pedido`);
     return false;
   }
 }
 
-/** O bot tirou o Ollama da GPU e ainda não recarregou? */
+/** O bot tirou a IA de texto da GPU e ainda não recarregou? */
 function needsWarmUp() {
   return unloadedForMedia;
 }
 
-module.exports = { askAI, unloadModel, listModels, warmUp, needsWarmUp };
+module.exports = { askAI, unloadModel, listModels, checkServer, warmUp, needsWarmUp };

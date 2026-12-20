@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * 🎵 !Musica <estilo> <tema> — composição de letra (Ollama) + geração de MP3
- * cantado no ComfyUI (Windows RTX 4090 via Tailscale).
+ * 🎵 !Musica <estilo> <tema> — composição de letra (IA de texto) + geração de MP3
+ * cantado no ComfyUI (PC da IA com RTX 4090, via Tailscale).
  *
  * Modelos suportados:
  *   - acestep-xl  (padrão, rápido): ACE-Step 1.5 XL Turbo (`ace_step_1_5_xl_turbo.json`)
@@ -850,7 +850,7 @@ async function inferStyle(request) {
   return RANDOM_STYLES[Math.floor(Math.random() * RANDOM_STYLES.length)];
 }
 
-/** Extrai { title, lyrics } da resposta do Ollama e combina com o perfil sonoro curado do gênero. */
+/** Extrai { title, lyrics } da resposta da IA e combina com o perfil sonoro curado do gênero. */
 function parseMusicaAI(raw, fallbackStyle, fallbackTheme) {
   const profile = getStyleProfile(fallbackStyle);
   let text = String(raw || '').trim().replace(/```[a-zA-Z]*/g, '').trim();
@@ -1005,7 +1005,7 @@ function resolveSongDuration(song, isMinimax = false) {
   return isMinimax ? Math.min(180, base + 10) : base;
 }
 
-/** Gera o MP3 no ComfyUI com swap de memória Ollama ↔ ComfyUI. */
+/** Gera o MP3 no ComfyUI com swap de memória IA de texto ↔ ComfyUI. */
 async function generateSongAudio(song, { model = null } = {}) {
   await comfy.assertAvailable();
 
@@ -1037,7 +1037,7 @@ async function generateSongAudio(song, { model = null } = {}) {
       timeoutMs: built.timeoutMs,
       modelLabel: effectiveModel,
     });
-    console.log(`🎵 !Musica: áudio MP3 gerado no Windows (ComfyUI/${effectiveModel}, ${duration}s)`);
+    console.log(`🎵 !Musica: áudio MP3 gerado (ComfyUI/${effectiveModel}, ${duration}s)`);
     return outputPath;
   } finally {
     await comfy.freeMemory(effectiveModel);
