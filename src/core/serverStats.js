@@ -1,12 +1,14 @@
 'use strict';
 /**
- * SSD do servidor de IA, para o painel: espaço, velocidade de leitura e gravação, swap e
- * temperatura. Modelo que não cabe na VRAM nem na RAM é lido do SSD durante a resposta, e aí o
- * disco vira o gargalo.
+ * SSD e GPU do servidor de IA, para o painel.
+ *   SSD: espaço, velocidade de leitura e gravação, swap e temperatura. Modelo que não cabe na VRAM
+ *        nem na RAM é lido do SSD durante a resposta, e aí o disco vira o gargalo.
+ *   GPU: quanto está trabalhando, temperatura, energia e ventoinha (a VRAM vem do ComfyUI).
  *
- * O ComfyUI e o llama-swap não informam o disco. O bot abre UMA conexão SSH (SERVIDOR_SSH, com
- * chave, sem senha) e deixa nela um laço que só lê /sys, /proc e df a cada 3 s. Nada é instalado
- * nem gravado no servidor, e o laço acaba junto com a conexão. Sem SERVIDOR_SSH, fica desligado.
+ * O ComfyUI e o llama-swap não informam nada disso. O bot abre UMA conexão SSH (SERVIDOR_SSH, com
+ * chave, sem senha) e deixa nela um laço que só lê /sys, /proc, df e nvidia-smi a cada 3 s. Nada é
+ * instalado nem gravado no servidor, e o laço acaba junto com a conexão. Sem SERVIDOR_SSH, fica
+ * desligado; servidor sem nvidia-smi mostra só o SSD.
  */
 const { spawn } = require('child_process');
 
@@ -31,7 +33,8 @@ D=$(lsblk -nslo NAME,TYPE "$SRC" 2>/dev/null | awk '$2 == "disk" { print $1; exi
 if [ -z "$D" ] || [ ! -r "/sys/block/$D/stat" ]; then echo "E|disco"; exit 3; fi
 M=$(lsblk -dno MODEL "/dev/$D" | sed 's/[| ]*$//')
 T=$(ls /sys/block/$D/device/hwmon*/temp1_input /sys/block/$D/device/hwmon/hwmon*/temp1_input 2>/dev/null | head -n 1)
-echo "I|$D|$M"
+N=$(command -v nvidia-smi)
+echo "I|$D|$M|\${N:+gpu}"
 while :; do
   read -r up rest < /proc/uptime
   read -r a b rs c d e ws rest < "/sys/block/$D/stat"
@@ -40,6 +43,10 @@ while :; do
   t=
   if [ -n "$T" ]; then read -r t < "$T"; fi
   printf 'S|%s|%s|%s|%s|%s|%s\\n' "$up" "$rs" "$ws" "$sp" "$sw" "$t" || exit 0
+  if [ -n "$N" ]; then
+    g=$(timeout 3 "$N" --query-gpu=utilization.gpu,temperature.gpu,fan.speed,power.draw,power.limit --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -d ' ' | tr ',' '|')
+    printf 'G|%s\\n' "$g" || exit 0
+  fi
   sleep 3
 done
 `;
@@ -47,13 +54,25 @@ done
 let child = null;
 let retryTimer = null;
 let retryMs = RETRY_MIN_MS;
-let info = null; // { name, model }
+let info = null; // { name, model, gpu: o servidor tem nvidia-smi }
 let sample = null; // última leitura
 let rates = { read: null, write: null }; // bytes/s entre as duas últimas leituras
 let mark = null; // leitura em que readRateSinceLast() parou
+let gpu = null; // última leitura da GPU
+let gpuUse = { sum: 0, n: 0 }; // uso somado desde o último gpuUseSinceLast()
 let error = null;
 
 const enabled = () => !!config.servidorSsh && isValidHost(config.servidorSsh);
+
+// 0, 36.19, [N/A]: o que a placa não informa vira null
+const gpuNumber = (s) => (s && Number.isFinite(Number(s)) ? Number(s) : null);
+function handleGpu(f, now) {
+  const [use, temp, fan, power, powerLimit] = f.map(gpuNumber);
+  if (use == null) return; // nvidia-smi falhou ou demorou: a leitura anterior vence sozinha
+  gpu = { at: now, use, temp, fan, power, powerLimit };
+  gpuUse.sum += use;
+  gpuUse.n++;
+}
 
 function handleLine(line, now = Date.now()) {
   const f = line.trim().split('|');
@@ -62,9 +81,10 @@ function handleLine(line, now = Date.now()) {
     return;
   }
   if (f[0] === 'I') {
-    info = { name: f[1], model: f[2] || f[1] };
+    info = { name: f[1], model: f[2] || f[1], gpu: f[3] === 'gpu' };
     return;
   }
+  if (f[0] === 'G') return handleGpu(f.slice(1), now);
   if (f[0] !== 'S') return; // aviso do shell, mensagem de boas-vindas
   const [up, rs, ws, used, avail, swapTotalKb, swapUsedKb] = f.slice(1, 8).map(Number);
   if (![up, rs, ws, used, avail].every(Number.isFinite) || used + avail <= 0) return;
@@ -89,7 +109,7 @@ function handleLine(line, now = Date.now()) {
   }
   sample = next;
   if (!mark) mark = next;
-  if (error) console.log('💽 SSD do servidor: leitura de volta');
+  if (error) console.log('💽 SSD e GPU do servidor: leitura de volta');
   error = null;
   retryMs = RETRY_MIN_MS;
 }
@@ -138,7 +158,7 @@ function connect() {
     ended = true;
     child = null;
     if (why) {
-      if (why !== error) console.warn(`⚠️  SSD do servidor: ${why}. Tento de novo sozinho.`);
+      if (why !== error) console.warn(`⚠️  SSD e GPU do servidor: ${why}. Tento de novo sozinho.`);
       error = why;
     }
     retryTimer = setTimeout(connect, retryMs);
@@ -157,8 +177,8 @@ function start() {
   process.once('exit', () => { if (child) child.kill(); });
 }
 
-/** Para o painel. null = desligado (sem SERVIDOR_SSH). */
-function snapshot(now = Date.now()) {
+/** O SSD, para o painel. null = desligado (sem SERVIDOR_SSH). */
+function disk(now = Date.now()) {
   if (!enabled()) return null;
   if (!sample || now - sample.at > STALE_MS) {
     return { ok: false, connecting: !error && !sample, error: error || (sample ? 'sem leitura há alguns segundos' : null) };
@@ -178,7 +198,21 @@ function snapshot(now = Date.now()) {
   };
 }
 
-/** Média de leitura (bytes/s) desde a chamada anterior, para o gráfico; null = sem leitura. */
+/** O trabalho da GPU, para o painel. null = desligado ou servidor sem nvidia-smi. */
+function gpuLoad(now = Date.now()) {
+  if (!enabled() || (info && !info.gpu)) return null;
+  if (!gpu || now - gpu.at > STALE_MS) return { ok: false };
+  return { ok: true, use: gpu.use, temp: gpu.temp, fan: gpu.fan, power: gpu.power, powerLimit: gpu.powerLimit };
+}
+
+/** Uso médio da GPU (%) desde a chamada anterior, para o gráfico; null = sem leitura. */
+function gpuUseSinceLast() {
+  const { sum, n } = gpuUse;
+  gpuUse = { sum: 0, n: 0 };
+  return n ? Math.round(sum / n) : null;
+}
+
+/** Média de leitura do SSD (bytes/s) desde a chamada anterior, para o gráfico; null = sem leitura. */
 function readRateSinceLast(now = Date.now()) {
   if (!sample || now - sample.at > STALE_MS) {
     mark = null;
@@ -190,4 +224,4 @@ function readRateSinceLast(now = Date.now()) {
   return (sample.read - from.read) / (sample.up - from.up);
 }
 
-module.exports = { start, snapshot, readRateSinceLast, isValidHost, __test: { handleLine, explain, REMOTE_SCRIPT } };
+module.exports = { start, disk, gpuLoad, readRateSinceLast, gpuUseSinceLast, isValidHost, __test: { handleLine, explain, REMOTE_SCRIPT } };

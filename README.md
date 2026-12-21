@@ -38,7 +38,7 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
 | `!Meme [rapido] <tema>` | Todos | **Meme**: a IA local inventa a piada e o **ComfyUI** desenha a imagem (**Qwen Image 2.1** padrão; use `!Meme rapido <tema>` para **FLUX 3 Klein**); o bot **queima a frase na imagem** e manda no grupo — **consome cota**. Também aceita **foto + comando**: a foto é editada pelo **Qwen Image 2.1** (mantém o rosto; `rapido` usa o FLUX 3 Klein) |
 | `!Figurinha [texto]` | Todos | **Sticker**: com foto anexada/respondida, converte direto em figurinha do WhatsApp com legenda opcional (**grátis, sem cota**); só com texto (`!Figurinha <tema>`), gera via IA + ComfyUI (**consome cota**). Aceita `!Sticker` |
 | `!Musica [hq] [estilo] [tema/@pessoa]` | Todos | **Música (MP3)**: a IA escreve a letra (do tema ou do histórico de hoje da pessoa/grupo) e o ComfyUI gera o MP3 cantado (**ACE-Step 1.5 XL Turbo** padrão; use `!Musica hq ...` para **MiniMax Music 3**) — **consome cota**. Aceita `!Música`. Se o estilo não vier no começo ou no fim do pedido, a IA escolhe lendo o pedido inteiro (ex.: "faça um jingle…" → jingle; artistas de funk citados → funk) |
-| `!Video [hq] [horizontal\|vertical] <cena>` | Todos | **Vídeo (MP4)**: a IA descreve a cena em inglês e o **ComfyUI (Wan 2.2 14B)** gera um vídeo MP4 de 5s (**modo rápido ~1 min** padrão; use `!Video hq ...` para **20 passos ~7 min**) — **consome cota**. Aceita `!Vídeo`.<br>📸 **Com foto** (anexada com o comando na legenda, ou respondendo a uma foto): o vídeo **começa na foto** e anima quem está nela — **Wan 2.2 I2V 14B** + Lightning quando instalado no ComfyUI (rápido ~1 min / `hq` ~6 min), senão **Wan 2.2 TI2V 5B** (rápido ~1 min / `hq` ~3 min); escolha com `VIDEO_PHOTO_MODEL`. O tamanho segue a proporção da foto. Se o pedido muda a foto (roupa, camisa de time, objetos, cenário), a IA separa a **edição** do **movimento**: o **Qwen Image 2.1** edita a foto primeiro (~10s, mantendo o rosto e a proporção) e depois o Wan anima a foto editada. Só a foto + `!Video` sem texto = "dá vida" à foto com movimento sutil |
+| `!Video [10s] [hq] [horizontal\|vertical] <cena>` | Todos | **Vídeo (MP4)**: a IA descreve a cena em inglês e o **ComfyUI (Wan 2.2 14B)** gera um vídeo MP4 de 5s (**modo rápido ~1 min** padrão; use `!Video hq ...` para **20 passos ~7 min**) — **consome cota**. Aceita `!Vídeo`.<br>⏱️ **`!Video 10s ...`** faz um vídeo de 10s, e `VIDEO_DURATION_SEC` muda a duração padrão (até 8s). O Wan 2.2 foi treinado com clipes de 5s, então acima disso o bot gera **dois trechos emendados** (o segundo continua os últimos quadros do primeiro) e a IA escreve o que acontece em cada um: leva o dobro do tempo e precisa do **Wan 2.2 I2V 14B**; sem ele, sai com 5s.<br>📸 **Com foto** (anexada com o comando na legenda, ou respondendo a uma foto): o vídeo **começa na foto** e anima quem está nela — **Wan 2.2 I2V 14B** + Lightning quando instalado no ComfyUI (rápido ~1 min / `hq` ~6 min), senão **Wan 2.2 TI2V 5B** (rápido ~1 min / `hq` ~3 min); escolha com `VIDEO_PHOTO_MODEL`. O tamanho segue a proporção da foto. Se o pedido muda a foto (roupa, camisa de time, objetos, cenário), a IA separa a **edição** do **movimento**: o **Qwen Image 2.1** edita a foto primeiro (~10s, mantendo o rosto e a proporção) e depois o Wan anima a foto editada. Só a foto + `!Video` sem texto = "dá vida" à foto com movimento sutil |
 | `!Traduza <texto>` | Todos | Traduz para o português (se já estiver em pt, traduz para o inglês) — IA local |
 | `!Melhora <texto>` | Todos | Reescreve o texto em modo profissional (estilo e-mail de trabalho) — IA local |
 | `!Decisão [opções]` | Todos | A IA decide por você com justificativa duvidosa (ex.: `!Decisão café ou chá`) — IA local (aceita também `!decisao` sem acento) |
@@ -127,7 +127,7 @@ O bot atende o WhatsApp e o Telegram ao mesmo tempo, no mesmo processo. Sem `TEL
    TELEGRAM_BOT_TOKEN=<token do BotFather>
    ```
    O terminal mostra `✅ Telegram conectado: @seu_bot`.
-4. **Pôr o bot no grupo e liberar:** o grupo aparece na aba **Grupos** do [painel](#painel), marcado como Telegram. Se o bot só responde nos grupos marcados, ligue o novo.
+4. **Pôr o bot no grupo e liberar:** o grupo aparece na aba **Grupos** do [painel](#painel), com o selo do Telegram. Se o bot só responde nos grupos marcados, o novo começa em **Desligados**: abra essa parte e ligue.
 5. **Virar admin (opcional):** mande `/start` no privado do bot. Ele responde com o seu ID (ex.: `123456789@tg`): ponha na aba **Cotas e admins** do painel ou em `ADMIN_IDS`. No Telegram o bot não tem um "próprio número", então sem isso ninguém é admin lá. É também o que faz os [avisos](#painel) de queda chegarem no seu privado.
 
 Qualquer pessoa acha um bot do Telegram pelo @usuário. Mantenha `ALLOWED_GROUPS` preenchido e `ALLOW_DIRECT=false`; com `/setjoingroups` → **Disable**, no @BotFather, ninguém mais o põe em grupos novos.
@@ -162,7 +162,7 @@ Pelo WhatsApp: mande `!Grupos` (como **dono**) em qualquer grupo e o bot manda *
 
 Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. As abas ficam no menu lateral (no celular, no botão ☰), e o tema segue o sistema ou fica claro ou escuro pelo botão no pé do menu. O painel mostra:
 
-- **Agora:** o que o bot está fazendo, os números do dia, a GPU e a RAM do servidor (ícones que se enchem conforme o uso, a VRAM dividida entre a IA de texto e o ComfyUI e um gráfico dos últimos 30 min), o SSD do servidor (se `SERVIDOR_SSH` estiver preenchido: espaço, leitura e gravação ao vivo, swap, temperatura e a leitura dos últimos 30 min, que sobe quando um modelo não cabe na VRAM e na RAM), qual modelo está na GPU (e quando sai dela), a fila de pedidos com a etapa de cada um (ex.: "ComfyUI: gerando") e os pedidos por hora e por comando. Quando o WhatsApp pede login, o QR code aparece aqui. Os controles:
+- **Agora:** o que o bot está fazendo, os números do dia, a GPU e a RAM do servidor (ícones que se enchem conforme o uso, a VRAM dividida entre a IA de texto e o ComfyUI e um gráfico dos últimos 30 min), o SSD do servidor (se `SERVIDOR_SSH` estiver preenchido: espaço, leitura e gravação ao vivo, swap, temperatura e a leitura dos últimos 30 min, que sobe quando um modelo não cabe na VRAM e na RAM), o trabalho da GPU pela mesma conexão (uso, temperatura, energia e ventoinha, com o uso também no gráfico), qual modelo está na GPU (e quando sai dela), a fila de pedidos com a etapa de cada um (ex.: "ComfyUI: gerando") e os pedidos por hora e por comando. Quando o WhatsApp pede login, o QR code aparece aqui. Os controles:
   - **Reconectar** o WhatsApp (com a sessão salva, sem QR) e **Reiniciar o bot** (só com `npm run start:forever`, que religa o processo);
   - **Tirar da GPU** a IA de texto e **Liberar a VRAM** do ComfyUI;
   - na fila, **Cancelar** um pedido que espera e **Interromper** a geração no ComfyUI. Quem pediu recebe o aviso e a cota não é gasta.
@@ -170,7 +170,7 @@ Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. As abas fi
 - **Estatísticas:** 7, 30 ou 90 dias de uso: pedidos por dia (concluídos, falhas e recusas), cada comando (taxa de acerto, tempo médio, GPU gasta), horários de pico, quem mais usa e os grupos mais ativos. Fica em `data/painel-estatisticas.json` (um resumo por dia, até 120 dias).
 - **Galeria:** os memes, figurinhas, músicas e vídeos que o bot mandou, com filtro e busca. Abre cada um com quem pediu, onde e o pedido, baixa ou apaga. Guarda 7 dias (`GALERIA_DIAS`, muda na própria aba) em `data/galeria/`, até 400 itens e 3 GB.
 - **Logs:** o terminal do bot ao vivo, com filtro de avisos e erros e o modo **detalhado** (`VERBOSE`), que mostra cada mensagem que chega.
-- **Grupos:** onde o bot responde e quais comandos cada grupo pode usar, pelo nome do grupo; conversas diretas e boas-vindas.
+- **Grupos:** onde o bot responde, com filtro por WhatsApp e Telegram. Clique num grupo para escolher os comandos dele, por categoria, e copiar a escolha para outros grupos. Também conversas diretas e boas-vindas.
 - **Comandos:** o nome de cada comando (ex.: trocar `!Piada` por `!Piadinha`), que vale na hora nos grupos e no `!Comandos`, e quantas mensagens o `!Resumo` lê e o `!Top10`/`!QuemDisse` buscam. O painel recusa nome repetido ou igual a um atalho fixo (`!vote`, `!sticker`…).
 - **Cotas e admins:** a cota diária, os pedidos na fila por pessoa, a chave PIX (com a prévia da mensagem de cota esgotada), quanto cada pessoa usou hoje (com "zerar a cota de hoje") e os admins.
 - **Jogos:** os jogos rolando agora em cada grupo (tempo que falta, votos, a resposta do quiz), com **Encerrar** (o bot manda o resultado no grupo, como no fim do tempo), e quanto tempo cada jogo dura.
@@ -228,6 +228,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `VIDEO_COMMAND` | `!Video` | Cria cena (IA) + vídeo MP4 via Wan 2.2 14B no ComfyUI (consome cota) |
 | `IMAGE_MODEL` | `qwen21` | Modelo padrão de imagem t2i (`qwen21` \| `flux3` \| `flux1` \| `z-image`) |
 | `MUSIC_MODEL` | `acestep-xl` | Modelo padrão de música (`acestep-xl` \| `minimax` \| `acestep-aio`) |
+| `VIDEO_DURATION_SEC` | `5` | Duração do `!Video`, de 1 a 8 s. Acima de 5, são dois trechos emendados e leva o dobro do tempo |
 | `VIDEO_FAST_MODE` | `true` | Modo padrão do `!Video` (`true` = Lightning 4 passos ~1m; `false` = 20 passos ~7m) |
 | `VIDEO_PHOTO_MODEL` | `auto` | Modelo do `!Video` com foto: `auto` = Wan 2.2 I2V 14B se instalado no ComfyUI, senão TI2V 5B; `14b` \| `5b` força |
 | `AI_BASE_URL` | `http://localhost:8080/v1` | IA de texto (llama-swap no Ubuntu: `http://meu-servidor:8080/v1`) |
@@ -242,7 +243,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `PAINEL_PORT` | `3210` | Porta do [painel](#painel) (`0` desliga) |
 | `PAINEL_HOST` | `127.0.0.1` | Onde o painel escuta. `127.0.0.1` = só este Mac; `0.0.0.0` = também pela rede/Tailscale (exige `PAINEL_SENHA`) |
 | `PAINEL_SENHA` | *(vazio)* | Senha do painel. Obrigatória quando `PAINEL_HOST` não é o próprio Mac |
-| `SERVIDOR_SSH` | *(vazio)* | `usuario@meu-servidor`, para o [painel](#painel) mostrar o SSD do servidor de IA. O bot mantém uma conexão SSH que só lê o espaço e os contadores do disco; nada é instalado. Exige entrar com chave, sem senha. Vazio = sem o SSD |
+| `SERVIDOR_SSH` | *(vazio)* | `usuario@meu-servidor`, para o [painel](#painel) mostrar o SSD do servidor de IA e o trabalho da GPU (uso, temperatura, energia e ventoinha). O bot mantém uma conexão SSH que só lê o disco e o `nvidia-smi`; nada é instalado. Exige entrar com chave, sem senha. Vazio = sem o SSD e sem esses números |
 | `ALERT_WHATSAPP` | `bot` | Onde os [avisos](#painel) de queda chegam no WhatsApp: `off` \| `bot` (chat do próprio bot) \| `admins` (privado de cada `ADMIN_IDS`) |
 | `ALERT_TELEGRAM` | `true` | Avisos de queda também no privado de cada admin do Telegram (`ADMIN_IDS` com `@tg`), inclusive quando o próprio WhatsApp cai |
 | `ALERT_MAC` | `true` | Avisos de queda também na central de notificações do Mac |
@@ -276,7 +277,7 @@ src/core/                o que os comandos compartilham
   prompts.js             prompts da IA: cada comando registra o seu; o painel edita (data/painel-prompts.json)
   tasks.js               registro de cada pedido para o painel (fila, etapa, tempos, logs); logBuffer.js (logs)
   stats.js               resumo de cada dia para as estatísticas; gallery.js (galeria de mídias)
-  serverDisk.js          SSD do servidor de IA por SSH (espaço, velocidade, swap), para a aba Agora
+  serverStats.js         SSD e GPU do servidor de IA por SSH (espaço, velocidade, uso, temperatura), para a aba Agora
   health.js              confere a IA, o ComfyUI, o WhatsApp, o Telegram e a fila e avisa quando algo cai
   waGuard.js             reconecta o WhatsApp quando a aba dele morre; rateLimiter.js (contagem da cota)
   historia.js            !Top10 e !QuemDisse a partir do dia gravado por historiaFile.js

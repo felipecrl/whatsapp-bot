@@ -156,6 +156,7 @@ async function uploadImage(localPath) {
     '.webp': 'image/webp',
     '.gif': 'image/gif',
     '.png': 'image/png',
+    '.mp4': 'video/mp4', // 1º trecho do !Video acima de 5s
   };
   const mime = mimeTypes[ext] || 'image/png';
   const form = new FormData();
@@ -451,7 +452,10 @@ async function getStatus() {
         : null,
     };
   } catch (e) {
-    return { ok: false, error: e.name === 'AbortError' ? 'sem resposta em 3s (servidor desligado?)' : e.message };
+    if (e.name === 'AbortError') return { ok: false, error: 'sem resposta em 3s (servidor desligado?)' };
+    const code = e.cause && e.cause.code;
+    // recusada = o servidor está ligado e o ComfyUI não está rodando
+    return { ok: false, error: code ? `sem conexão (${code})` : e.message, refused: code === 'ECONNREFUSED' };
   }
 }
 

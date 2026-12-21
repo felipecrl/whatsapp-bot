@@ -7,7 +7,7 @@
 const config = require('../config');
 const { ADMIN_ID_RE, isGroupId } = require('./ids');
 const { GROUP_COMMAND_DEFS } = require('./permissions');
-const { isValidHost } = require('./serverDisk');
+const { isValidHost } = require('./serverStats');
 
 function checkUrl(label, value, errors) {
   try {
@@ -90,7 +90,7 @@ function checkConfig() {
   }
 
   if (config.servidorSsh && !isValidHost(config.servidorSsh)) {
-    warnings.push(`SERVIDOR_SSH: "${config.servidorSsh}" não parece um destino de SSH (ex.: usuario@meu-servidor). O painel fica sem o SSD.`);
+    warnings.push(`SERVIDOR_SSH: "${config.servidorSsh}" não parece um destino de SSH (ex.: usuario@meu-servidor). O painel fica sem o SSD e sem o uso da GPU.`);
   }
   return { errors, warnings };
 }

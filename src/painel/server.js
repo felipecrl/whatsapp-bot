@@ -35,7 +35,7 @@ const logBuffer = require('../core/logBuffer');
 const prompts = require('../core/prompts');
 const queue = require('../core/queue');
 const settings = require('../core/settings');
-const serverDisk = require('../core/serverDisk');
+const serverStats = require('../core/serverStats');
 const stats = require('../core/stats');
 const tasks = require('../core/tasks');
 const { GROUP_COMMAND_DEFS } = require('../core/permissions');
@@ -224,29 +224,57 @@ async function namesFor(ids) {
   return out;
 }
 
-// ===== Histórico de VRAM, RAM e SSD do servidor (os gráficos da aba Agora) =====
+// ===== ComfyUI: a última leitura vale enquanto ele não responde =====
+// Ao carregar um modelo do SSD, o ComfyUI fica alguns segundos sem responder (medido: 3,3 s). Isso
+// não é queda: o painel segue com a leitura anterior. Conexão recusada é: ele não está rodando.
+const COMFY_WAIT_MS = 700; // quanto o painel espera a leitura nova quando já tem a anterior
+const COMFY_HOLD_MS = 30000; // sem resposta por mais que isso = fora do ar
+let comfyGood = null; // { at, status }: a última leitura que deu certo
+
+async function comfyStatus() {
+  const held = () => {
+    const age = comfyGood ? Date.now() - comfyGood.at : Infinity;
+    return age < COMFY_HOLD_MS ? { ...comfyGood.status, heldMs: age } : null;
+  };
+  const fresh = cached('comfy', 1500, async () => {
+    const st = await comfy.getStatus();
+    if (st.ok) comfyGood = { at: Date.now(), status: st };
+    else if (st.refused) comfyGood = null;
+    return st;
+  });
+  if (!held()) return fresh;
+  let timer;
+  const wait = new Promise((resolve) => { timer = setTimeout(resolve, COMFY_WAIT_MS, null); });
+  const st = await Promise.race([fresh, wait]).finally(() => clearTimeout(timer));
+  return st && st.ok ? st : held() || fresh;
+}
+
+// ===== Histórico de VRAM, RAM, SSD e uso da GPU do servidor (os gráficos da aba Agora) =====
 // Uma amostra a cada 10 s, também com o painel fechado, para o gráfico já abrir com os últimos 30 min.
 const HW_EVERY_MS = 10000;
 const HW_KEEP = 180;
-const hwHistory = []; // [quando, VRAM em uso (MB), RAM em uso (MB), leitura do SSD (MB/s)]; null = sem resposta
+// [quando, VRAM em uso (MB), RAM em uso (MB), leitura do SSD (MB/s), uso da GPU (%)]; null = sem resposta
+const hwHistory = [];
 const mb = (bytes) => Math.round(bytes / 1048576);
 function noteHardware(status) {
   const now = Date.now();
   const last = hwHistory[hwHistory.length - 1];
   if (last && now - last[0] < HW_EVERY_MS - 1500) return;
-  const g = status && status.ok ? status.gpu : null;
-  const r = status && status.ok ? status.ram : null;
-  const read = serverDisk.readRateSinceLast();
+  const ok = !!(status && status.ok && !(status.heldMs > HW_EVERY_MS)); // leitura velha não vira ponto novo
+  const g = ok ? status.gpu : null;
+  const r = ok ? status.ram : null;
+  const read = serverStats.readRateSinceLast();
   hwHistory.push([
     now,
     g && g.vramTotal ? mb(g.vramTotal - g.vramFree) : null,
     r && r.total ? mb(r.total - r.free) : null,
     read == null ? null : Math.round(read / 1e5) / 10, // MB/s decimal, como os fabricantes de SSD
+    serverStats.gpuUseSinceLast(),
   ]);
   if (hwHistory.length > HW_KEEP) hwHistory.splice(0, hwHistory.length - HW_KEEP);
 }
 function sampleHardware() {
-  return cached('comfy', 1500, () => comfy.getStatus()).then(noteHardware, () => noteHardware(null));
+  return comfyStatus().then(noteHardware, () => noteHardware(null));
 }
 
 // ===== QR code de login (desenhado no painel quando o WhatsApp pede) =====
@@ -412,7 +440,7 @@ function buildAlerts() {
 async function buildState() {
   const [iaServer, comfyServer] = await Promise.all([
     cached('ia', 1500, () => ai.getServerStatus()),
-    cached('comfy', 1500, () => comfy.getStatus()),
+    comfyStatus(),
   ]);
   noteHardware(comfyServer);
   const activity = ai.getActivity();
@@ -446,7 +474,7 @@ async function buildState() {
       unloadedForMedia: activity.unloadedForMedia,
     },
     comfy: { server: hostOf(config.comfyui.baseUrl), ...comfyServer },
-    hardware: { everyMs: HW_EVERY_MS, history: hwHistory, disk: serverDisk.snapshot() },
+    hardware: { everyMs: HW_EVERY_MS, history: hwHistory, disk: serverStats.disk(), gpu: serverStats.gpuLoad() },
     today: tasks.todayStats(),
     recent: tasks.list(12),
     alerts: health.snapshot().active,
@@ -506,8 +534,8 @@ const MEDIA_CHOICES = {
   ],
   VIDEO_PHOTO_MODEL: [
     { value: 'auto', label: 'Automático', help: 'Wan 2.2 I2V 14B se estiver instalado no ComfyUI, senão o TI2V 5B' },
-    { value: '14b', label: 'Wan 2.2 I2V 14B', help: 'melhor; ~6 min em qualidade' },
-    { value: '5b', label: 'Wan 2.2 TI2V 5B', help: 'mais leve; ~3 min em qualidade' },
+    { value: '14b', label: 'Wan 2.2 I2V 14B', help: 'melhor; ~6 min em qualidade a cada 5 s' },
+    { value: '5b', label: 'Wan 2.2 TI2V 5B', help: 'mais leve; ~3 min em qualidade, só até 5 s' },
   ],
 };
 
@@ -985,7 +1013,7 @@ function startPainel(client, guard = null) {
   server.listen(port, host, () => {
     const shown = isLoopback(host) ? 'localhost' : host === '0.0.0.0' || host === '::' ? os.hostname() : host;
     console.log(`🖥️  Painel: http://${shown}:${port}${password ? ' (com senha)' : ' (só neste Mac)'}`);
-    serverDisk.start();
+    serverStats.start();
     sampleHardware();
     setInterval(sampleHardware, HW_EVERY_MS).unref();
   });

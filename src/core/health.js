@@ -28,7 +28,7 @@ const FILE = path.join(__dirname, '..', '..', 'data', 'painel-avisos.json');
 const CHECK_EVERY_MS = 20000;
 const SERVER_DOWN_AFTER = 2; // falhas seguidas (≈40 s) até o servidor contar como fora do ar
 const APP_DOWN_AFTER_MS = 60000; // WhatsApp ou Telegram desconectado (ou pedindo QR) por mais de 1 min
-const STUCK_GPU_MS = 20 * 60 * 1000; // um pedido na GPU por mais de 20 min (o !Video hq leva ~7)
+const STUCK_GPU_MS = 20 * 60 * 1000; // um pedido na GPU por mais de 20 min (o !Video hq leva ~7 a cada 5s de vídeo)
 const KEEP = 50;
 const TIMEZONE = 'America/Sao_Paulo';
 

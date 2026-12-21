@@ -34,7 +34,7 @@ async function handleHelp(msg, userName) {
         ['meme', `• *${config.memeCommand}* [rapido] <tema> — Cria meme (aceita foto)`],
         ['figurinha', `• *${config.figurinhaCommand}* [texto] — Vira sticker (foto = 🆓)`],
         ['musica', `• *${config.musicaCommand}* [hq] [estilo] [tema] — Cria música MP3`],
-        ['video', `• *${config.videoCommand}* [hq] [horizontal|vertical] <cena> — Cria vídeo MP4 (mande com uma *foto* pra animar quem está nela)`],
+        ['video', `• *${config.videoCommand}* [10s] [hq] [horizontal|vertical] <cena> — Cria vídeo MP4 (mande com uma *foto* pra animar quem está nela)`],
         ['zoa', `• *${config.zoaCommand}* @pessoa — Zoeira do dia`],
         ['duelo', `• *${config.dueloCommand}* @a @b — Julga a discussão`],
         ['piada', `• *${config.piadaCommand}* [tema] — Piada rápida`],
