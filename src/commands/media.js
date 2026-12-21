@@ -48,18 +48,17 @@ const CLUB_JERSEYS =
 // Regras da legenda (valem para os dois memes): a versão antiga pedia "nunca descreva o pedido" e
 // dava exemplos prontos (NASA) que a IA copiava — saíam legendas sem sentido e com erro de português.
 const MEME_CAPTION_RULES =
-  '- "caption": a piada do meme, UMA frase curta em português do Brasil (máximo 60 caracteres). ' +
-  'Ela comenta a situação pedida e precisa fazer sentido sozinha para quem olha a imagem. ' +
-  'Humor seco, irônico e ácido; não repita o pedido palavra por palavra e não explique a piada. ' +
-  'Ortografia correta, sem palavras em inglês, sem emojis, sem markdown. ' +
+  '- "caption": a piada do meme, no seu jeito de falar: UMA frase curta em português (máximo 60 caracteres). ' +
+  'Ela parte do detalhe engraçado do pedido e dá uma virada nele: a desculpa da pessoa, o que ela pensa ou a consequência. ' +
+  'Quem olha já vê a cena, então não a descreva; e a frase precisa fazer sentido lida sozinha. ' +
+  'Sem palavras em inglês, sem emojis e sem asteriscos. ' +
   'Se o pedido trouxer um texto, slogan ou frase para o meme (entre aspas ou como título), use esse texto como legenda, exatamente.\n';
 
 const MEME_SYSTEM_PROMPT =
-  'Você é o artista de memes ácido e sem filtro de um grupo de WhatsApp adulto, ativado pelo comando !Meme. ' +
-  'Dado um pedido, produza as DUAS partes do meme. Responda SOMENTE com JSON válido (sem markdown, sem cercas de código, sem texto fora do JSON) no formato exato: ' +
+  'Crie o meme do pedido, em DUAS partes: a legenda e a descrição da imagem. Responda SOMENTE com JSON válido (sem markdown, sem cercas de código, sem texto fora do JSON) no formato exato: ' +
   '{"caption":"...","prompt":"..."}\n' +
   MEME_CAPTION_RULES +
-  '- "prompt": descrição detalhada em INGLÊS (2 a 4 frases) da imagem. A imagem mostra EXATAMENTE a cena pedida: ' +
+  '- "prompt": texto técnico para o gerador de imagem, sem ironia: descrição detalhada em INGLÊS (2 a 4 frases). A imagem mostra EXATAMENTE a cena pedida: ' +
   'todas as pessoas, animais, ações, objetos, roupas e lugares citados no pedido, nada trocado e nenhum elemento importante a mais. ' +
   'Pessoas citadas pelo nome viram personagens genéricos com o que o pedido diz delas (ex.: "o João atrasado" → "a man arriving late"). ' +
   'Camisa de time: descreva as cores e o padrão reais; para estes clubes use exatamente: ' +
@@ -71,12 +70,12 @@ const MEME_SYSTEM_PROMPT =
 
 /** Variante com FOTO anexada: usa FLUX 3 Klein (ReferenceLatent + Prompt Upsampler vendo image 1). */
 const MEME_SYSTEM_PROMPT_PHOTO =
-  'Você é o criador de memes ácido e sem filtro de um grupo de WhatsApp adulto, ativado pelo comando !Meme. ' +
-  'O usuário mandou uma FOTO de uma pessoa ("image 1") com o PEDIDO de transformação na legenda. ' +
+  'Crie o meme do pedido, em DUAS partes: a legenda e a instrução de edição da foto. ' +
+  'A pessoa mandou uma FOTO de alguém ("image 1") e o pedido diz no que transformar. ' +
   'Responda SOMENTE com JSON válido (sem markdown, sem cercas de código, sem texto fora do JSON) no formato exato: ' +
   '{"caption":"...","prompt":"..."}\n' +
   MEME_CAPTION_RULES +
-  '- "prompt": 2 a 3 frases em INGLÊS começando OBRIGATORIAMENTE com "Transform the person from image 1 into " seguido da cena pedida ' +
+  '- "prompt": texto técnico para o editor de imagem, sem ironia: 2 a 3 frases em INGLÊS, começando OBRIGATORIAMENTE com "Transform the person from image 1 into " seguido da cena pedida ' +
   '(ex.: "...into an astronaut on the Moon, wearing a white spacesuit with the helmet visor open..."). ' +
   'Inclua TODOS os elementos do pedido (ação, roupa, objetos, outras pessoas, lugar) e nada que contradiga o pedido; ' +
   'a expressão do rosto combina com a situação (chorando, gritando, assustado...). ' +
@@ -183,7 +182,7 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
   const result = await enqueue(async () => {
     try {
       await comfyClient.assertAvailable(); // antes de gastar a IA num meme que não vai sair
-      const sysPrompt = prompts.get(photoPath ? 'meme-foto' : 'meme');
+      const sysPrompt = prompts.system(photoPath ? 'meme-foto' : 'meme');
       const raw = await askAI(`Tema solicitado no grupo: "${tema}"`, { systemPrompt: sysPrompt });
       const { caption, prompt } = parseMemeAI(raw, tema);
       if (photoPath && isIntimatePrompt(prompt)) {
@@ -286,7 +285,7 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
   const result = await enqueue(async () => {
     try {
       await comfyClient.assertAvailable();
-      const raw = await askAI(`Tema solicitado no grupo: "${arg}"`, { systemPrompt: prompts.get('meme') });
+      const raw = await askAI(`Tema solicitado no grupo: "${arg}"`, { systemPrompt: prompts.system('meme') });
       const { caption, prompt } = parseMemeAI(raw, arg);
       const rawImagePath = trackTempFile(msg, path.join(
         config.comfyui.outputDir,
@@ -442,7 +441,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
       const contextoPrompt =
         `Estilo musical: ${style}\n` + `Guia do estilo "${style}": ${styleProfile.lyricGuide}\n` +
         musica.lyricLengthHint(styleProfile) + pedidoTexto;
-      const sysPrompt = prompts.get(styleProfile.isJingle ? 'jingle' : 'musica');
+      const sysPrompt = prompts.system(styleProfile.isJingle ? 'jingle' : 'musica');
       // 1ª tentativa com raciocínio curto (letra melhor). Se a IA travar ou fugir do formato,
       // o plano B é a mesma IA sem raciocínio (~3s) — nunca mais a letra pronta genérica.
       let song = null;
@@ -522,10 +521,12 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
 }
 
 const VIDEO_SYSTEM_PROMPT =
-  'You are an expert prompt engineer for Wan 2.2 text-to-video generation. ' +
+  'You write prompts for the Wan 2.2 text-to-video model. ' +
   'Convert the user request (which may be in Portuguese) into ONE concise, vivid English video prompt (max 60 words). ' +
-  'Describe the main subject, clear action/motion that fits the video duration given in the request, camera movement (e.g., slow tracking shot, handheld pan), lighting, and cinematic style. ' +
-  'Output ONLY the English prompt text, no quotes, no markdown, no explanations.';
+  'Keep every person, animal, object and place of the request, and add nothing that changes the scene or the joke. ' +
+  'In this order: the main subject and how it looks, ONE clear action that fits the video duration given in the request, the place, ' +
+  'ONE camera movement that matches the action (e.g., slow tracking shot, handheld pan), lighting and style. ' +
+  'Output ONLY the English prompt text: no label, no quotes, no markdown, no explanations, and no mention of the duration in seconds.';
 
 // 📸 !Video com foto: o vídeo COMEÇA na foto (Wan 2.2 TI2V 5B). A IA não vê a foto,
 // então descreve só o que ACONTECE com quem já está nela — sem inventar aparência.
@@ -590,7 +591,7 @@ function parsePhotoVideoPlan(raw) {
 }
 
 // ===== Os prompts acima são os padrões: o painel edita, e os comandos leem o texto em vigor =====
-// (prompts.get) a cada pedido. `json` = campos que o código lê da resposta; `ask` = as opções de
+// (prompts.system) a cada pedido. `json` = campos que o código lê da resposta; `ask` = as opções de
 // askAI que o comando usa, repetidas no "Testar" do painel.
 prompts.define('meme', {
   label: '!Meme e !Figurinha',
@@ -598,6 +599,7 @@ prompts.define('meme', {
   help: 'Sem foto. "caption" vira a legenda da imagem e "prompt" (em inglês) vai para o gerador de imagem.',
   json: ['caption', 'prompt'],
   sample: 'Tema solicitado no grupo: "o Bruno chegando no churrasco só com um saco de gelo"',
+  persona: true,
   text: MEME_SYSTEM_PROMPT,
 });
 prompts.define('meme-foto', {
@@ -606,6 +608,7 @@ prompts.define('meme-foto', {
   help: 'Com foto de uma pessoa. "prompt" é a instrução de edição da foto, em inglês.',
   json: ['caption', 'prompt'],
   sample: 'Tema solicitado no grupo: "astronauta na Lua segurando a bandeira do Brasil"',
+  persona: true,
   text: MEME_SYSTEM_PROMPT_PHOTO,
 });
 prompts.define('musica', {
@@ -704,7 +707,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
       } else if (photoPath) {
         const plan = parsePhotoVideoPlan(
           await askAI(`Pedido: "${prompt}"\n${durationText}`, {
-            systemPrompt: prompts.get('video-foto') + (long ? LONG_VIDEO_RULES + LONG_VIDEO_JSON : ''),
+            systemPrompt: prompts.system('video-foto') + (long ? LONG_VIDEO_RULES + LONG_VIDEO_JSON : ''),
             reasoningEffort: 'low',
             maxTokens: long ? 1200 : 800,
           })
@@ -726,7 +729,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
         console.log(`🎬 !Video com foto | edição: ${editPrompt || '(nenhuma)'} | movimento: ${videoPrompt}${nextPrompt ? ` | depois: ${nextPrompt}` : ''}`);
       } else {
         const answer = await askAI(`Cena pedida: "${prompt}"\n${durationText}`, {
-          systemPrompt: prompts.get('video') + (long ? LONG_VIDEO_RULES + LONG_VIDEO_TEXT : ''),
+          systemPrompt: prompts.system('video') + (long ? LONG_VIDEO_RULES + LONG_VIDEO_TEXT : ''),
           reasoningEffort: 'low',
           maxTokens: long ? 1000 : 600,
         });
