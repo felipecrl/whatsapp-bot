@@ -7,6 +7,7 @@ const { askAI } = require('../services/ai');
 const comfyClient = require('../services/comfyuiClient');
 const config = require('../config');
 const cloudImage = require('../media/cloudImage');
+const cloudMusic = require('../media/cloudMusic');
 const memeCaption = require('../media/memeCaption');
 const musica = require('../media/musica');
 const sticker = require('../media/sticker');
@@ -428,15 +429,17 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
     avisoFonte = style ? `no estilo ${style}` : 'no estilo que combina com o pedido';
   }
 
-  const modoTexto = effectiveMusicModel === 'minimax' ? ' (MiniMax HQ — pode levar um pouco mais)' : '';
+  // cantada na internet, não espera a fila da GPU (a letra ainda pode esperar, se for da IA local)
+  const found = cloudMusic.target({ model: musicModel, groupMessages });
+  const modoTexto = effectiveMusicModel === 'minimax' && !found ? ' (MiniMax HQ — pode levar um pouco mais)' : '';
   await deliver(msg, 'responder', () =>
     msg.reply(`🎵 ${userName}, compondo e gravando sua música (${avisoFonte})${modoTexto}...`)
   );
   await chat.sendStateTyping().catch(() => {});
 
-  const result = await enqueue(async () => {
+  const result = await enqueueMedia(async () => {
     try {
-      await comfyClient.assertAvailable(); // a letra leva minutos: não escreve se não dá pra cantar
+      if (!found) await comfyClient.assertAvailable(); // a letra leva minutos: não escreve se não dá pra cantar
       if (!style) {
         style = await musica.inferStyle(styleRequest);
         console.log(`🎵 !Musica: estilo escolhido pela IA a partir do pedido: ${style}`);
@@ -489,15 +492,16 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
           console.log(`⚠️  !Musica: revisão falhou (${err.message}) — fico com a 1ª letra`);
         }
       }
-      const audioPath = trackTempFile(msg, await musica.generateSongAudio(song, { model: effectiveMusicModel }));
+      const made = await cloudMusic.make({ found, song, profile: styleProfile, model: effectiveMusicModel });
+      const audioPath = trackTempFile(msg, made.audioPath);
       consumeQuota(msg);
-      console.log(`✅ Música "${song.title}" (${style}/${effectiveMusicModel}) pronta para ${userName} (${quotaStatusText(msg)})`);
+      console.log(`✅ Música "${song.title}" (${style}/${made.model}) pronta para ${userName} (${quotaStatusText(msg)})`);
       return { song, audioPath };
     } catch (err) {
       console.error(`❌ Falha no !Musica para ${userName}: ${err.message}`);
       return err.code === 'COMFY_OFFLINE' ? { offline: true } : null;
     }
-  });
+  }, { cloud: Boolean(found) });
 
   if (result && result.offline) {
     await replyWithMention(msg, comfyOfflineMessage(userName));

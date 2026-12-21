@@ -220,6 +220,13 @@ const DEFS = {
       c.ai.cloudImageModel = v;
     },
   },
+  // "serviço/modelo" que canta o !Musica (core/aiServices.js); vazio = só o ComfyUI
+  MUSIC_CLOUD_MODEL: {
+    build: (raw) => String(raw || '').trim(),
+    assign: (c, v) => {
+      c.ai.cloudMusicModel = v;
+    },
+  },
   // as fotos (!Meme com foto) também vão para o serviço da internet?
   AI_CLOUD_PHOTOS: {
     build: (raw) => bool(raw, true),

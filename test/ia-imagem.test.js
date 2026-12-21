@@ -45,7 +45,7 @@ suite('imagem pela internet: escolher, desenhar e cair no ComfyUI', ({ check }) 
   // só a Anthropic: ela não desenha
   await bot.api('/api/ia/conectar', { id: 'anthropic', key: KEYS.anthropic });
   let m = await models();
-  check('só a Anthropic: nenhum modelo de imagem, a Imagem segue no ComfyUI', m.cloud.services.length === 1 && m.cloud.services[0].images.length === 0 && m.values.IMAGE_CLOUD_MODEL === '', m.cloud);
+  check('só a Anthropic: nenhum modelo de imagem, a Imagem segue no ComfyUI', m.cloud.services.length === 1 && m.cloud.services[0].media.image.models.length === 0 && m.values.IMAGE_CLOUD_MODEL === '', m.cloud);
   let r = await draw('!meme segunda-feira');
   check('sem modelo de imagem escolhido, o ComfyUI desenha', r.local && r.calls.length === 0 && r.sent.photo?.type === 'image/png', show(r));
   check('um modelo de texto não serve para desenhar', /não está na lista/.test(await refused(useImage(bot, 'anthropic/claude-opus-5-5'))));
@@ -54,16 +54,17 @@ suite('imagem pela internet: escolher, desenhar e cair no ComfyUI', ({ check }) 
   for (const id of ['openai', 'gemini']) await bot.api('/api/ia/conectar', { id, key: KEYS[id] });
   await bot.api('/api/ia/adicionar', { name: 'Roteador', url: `http://127.0.0.1:${port}/outro/v1`, key: KEYS.outro });
   m = await models();
-  const images = Object.fromEntries(m.cloud.services.map((s) => [s.id, s.images]));
+  const images = Object.fromEntries(m.cloud.services.map((s) => [s.id, s.media.image.models]));
   const ids = (id) => images[id].map((i) => i.id).sort().join();
   check('OpenAI: só o gpt-image', ids('openai') === 'gpt-image-3', images);
-  check('Gemini: os que desenham, sem o de vídeo', ids('gemini') === 'gemini-3-pro-image,gemini-nano-banana-3', images);
+  check('Gemini: os documentados e os da conta, sem o de vídeo', ids('gemini') === 'gemini-2.5-flash-image,gemini-3-pro-image,gemini-3.1-flash-image,gemini-3.1-flash-lite-image,gemini-nano-banana-2.1,gemini-nano-banana-3', images);
+  check('o recomendado vem primeiro', images.gemini[0].id === 'gemini-nano-banana-3', images.gemini.map((i) => i.id));
   check('outro serviço: a lista de imagem dele', ids('roteador') === 'empresa/desenho,empresa/so-texto', images);
   check('quem não edita foto vem marcado', images.roteador.find((i) => i.id === 'empresa/so-texto').photo === false && images.roteador.find((i) => i.id === 'empresa/desenho').photo === true);
   check('preço por imagem da tabela, ou "pelo uso"', images.gemini.find((i) => i.id === 'gemini-nano-banana-3').price === 0.0336 && images.openai[0].price === null, images);
   check('os de imagem e vídeo não entram na lista de texto', !m.cloud.services.some((s) => s.models.some((x) => /image|banana|omni|desenho/.test(x.id))), m.cloud.services.map((s) => s.models.map((x) => x.id)));
   const connectors = (await bot.api('/api/ia')).services;
-  check('a aba Conectores conta os de imagem', connectors.find((s) => s.id === 'gemini').images === 2 && connectors.find((s) => s.id === 'anthropic').images === 0, connectors);
+  check('a aba Conectores conta os de imagem', connectors.find((s) => s.id === 'gemini').media.image === 6 && connectors.find((s) => s.id === 'anthropic').media.image === 0, connectors);
 
   // escolher
   check('modelo que o serviço não tem é recusado', /não está na lista/.test(await refused(useImage(bot, 'gemini/gemini-9-image'))));
@@ -71,9 +72,9 @@ suite('imagem pela internet: escolher, desenhar e cair no ComfyUI', ({ check }) 
   await useImage(bot, 'gemini/gemini-nano-banana-3');
   m = await models();
   check('escolher não desenha nada (não gasta)', m.values.IMAGE_CLOUD_MODEL === 'gemini/gemini-nano-banana-3' && cloud.images.length === before && m.values.AI_CLOUD_MODEL === '', m.values);
-  check('a aba Modelos diz que é ele que desenha', m.cloud.imageStatus?.ready === true && m.cloud.imageStatus.name === 'Google Gemini', m.cloud.imageStatus);
+  check('a aba Modelos diz que é ele que desenha', m.cloud.mediaStatus.image?.ready === true && m.cloud.mediaStatus.image.name === 'Google Gemini' && m.cloud.mediaStatus.music === null, m.cloud.mediaStatus);
   const conn = await bot.api('/api/ia');
-  check('e a aba Conectores marca o Gemini como em uso', conn.drawing === 'gemini' && conn.inUse === null, conn.drawing);
+  check('e a aba Conectores marca o Gemini como em uso', conn.inUseMedia.image === 'gemini' && conn.inUse === null, conn.inUseMedia);
 
   // Gemini (sem a pasta dos memes: é o primeiro meme do bot)
   fs.rmSync(path.join(bot.dir, 'data/memes'), { recursive: true, force: true });
@@ -137,7 +138,7 @@ suite('imagem pela internet: escolher, desenhar e cair no ComfyUI', ({ check }) 
   r = await draw('!meme sábado');
   check('no limite, o ComfyUI desenha', r.local && r.calls.length === 0, show(r));
   m = await models();
-  check('e a aba Modelos diz por quê', m.cloud.imageStatus.ready === false && /limite/.test(m.cloud.imageStatus.why), m.cloud.imageStatus);
+  check('e a aba Modelos diz por quê', m.cloud.mediaStatus.image.ready === false && /limite/.test(m.cloud.mediaStatus.image.why), m.cloud.mediaStatus);
   await save(bot, { AI_CLOUD_LIMIT_USD: '100' });
   cloud.imageCost = 0.04;
 
@@ -154,7 +155,7 @@ suite('imagem pela internet: escolher, desenhar e cair no ComfyUI', ({ check }) 
   r = await draw('!meme natal');
   check('e o serviço fica em pausa, sem novos pedidos', r.local && r.calls.length === 0, show(r));
   m = await models();
-  check('a aba Modelos mostra a pausa', m.cloud.imageStatus.ready === false && /crédito/.test(m.cloud.imageStatus.why), m.cloud.imageStatus);
+  check('a aba Modelos mostra a pausa', m.cloud.mediaStatus.image.ready === false && /crédito/.test(m.cloud.mediaStatus.image.why), m.cloud.mediaStatus);
   cloud.fail = null;
   before = cloud.images.length;
   await useImage(bot, 'gemini/gemini-nano-banana-3');
@@ -166,7 +167,7 @@ suite('imagem pela internet: escolher, desenhar e cair no ComfyUI', ({ check }) 
   check('ao ligar, o terminal diz quem desenha', await bot.sees(/Imagem na internet: gemini-nano-banana-3 \(Google Gemini\)\. O ComfyUI é a reserva/));
   await bot.api('/api/ia/desconectar', { id: 'gemini' });
   m = await models();
-  check('desconectar o serviço volta a Imagem para o ComfyUI', m.values.IMAGE_CLOUD_MODEL === '' && m.cloud.imageStatus === null, m.values);
+  check('desconectar o serviço volta a Imagem para o ComfyUI', m.values.IMAGE_CLOUD_MODEL === '' && m.cloud.mediaStatus.image === null, m.values);
   r = await draw('!meme carnaval');
   check('e o ComfyUI desenha', r.local && r.calls.length === 0, show(r));
 

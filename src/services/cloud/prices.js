@@ -70,37 +70,43 @@ const SEARCH = { anthropic: 0.01, openai: 0.01, gemini: 0.014 }; // cada busca n
 
 const costOf = (price, usage) => ((usage.in || 0) * price[0] + (usage.out || 0) * price[1]) / 1e6;
 
-// ===== Imagem =====
-// dólares por imagem, no tamanho padrão (1K). Conferido em 21/12/2026 na página de preços do Gemini
-const IMAGES = {
-  gemini: {
-    'gemini-nano-banana-3': 0.0336,
-    'gemini-nano-banana-2.1': 0.0336,
-    'gemini-3.1-flash-lite-image': 0.0336,
-    'gemini-3.1-flash-image': 0.067,
-    'gemini-3-pro-image': 0.134,
-    'gemini-2.5-flash-image': 0.039,
+// ===== Mídia: imagem e música =====
+// dólares por imagem (no tamanho padrão, 1K) e por música. Conferido em 21/12/2026 na página de preços do Gemini
+const MEDIA = {
+  image: {
+    gemini: {
+      'gemini-nano-banana-3': 0.0336,
+      'gemini-nano-banana-2.1': 0.0336,
+      'gemini-3.1-flash-lite-image': 0.0336,
+      'gemini-3.1-flash-image': 0.067,
+      'gemini-3-pro-image': 0.134,
+      'gemini-2.5-flash-image': 0.039,
+    },
+  },
+  music: {
+    gemini: { 'lyria-4': 0.1, 'lyria-3.5': 0.08, 'lyria-3-pro-preview': 0.08, 'lyria-3-clip-preview': 0.04 },
   },
 };
 // a OpenAI cobra a imagem por token: [texto do pedido, foto mandada, imagem feita], em dólares por milhão
-const IMAGE_TOKENS = { openai: [5, 8, 30] };
-// sem preço conhecido, conta como uma imagem cara: o limite do mês para antes, nunca depois
-const UNKNOWN_IMAGE = 0.25;
+const MEDIA_TOKENS = { image: { openai: [5, 8, 30] } };
+// sem preço conhecido, conta como caro: o limite do mês para antes, nunca depois
+const UNKNOWN_MEDIA = { image: 0.25, music: 0.5 };
 
-/** Dólares por imagem, ou null quando o preço depende do uso (OpenAI) ou não sabemos. */
-function imagePrice(service, model) {
-  const name = Object.keys(IMAGES[service] || {})
+/** Dólares por imagem ou por música (kind), ou null quando o preço depende do uso (OpenAI) ou não sabemos. */
+function mediaPrice(kind, service, model) {
+  const table = (MEDIA[kind] || {})[service] || {};
+  const name = Object.keys(table)
     .filter((known) => model.startsWith(known) && VERSION.test(model.slice(known.length)))
     .sort((a, b) => b.length - a.length)[0];
-  return name ? IMAGES[service][name] : null;
+  return name ? table[name] : null;
 }
 
-/** Quanto custou uma imagem. usage (OpenAI): { text, photo, out } em tokens. */
-function imageCost(service, model, usage) {
-  const rate = IMAGE_TOKENS[service];
+/** Quanto custou. usage (imagem da OpenAI): { text, photo, out } em tokens. */
+function mediaCost(kind, service, model, usage) {
+  const rate = (MEDIA_TOKENS[kind] || {})[service];
   if (rate && usage) return ((usage.text || 0) * rate[0] + (usage.photo || 0) * rate[1] + (usage.out || 0) * rate[2]) / 1e6;
-  const price = imagePrice(service, model);
-  return price === null ? UNKNOWN_IMAGE : price;
+  const price = mediaPrice(kind, service, model);
+  return price === null ? UNKNOWN_MEDIA[kind] : price;
 }
 
-module.exports = { SEARCH, UNKNOWN, UNKNOWN_IMAGE, costOf, imageCost, imagePrice, lookup };
+module.exports = { SEARCH, UNKNOWN, UNKNOWN_MEDIA, costOf, lookup, mediaCost, mediaPrice };

@@ -7,11 +7,11 @@ const { refusing } = require('../http');
 
 function buildServices() {
   const target = aiServices.parse(config.ai.cloudModel);
-  const drawing = aiServices.parse(config.ai.cloudImageModel);
+  const serviceOf = (ref) => { const t = aiServices.parse(ref); return t ? t.service : null; };
   return {
     services: aiServices.list(),
     inUse: target ? target.service : null, // o serviço que responde o texto
-    drawing: drawing ? drawing.service : null, // e o que desenha
+    inUseMedia: Object.fromEntries(Object.keys(aiServices.MEDIA_KINDS).map((kind) => [kind, serviceOf(aiServices.mediaRef(kind))])), // e os da imagem e da música
     spent: aiServices.spent(),
     limit: config.ai.cloudLimitUsd,
   };
@@ -29,14 +29,14 @@ async function add(body) {
   return { added, keyTested };
 }
 
-/** Desconecta e, se era dele o modelo em uso (de texto ou de imagem), volta para a IA local. */
+/** Desconecta e, se era dele o modelo em uso (de texto, imagem ou música), volta para a IA local e o ComfyUI. */
 function disconnect({ id }) {
   const uses = (ref) => { const target = aiServices.parse(ref); return Boolean(target && target.service === id); };
-  const [text, image] = [uses(config.ai.cloudModel), uses(config.ai.cloudImageModel)];
+  const settingsOf = [['AI_CLOUD_MODEL', config.ai.cloudModel], ...Object.entries(aiServices.MEDIA_KINDS).map(([kind, { setting }]) => [setting, aiServices.mediaRef(kind)])];
+  const used = settingsOf.filter(([, ref]) => uses(ref)).map(([setting]) => setting);
   const { name } = aiServices.disconnect(id);
   const gone = !aiServices.list().some((s) => s.id === id && s.connected);
-  if (gone && text) settings.update(config, { AI_CLOUD_MODEL: '' });
-  if (gone && image) settings.update(config, { IMAGE_CLOUD_MODEL: '' });
+  if (gone && used.length) settings.update(config, Object.fromEntries(used.map((setting) => [setting, ''])));
   console.log(`☁️  Painel: ${name} desconectado`);
 }
 

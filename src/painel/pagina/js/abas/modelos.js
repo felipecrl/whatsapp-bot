@@ -23,8 +23,18 @@ const TASK_OPTS = {
 };
 
 const CLOUD_KEYS = ['AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_SEARCH', 'AI_CLOUD_GROUP_MESSAGES'];
-const IMAGE_CLOUD_KEYS = ['IMAGE_CLOUD_MODEL', 'AI_CLOUD_PHOTOS', 'AI_CLOUD_LIMIT_USD'];
-const MKEYS = ['AI_MODEL', ...CLOUD_KEYS, 'IMAGE_CLOUD_MODEL', 'AI_CLOUD_PHOTOS', 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL', ...Object.keys(TASK_OPTS)];
+// As tarefas de mídia que um serviço da internet também faz: o tipo (no servidor), a opção, a unidade do preço e as frases
+const MEDIA_TASKS = {
+  IMAGE_MODEL: {
+    kind: 'image', key: 'IMAGE_CLOUD_MODEL', unit: 'imagem', what: 'de imagem', photos: true, doing: 'desenhando', does: 'desenha',
+    saves: 'o !Meme e a !Figurinha passam a ser desenhados pelo', hint: 'O Gemini, o GPT e o OpenRouter também desenham.',
+  },
+  MUSIC_MODEL: {
+    kind: 'music', key: 'MUSIC_CLOUD_MODEL', unit: 'música', what: 'de música', doing: 'cantando', does: 'canta',
+    saves: 'o !Musica passa a ser cantado pelo', hint: 'O Gemini também compõe, com o Lyria.',
+  },
+};
+const MKEYS = ['AI_MODEL', ...CLOUD_KEYS, ...Object.values(MEDIA_TASKS).map((t) => t.key), 'AI_CLOUD_PHOTOS', 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL', ...Object.keys(TASK_OPTS)];
 const VIDEO_SPEED = [
   { value: 'true', label: 'Rápido', help: '4 passos, ~1 min a cada 5 s' },
   { value: 'false', label: 'Qualidade', help: '20 passos, ~7 min a cada 5 s' },
@@ -49,11 +59,14 @@ function modelChanges() {
 const hasOpt = (key) => mods.values[key] !== undefined;
 const taskOpts = (task) => Object.keys(TASK_OPTS).filter((k) => TASK_OPTS[k].task === task && hasOpt(k));
 
-// O texto e a imagem podem ser feitos em casa (AI_MODEL, IMAGE_MODEL) ou por um serviço da internet (AI_CLOUD_MODEL,
-// IMAGE_CLOUD_MODEL = "serviço/modelo"; com ele, o de casa vira a reserva). Na lista de escolha, os da internet levam
-// este começo. `also`: as opções que só aparecem com o da internet escolhido.
+// O texto, a imagem e a música podem ser feitos em casa (AI_MODEL, IMAGE_MODEL, MUSIC_MODEL) ou por um serviço da
+// internet (AI_CLOUD_MODEL, IMAGE_CLOUD_MODEL, MUSIC_CLOUD_MODEL = "serviço/modelo"; com ele, o de casa vira a reserva).
+// Na lista de escolha, os da internet levam este começo. `also`: as opções que só aparecem com o da internet escolhido.
 const CLOUD = 'internet:';
-const CLOUD_OF = { AI_MODEL: { key: 'AI_CLOUD_MODEL', also: CLOUD_KEYS }, IMAGE_MODEL: { key: 'IMAGE_CLOUD_MODEL', also: IMAGE_CLOUD_KEYS } };
+const CLOUD_OF = {
+  AI_MODEL: { key: 'AI_CLOUD_MODEL', also: CLOUD_KEYS },
+  ...Object.fromEntries(Object.entries(MEDIA_TASKS).map(([task, t]) => [task, { key: t.key, also: [t.key, 'AI_CLOUD_LIMIT_USD', ...(t.photos ? ['AI_CLOUD_PHOTOS'] : [])] }])),
+};
 const services = () => (mods.cloud ? mods.cloud.services : []);
 /** A opção com o modelo da internet de uma tarefa, ou null (a tarefa não tem, ou o bot ligado ainda não conhece). */
 const cloudKey = (task) => (CLOUD_OF[task] && hasOpt(CLOUD_OF[task].key) ? CLOUD_OF[task].key : null);
@@ -73,13 +86,17 @@ function priceText(price) {
   return price[0] || price[1] ? `${usd((1200 * price[0] + 1000 * price[1]) / 1e4)} a cada 100 respostas` : 'sem custo';
 }
 
-const imagePriceText = (price) => (price === null || price === undefined ? 'preço pelo uso' : price ? `${usd(price)} por imagem` : 'sem custo');
-const imageOptions = () => services().flatMap((s) => (s.images || []).map((m) => ({
-  value: `${CLOUD}${s.id}/${m.id}`, label: m.name, service: s.name, find: m.id, price: imagePriceText(m.price), photo: m.photo,
-  sub: cap([imagePriceText(m.price), !m.photo && 'não edita foto'].filter(Boolean).join(' · ')), title: m.id,
-})));
+const mediaPriceText = (price, unit) => (price === null || price === undefined ? 'preço pelo uso' : price ? `${usd(price)} por ${unit}` : 'sem custo');
+/** Os modelos de imagem ou de música de cada serviço conectado. */
+const mediaOptions = (task) => {
+  const t = MEDIA_TASKS[task];
+  return services().flatMap((s) => ((s.media && s.media[t.kind] && s.media[t.kind].models) || []).map((m) => ({
+    value: `${CLOUD}${s.id}/${m.id}`, label: m.name, service: s.name, find: m.id, price: mediaPriceText(m.price, t.unit), photo: m.photo,
+    sub: cap([mediaPriceText(m.price, t.unit), t.photos && !m.photo && 'não edita foto', m.note].filter(Boolean).join(' · ')), title: m.id,
+  })));
+};
 /** Os modelos da internet de uma tarefa. */
-const cloudOptions = (key) => (!cloudKey(key) ? [] : key === 'IMAGE_MODEL' ? imageOptions() : textOptions());
+const cloudOptions = (key) => (!cloudKey(key) ? [] : MEDIA_TASKS[key] ? mediaOptions(key) : textOptions());
 const textOptions = () => services().flatMap((s) => s.models.map((m) => ({
   value: `${CLOUD}${s.id}/${m.id}`, label: m.name, service: s.name, find: m.id,
   sub: cap([priceText(m.price), s.search === false && 'sem busca na internet'].filter(Boolean).join(' · ')), title: m.price ? `${m.id} · por milhão de tokens: ${usd(m.price[0])} o pedido, ${usd(m.price[1])} a resposta` : m.id,
@@ -157,8 +174,9 @@ const localLabel = (key, value) => ((mods.choices[key] || []).find((c) => c.valu
 
 /** Com um modelo da internet em uso, a linha da tarefa diz de onde ele é, se busca na internet (texto), a reserva e se ele parou. */
 function cloudSub(key, o) {
-  const ck = cloudKey(key), st = key === 'AI_MODEL' ? mods.cloud.status : mods.cloud.imageStatus;
-  if (mdraft[ck] === mods.values[ck] && st && !st.ready) return { bad: true, sub: `Parado: ${st.why}. ${key === 'AI_MODEL' ? 'A IA local está respondendo' : 'O ComfyUI está desenhando'}` };
+  const ck = cloudKey(key), media = MEDIA_TASKS[key];
+  const st = media ? (mods.cloud.mediaStatus || {})[media.kind] : mods.cloud.status;
+  if (mdraft[ck] === mods.values[ck] && st && !st.ready) return { bad: true, sub: `Parado: ${st.why}. ${media ? `O ComfyUI está ${media.doing}` : 'A IA local está respondendo'}` };
   if (key !== 'AI_MODEL') return { bad: o.bad, sub: [o.service, o.price, `reserva: ${localLabel(key, mdraft[key])}`].filter(Boolean).join(' · ') };
   const price = (o.sub || '').replace(/ · sem busca na internet$/, '');
   return { bad: o.bad, sub: [o.service, noSearchWhy() ? 'sem busca na internet' : 'busca na internet', price, `reserva: ${mdraft.AI_MODEL || 'nenhuma'}`].filter(Boolean).join(' · ') };
@@ -263,15 +281,17 @@ function modelGroups(key) {
 function renderModelDlg() {
   const t = MODEL_TASKS[md.key], many = modelOptions(md.key).length > MODELS_FLAT;
   const where = md.key === 'AI_MODEL' ? mods.text.server : mods.comfyServer;
+  const media = cloudKey(md.key) && MEDIA_TASKS[md.key];
+  const mediaError = (s) => media && s.media && s.media[media.kind] && s.media[media.kind].error;
   const failed = md.key === 'AI_MODEL' ? services().filter((s) => s.error).map((s) => [s.name, s.error])
-    : cloudKey(md.key) ? services().filter((s) => s.imageError).map((s) => [s.name, s.imageError]) : [];
+    : media ? services().filter(mediaError).map((s) => [s.name, mediaError(s)]) : [];
   const ck = cloudKey(md.key);
   setHTML($('md-head'), `<span class="kd-tile">${icon(t.icon)}</span><div class="grp-main"><div class="dlg-title" id="md-title">${t.title}</div><div class="grp-sub">${esc(`${t.use} · ${where}`)}</div></div>`);
   const typed = document.activeElement && document.activeElement.dataset.cloud; // o que alguém está digitando nos ajustes
   md.redraw = true;
   const q = $('md-q') ? $('md-q').value : '', typing = !!$('md-q') && document.activeElement === $('md-q');
   $('md-body').innerHTML = (t.note ? `<p class="kd-note md-note">${t.note}</p>` : '') + `<div class="source muted">${sourceText(ck && mods.values[ck] ? ck : md.key, mods.options)}</div>` +
-    failed.map(([name, error]) => `<div class="notice err small" style="margin:12px 0 0">Não consegui ler os modelos ${md.key === 'AI_MODEL' ? '' : 'de imagem '}do serviço ${esc(name)}: ${esc(error)}</div>`).join('') +
+    failed.map(([name, error]) => `<div class="notice err small" style="margin:12px 0 0">Não consegui ler os modelos ${media ? `${media.what} ` : ''}do serviço ${esc(name)}: ${esc(error)}</div>`).join('') +
     (md.key === 'AI_MODEL' && !mods.text.ok ? `<div class="notice err small" style="margin:12px 0 0">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</div>` : '') +
     (many ? `<div class="gd-tools"><label class="search">${icon('search')}<input type="search" id="md-q" placeholder="Buscar entre ${num(modelOptions(md.key).length)} modelos" aria-label="Buscar modelo"></label></div>` : '') +
     `<div id="md-list" role="radiogroup" aria-label="${t.title}"></div><div class="empty" id="md-none" hidden>Nenhum modelo com esse nome.</div>` +
@@ -286,7 +306,7 @@ function renderModelDlg() {
 function cloudHint(key) {
   const some = key === 'AI_MODEL' ? services().length > 0 : cloudOptions(key).length > 0;
   if (some) return 'Os preços são estimativas. <a href="#conectores">Conectar outro serviço</a>';
-  return `${key === 'AI_MODEL' ? 'Também dá para usar o Claude, o GPT, o Gemini e outros.' : 'O Gemini, o GPT e o OpenRouter também desenham.'} <a href="#conectores">Conectar um serviço</a>`;
+  return `${MEDIA_TASKS[key] ? MEDIA_TASKS[key].hint : 'Também dá para usar o Claude, o GPT, o Gemini e outros.'} <a href="#conectores">Conectar um serviço</a>`;
 }
 
 /** A internet do modelo: liga e desliga, ou o aviso de que o serviço dele não tem uma busca. */
@@ -304,7 +324,8 @@ function searchOpt(toggle) {
 /** "(texto US$ 1,20, imagem US$ 0,40)", quando já houve gasto com imagem. */
 function spentSplit() {
   const by = mods.cloud.spentByKind || {};
-  return by.image ? ` (texto ${usd(by.text || 0)}, imagem ${usd(by.image)})` : '';
+  const parts = [['texto', by.text], ['imagem', by.image], ['música', by.music]].filter(([, v]) => v);
+  return by.image || by.music ? ` (${parts.map(([name, v]) => `${name} ${usd(v)}`).join(', ')})` : '';
 }
 
 /** Os ajustes de quando um modelo da internet está escolhido. */
@@ -318,14 +339,15 @@ function renderCloudOpts() {
   box.dataset.from = from;
   const row = (key, name, help, control) => `<div class="option"><div class="text"><b>${name}</b><div class="muted small">${help}</div>${key === md.key ? '' : `<div class="source muted">${sourceText(key, mods.options)}</div>`}</div>${control}</div>`;
   const toggle = (key, name, help) => (!hasOpt(key) ? '' : row(key, name, help, `<label class="switch"><input type="checkbox" data-cloud="${key}" aria-label="${name}" ${mdraft[key] === 'true' ? 'checked' : ''}><span></span></label>`));
-  const limit = row('AI_CLOUD_LIMIT_USD', 'Limite de gasto por mês', `Vale para o texto e a imagem. Já foram ${usd(mods.cloud.spent)} neste mês${spentSplit()}, pela estimativa do bot. No limite, ${md.key === 'AI_MODEL' ? 'a IA local responde' : 'o ComfyUI desenha'}.`,
+  const media = MEDIA_TASKS[md.key];
+  const limit = row('AI_CLOUD_LIMIT_USD', 'Limite de gasto por mês', `Vale para o texto, a imagem e a música. Já foram ${usd(mods.cloud.spent)} neste mês${spentSplit()}, pela estimativa do bot. No limite, ${media ? `o ComfyUI ${media.does}` : 'a IA local responde'}.`,
     `<span class="num-unit"><span>US$</span><input type="number" data-cloud="AI_CLOUD_LIMIT_USD" min="1" max="1000" step="1" value="${esc(mdraft.AI_CLOUD_LIMIT_USD)}" aria-label="Limite de gasto por mês, em dólares"></span>`);
-  if (md.key !== 'AI_MODEL') {
-    const picked = on && imageOptions().find((o) => o.value === CLOUD + mdraft[ck]);
-    box.innerHTML = !on ? '' : `<div class="mp-opts"><div class="mp-sec">Na internet</div>${limit}` +
-      (picked && picked.photo === false ? '<div class="notice small mp-net">Esse modelo não edita fotos: o !Meme com foto fica no ComfyUI.</div>'
-        : toggle('AI_CLOUD_PHOTOS', 'Mandar fotos ao serviço', 'No !Meme com foto, a foto vai para o serviço editar. Desligado, o meme com foto fica no ComfyUI.')) +
-      row(md.key, 'Reserva', 'O modelo do ComfyUI que desenha quando o da internet falha ou recusa o pedido.',
+  if (media) {
+    const picked = on && mediaOptions(md.key).find((o) => o.value === CLOUD + mdraft[ck]);
+    const photos = !media.photos ? '' : picked && picked.photo === false ? '<div class="notice small mp-net">Esse modelo não edita fotos: o !Meme com foto fica no ComfyUI.</div>'
+      : toggle('AI_CLOUD_PHOTOS', 'Mandar fotos ao serviço', 'No !Meme com foto, a foto vai para o serviço editar. Desligado, o meme com foto fica no ComfyUI.');
+    box.innerHTML = !on ? '' : `<div class="mp-opts"><div class="mp-sec">Na internet</div>${limit}${photos}` +
+      row(md.key, 'Reserva', `O modelo do ComfyUI que ${media.does} quando o da internet falha ou recusa o pedido.`,
         `<select data-cloud="${md.key}" aria-label="Modelo reserva">${mods.choices[md.key].map((c) => `<option value="${esc(c.value)}" ${c.value === mdraft[md.key] ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select>`) + '</div>';
     return;
   }
@@ -373,10 +395,11 @@ function syncModelDlg() {
   $('md-none').hidden = !!found;
   const swap = md.key === 'AI_MODEL' && pickOf('AI_MODEL', mdraft) !== pickOf('AI_MODEL', mods.values);
   const cloud = swap && mdraft.AI_CLOUD_MODEL ? modelOptions('AI_MODEL').find((o) => o.value === pickOf('AI_MODEL', mdraft)) : null;
-  const draws = md.key === 'IMAGE_MODEL' && cloudKey(md.key) && mdraft.IMAGE_CLOUD_MODEL && pickOf(md.key, mdraft) !== pickOf(md.key, mods.values)
+  const media = MEDIA_TASKS[md.key], ck = cloudKey(md.key);
+  const made = media && ck && mdraft[ck] && pickOf(md.key, mdraft) !== pickOf(md.key, mods.values)
     ? modelOptions(md.key).find((o) => o.value === pickOf(md.key, mdraft)) : null;
   const msg = md.msg ? `<div class="gd-msg ${md.err ? 'err' : ''}" role="status">${esc(md.msg)}</div>`
-    : draws ? `<div class="gd-msg note">Ao salvar, o !Meme e a !Figurinha passam a ser desenhados pelo <b>${esc(draws.label)}</b>${draws.photo !== false && mdraft.AI_CLOUD_PHOTOS === 'true' ? ', inclusive com foto' : ''}. O ComfyUI fica de reserva.</div>`
+    : made ? `<div class="gd-msg note">Ao salvar, ${media.saves} <b>${esc(made.label)}</b>${media.photos && made.photo !== false && mdraft.AI_CLOUD_PHOTOS === 'true' ? ', inclusive com foto' : ''}. O ComfyUI fica de reserva.</div>`
     : cloud ? `<div class="gd-msg note">Ao salvar, o bot faz um teste rápido e passa a usar o <b>${esc(cloud.label)}</b> em todos os comandos${mdraft.AI_CLOUD_GROUP_MESSAGES === 'true' ? ', inclusive nos que leem a conversa do grupo' : ''}.</div>`
     : swap ? `<div class="gd-msg note">Ao salvar, o bot passa a usar <b>${esc(mdraft.AI_MODEL)}</b>, que leva uns 10 a 30 s para subir na GPU.</div>` : '';
   setHTML($('md-foot'), `${msg}<span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="button" class="primary" data-act="save" ${modelChanges().length ? '' : 'disabled'}>Salvar</button>`);
