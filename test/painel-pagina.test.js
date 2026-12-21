@@ -277,6 +277,18 @@ describe('a página do painel', { concurrency: true }, () => {
       await panel.closeDialog('#mdlg');
       check('a linha do texto mostra o modelo e a reserva', await sees('#mod-list', /Claude Opus 5\.5[\s\S]*Anthropic · busca na internet[\s\S]*reserva: modelo/), await panel.text('#mod-list'));
 
+      // o Vídeo: um modelo da internet, com o modo do ComfyUI (rápido ou qualidade) de reserva
+      await panel.openDialog('#mod-list [data-task=VIDEO_FAST_MODE] [data-act=open]', '#mdlg');
+      check('o Vídeo lista os modelos de vídeo do serviço', /Rápido[\s\S]*Minha IA[\s\S]*grok-imagine-video-1\.5/.test(await panel.text('#md-list')), await panel.text('#md-list'));
+      await click('#md-list input[value="internet:minha-ia/grok-imagine-video-1.5"]');
+      const reserve = await page.$eval('#md-cloud select[data-cloud=VIDEO_FAST_MODE]', (el) => el.selectedOptions[0].textContent).catch(() => null);
+      check('a reserva é o modo do ComfyUI', reserve === 'Rápido', await panel.text('#md-cloud'));
+      check('antes de salvar, diz quem passa a fazer o vídeo', /o !Video passa a ser feito pelo grok-imagine-video-1\.5/.test(await panel.text('#md-foot')), await panel.text('#md-foot'));
+      await click('#md-foot [data-act=save]');
+      check('salva o modelo de vídeo', await waitFor(async () => (await values()).VIDEO_CLOUD_MODEL === 'minha-ia/grok-imagine-video-1.5', 6000), await values());
+      await panel.closeDialog('#mdlg');
+      check('a linha do Vídeo mostra o modelo e a reserva', await sees('#mod-list', /grok-imagine-video-1\.5[\s\S]*Minha IA[\s\S]*reserva: Rápido/), await panel.text('#mod-list'));
+
       await bot.ask('!piada', { until: /Resposta da internet/ });
       await panel.open('agora');
       check('Agora: quem respondeu e quanto custou', await sees('#card-ia', /claude-opus-5-5[\s\S]*na internet[\s\S]*US\$/), await panel.text('#card-ia'));

@@ -33,12 +33,23 @@ const MEDIA_TASKS = {
     kind: 'music', key: 'MUSIC_CLOUD_MODEL', unit: 'música', what: 'de música', doing: 'cantando', does: 'canta',
     saves: 'o !Musica passa a ser cantado pelo', hint: 'O Gemini também compõe, com o Lyria.',
   },
+  // o vídeo é cobrado por segundo: o preço aparece para a duração escolhida
+  VIDEO_FAST_MODE: {
+    kind: 'video', key: 'VIDEO_CLOUD_MODEL', unit: 'vídeo', perSecond: true, what: 'de vídeo', doing: 'filmando', does: 'faz o vídeo',
+    saves: 'o !Video passa a ser feito pelo', hint: 'O Gemini (Omni) e o Grok também fazem vídeo, com som.',
+  },
+  VIDEO_PHOTO_MODEL: {
+    kind: 'videoPhoto', key: 'VIDEO_PHOTO_CLOUD_MODEL', unit: 'vídeo', perSecond: true, what: 'de vídeo com foto', doing: 'animando a foto', does: 'anima a foto',
+    saves: 'o !Video com foto passa a ser feito pelo', after: ', e a foto vai para o serviço', hint: 'O Gemini (Omni) e o Grok também animam fotos, com som.',
+  },
 };
 const MKEYS = ['AI_MODEL', ...CLOUD_KEYS, ...Object.values(MEDIA_TASKS).map((t) => t.key), 'AI_CLOUD_PHOTOS', 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL', ...Object.keys(TASK_OPTS)];
 const VIDEO_SPEED = [
   { value: 'true', label: 'Rápido', help: '4 passos, ~1 min a cada 5 s' },
   { value: 'false', label: 'Qualidade', help: '20 passos, ~7 min a cada 5 s' },
 ];
+/** Os modelos (ou modos) do ComfyUI de uma tarefa: o do Vídeo é o modo rápido ou HQ. */
+const localChoices = (key) => (key === 'VIDEO_FAST_MODE' ? VIDEO_SPEED : mods.choices[key] || []);
 // uma linha da lista por tarefa; as opções de cada uma ficam na gaveta (#mdlg)
 const MODEL_TASKS = {
   AI_MODEL: { icon: 'sparkles', name: 'Texto', use: 'Todos os comandos de IA', title: 'Modelo de texto', note: 'Ao salvar com a fila da GPU vazia, o bot já carrega o novo modelo.' },
@@ -86,13 +97,19 @@ function priceText(price) {
   return price[0] || price[1] ? `${usd((1200 * price[0] + 1000 * price[1]) / 1e4)} a cada 100 respostas` : 'sem custo';
 }
 
-const mediaPriceText = (price, unit) => (price === null || price === undefined ? 'preço pelo uso' : price ? `${usd(price)} por ${unit}` : 'sem custo');
+/** O preço de uma imagem, música ou vídeo (o do vídeo é por segundo: aparece o de um vídeo da duração escolhida). */
+function mediaPriceText(price, t) {
+  if (price === null || price === undefined) return 'preço pelo uso';
+  if (!price) return 'sem custo';
+  const sec = Number(mods.values.VIDEO_DURATION_SEC) || 5;
+  return t.perSecond ? `${usd(price * sec)} por vídeo de ${sec} s` : `${usd(price)} por ${t.unit}`;
+}
 /** Os modelos de imagem ou de música de cada serviço conectado. */
 const mediaOptions = (task) => {
   const t = MEDIA_TASKS[task];
   return services().flatMap((s) => ((s.media && s.media[t.kind] && s.media[t.kind].models) || []).map((m) => ({
-    value: `${CLOUD}${s.id}/${m.id}`, label: m.name, service: s.name, find: m.id, price: mediaPriceText(m.price, t.unit), photo: m.photo,
-    sub: cap([mediaPriceText(m.price, t.unit), t.photos && !m.photo && 'não edita foto', m.note].filter(Boolean).join(' · ')), title: m.id,
+    value: `${CLOUD}${s.id}/${m.id}`, label: m.name, service: s.name, find: m.id, price: mediaPriceText(m.price, t), photo: m.photo,
+    sub: cap([mediaPriceText(m.price, t), t.photos && !m.photo && 'não edita foto', m.note].filter(Boolean).join(' · ')), title: m.id,
   })));
 };
 /** Os modelos da internet de uma tarefa. */
@@ -128,7 +145,7 @@ function modelOptions(key) {
       sub: cap([m.context && `contexto de ${Math.round(m.context / 1024)} mil tokens`, m.reasoning && 'raciocina', m.vision && 'vê imagens'].filter(Boolean).join(' · ')),
     }));
     list.push(...cloudOptions(key));
-  } else list = [...(key === 'VIDEO_FAST_MODE' ? VIDEO_SPEED : mods.choices[key]).map((c) => ({ value: c.value, label: c.label, sub: cap(c.help) })), ...cloudOptions(key)];
+  } else list = [...localChoices(key).map((c) => ({ value: c.value, label: c.label, sub: cap(c.help) })), ...cloudOptions(key)];
   const out = modelPins(key).filter((v) => !list.some((o) => o.value === v));
   const why = (v) => (v.startsWith(CLOUD) ? 'Não está na lista do serviço' : key !== 'AI_MODEL' ? 'Valor do .env, fora da lista' : mods.text.ok ? 'Não está no servidor de IA' : 'Não consegui ler os modelos do servidor');
   return [...out.map((v) => ({ value: v, label: v.startsWith(CLOUD) ? v.slice(CLOUD.length) : v, sub: why(v), bad: true })), ...list];
@@ -170,7 +187,7 @@ function noSearchWhy() {
   return saved && st && st.search && !st.search.ready ? `a busca falhou: ${st.search.why}` : '';
 }
 
-const localLabel = (key, value) => ((mods.choices[key] || []).find((c) => c.value === value) || { label: value || 'nenhuma' }).label;
+const localLabel = (key, value) => (localChoices(key).find((c) => c.value === value) || { label: value || 'nenhuma' }).label;
 
 /** Com um modelo da internet em uso, a linha da tarefa diz de onde ele é, se busca na internet (texto), a reserva e se ele parou. */
 function cloudSub(key, o) {
@@ -324,8 +341,8 @@ function searchOpt(toggle) {
 /** "(texto US$ 1,20, imagem US$ 0,40)", quando já houve gasto com imagem. */
 function spentSplit() {
   const by = mods.cloud.spentByKind || {};
-  const parts = [['texto', by.text], ['imagem', by.image], ['música', by.music]].filter(([, v]) => v);
-  return by.image || by.music ? ` (${parts.map(([name, v]) => `${name} ${usd(v)}`).join(', ')})` : '';
+  const parts = [['texto', by.text], ['imagem', by.image], ['música', by.music], ['vídeo', by.video]].filter(([, v]) => v);
+  return by.image || by.music || by.video ? ` (${parts.map(([name, v]) => `${name} ${usd(v)}`).join(', ')})` : '';
 }
 
 /** Os ajustes de quando um modelo da internet está escolhido. */
@@ -340,7 +357,7 @@ function renderCloudOpts() {
   const row = (key, name, help, control) => `<div class="option"><div class="text"><b>${name}</b><div class="muted small">${help}</div>${key === md.key ? '' : `<div class="source muted">${sourceText(key, mods.options)}</div>`}</div>${control}</div>`;
   const toggle = (key, name, help) => (!hasOpt(key) ? '' : row(key, name, help, `<label class="switch"><input type="checkbox" data-cloud="${key}" aria-label="${name}" ${mdraft[key] === 'true' ? 'checked' : ''}><span></span></label>`));
   const media = MEDIA_TASKS[md.key];
-  const limit = row('AI_CLOUD_LIMIT_USD', 'Limite de gasto por mês', `Vale para o texto, a imagem e a música. Já foram ${usd(mods.cloud.spent)} neste mês${spentSplit()}, pela estimativa do bot. No limite, ${media ? `o ComfyUI ${media.does}` : 'a IA local responde'}.`,
+  const limit = row('AI_CLOUD_LIMIT_USD', 'Limite de gasto por mês', `Vale para o texto, a imagem, a música e o vídeo. Já foram ${usd(mods.cloud.spent)} neste mês${spentSplit()}, pela estimativa do bot. No limite, ${media ? `o ComfyUI ${media.does}` : 'a IA local responde'}.`,
     `<span class="num-unit"><span>US$</span><input type="number" data-cloud="AI_CLOUD_LIMIT_USD" min="1" max="1000" step="1" value="${esc(mdraft.AI_CLOUD_LIMIT_USD)}" aria-label="Limite de gasto por mês, em dólares"></span>`);
   if (media) {
     const picked = on && mediaOptions(md.key).find((o) => o.value === CLOUD + mdraft[ck]);
@@ -348,7 +365,7 @@ function renderCloudOpts() {
       : toggle('AI_CLOUD_PHOTOS', 'Mandar fotos ao serviço', 'No !Meme com foto, a foto vai para o serviço editar. Desligado, o meme com foto fica no ComfyUI.');
     box.innerHTML = !on ? '' : `<div class="mp-opts"><div class="mp-sec">Na internet</div>${limit}${photos}` +
       row(md.key, 'Reserva', `O modelo do ComfyUI que ${media.does} quando o da internet falha ou recusa o pedido.`,
-        `<select data-cloud="${md.key}" aria-label="Modelo reserva">${mods.choices[md.key].map((c) => `<option value="${esc(c.value)}" ${c.value === mdraft[md.key] ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select>`) + '</div>';
+        `<select data-cloud="${md.key}" aria-label="Modelo reserva">${localChoices(md.key).map((c) => `<option value="${esc(c.value)}" ${c.value === mdraft[md.key] ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select>`) + '</div>';
     return;
   }
   const local = [...new Set([mdraft.AI_MODEL, ...mods.text.models.map((m) => m.id)])].filter(Boolean);
@@ -399,7 +416,7 @@ function syncModelDlg() {
   const made = media && ck && mdraft[ck] && pickOf(md.key, mdraft) !== pickOf(md.key, mods.values)
     ? modelOptions(md.key).find((o) => o.value === pickOf(md.key, mdraft)) : null;
   const msg = md.msg ? `<div class="gd-msg ${md.err ? 'err' : ''}" role="status">${esc(md.msg)}</div>`
-    : made ? `<div class="gd-msg note">Ao salvar, ${media.saves} <b>${esc(made.label)}</b>${media.photos && made.photo !== false && mdraft.AI_CLOUD_PHOTOS === 'true' ? ', inclusive com foto' : ''}. O ComfyUI fica de reserva.</div>`
+    : made ? `<div class="gd-msg note">Ao salvar, ${media.saves} <b>${esc(made.label)}</b>${media.photos && made.photo !== false && mdraft.AI_CLOUD_PHOTOS === 'true' ? ', inclusive com foto' : ''}${media.after || ''}. O ComfyUI fica de reserva.</div>`
     : cloud ? `<div class="gd-msg note">Ao salvar, o bot faz um teste rápido e passa a usar o <b>${esc(cloud.label)}</b> em todos os comandos${mdraft.AI_CLOUD_GROUP_MESSAGES === 'true' ? ', inclusive nos que leem a conversa do grupo' : ''}.</div>`
     : swap ? `<div class="gd-msg note">Ao salvar, o bot passa a usar <b>${esc(mdraft.AI_MODEL)}</b>, que leva uns 10 a 30 s para subir na GPU.</div>` : '';
   setHTML($('md-foot'), `${msg}<span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="button" class="primary" data-act="save" ${modelChanges().length ? '' : 'disabled'}>Salvar</button>`);

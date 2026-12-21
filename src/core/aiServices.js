@@ -7,8 +7,9 @@
  * data/ia-servicos.json. Conectar não manda nada para o serviço: quem liga é a escolha do modelo
  * (AI_CLOUD_MODEL = "serviço/modelo"). Quem decide quando usar é o services/ai.js.
  *
- * Alguns serviços também desenham e compõem (media.image e media.music no driver): a escolha é o IMAGE_CLOUD_MODEL
- * e o MUSIC_CLOUD_MODEL, e quem usa é o media/cloudImage.js e o media/cloudMusic.js.
+ * Alguns serviços também desenham, compõem e fazem vídeo (media.image, media.music e media.video no driver): a escolha
+ * é o IMAGE_CLOUD_MODEL, o MUSIC_CLOUD_MODEL, o VIDEO_CLOUD_MODEL e o VIDEO_PHOTO_CLOUD_MODEL, e quem usa é o
+ * media/cloudImage.js, o media/cloudMusic.js e o media/cloudVideo.js.
  *
  * A chave vem do painel ou do .env e só sai daqui para o próprio serviço: list() nunca a devolve.
  */
@@ -169,19 +170,28 @@ async function models(id) {
 }
 
 // O que cada tipo de mídia é: o verbo e o nome para as mensagens, a opção do painel (field em config.ai) e quanto
-// esperar (há modelo que leva uns 2 min numa imagem caprichada, e mais numa música)
+// esperar (há modelo que leva uns 2 min numa imagem caprichada, e mais numa música ou num vídeo).
+// source: o tipo usa a lista de outro, só com os modelos que aceitam foto (o vídeo com foto vem da lista de vídeo).
 const KINDS = {
   image: { does: 'desenha', what: 'de imagem', label: 'Imagem', setting: 'IMAGE_CLOUD_MODEL', field: 'cloudImageModel', timeout: 180000 },
   music: { does: 'compõe', what: 'de música', label: 'Música', setting: 'MUSIC_CLOUD_MODEL', field: 'cloudMusicModel', timeout: 300000 },
+  video: { does: 'faz vídeo', what: 'de vídeo', label: 'Vídeo', setting: 'VIDEO_CLOUD_MODEL', field: 'cloudVideoModel', timeout: 900000 },
+  videoPhoto: { source: 'video', does: 'anima foto', what: 'de vídeo com foto', label: 'Vídeo com foto', setting: 'VIDEO_PHOTO_CLOUD_MODEL', field: 'cloudVideoPhotoModel', timeout: 900000 },
 };
-const makes = (def, kind) => Boolean(def.driver.media && def.driver.media[kind]);
-const forgetMedia = (id) => Object.keys(KINDS).forEach((kind) => mediaLists.delete(`${kind}:${id}`));
+const sourceOf = (kind) => KINDS[kind].source || kind;
+const LISTED = Object.keys(KINDS).filter((kind) => !KINDS[kind].source); // os tipos com lista própria
+const makes = (def, kind) => Boolean(def.driver.media && def.driver.media[sourceOf(kind)]);
+const forgetMedia = (id) => LISTED.forEach((kind) => mediaLists.delete(`${kind}:${id}`));
 
 /**
  * Os modelos de um tipo de mídia (kind: image, music) de um serviço: { models, error }, com o preço de cada
  * (null: depende do uso). Se a busca falhar, vale a última lista. Nunca lança.
  */
 async function mediaModels(kind, id) {
+  if (KINDS[kind].source) {
+    const all = await mediaModels(KINDS[kind].source, id);
+    return { ...all, models: all.models.filter((m) => m.photo) };
+  }
   const def = info(id);
   const key = keyOf(def);
   if (!makes(def, kind) || !connected(def)) return { models: [], error: null };
@@ -222,7 +232,7 @@ async function connect(id, text) {
   keep(def, key, found);
   forgetMedia(id);
   resume(id);
-  for (const kind of Object.keys(KINDS)) mediaModels(kind, id); // já para a aba Conectores dizer o que mais ele faz
+  for (const kind of LISTED) mediaModels(kind, id); // já para a aba Conectores dizer o que mais ele faz
   return found.length;
 }
 
@@ -376,7 +386,7 @@ function list() {
       search: hasSearch(def),
       models: lists.has(def.id) ? lists.get(def.id).models.length : null,
       // quantos modelos de imagem e de música (null: a lista ainda não veio)
-      media: Object.fromEntries(Object.keys(KINDS).map((kind) => {
+      media: Object.fromEntries(LISTED.map((kind) => {
         const seen = mediaLists.get(`${kind}:${def.id}`);
         return [kind, !makes(def, kind) ? 0 : seen ? seen.models.length : null];
       })),
@@ -409,7 +419,7 @@ const mediaRef = (kind) => config.ai[KINDS[kind].field] || '';
 function mediaReady(kind, ref = mediaRef(kind)) {
   const target = parse(ref);
   if (!target || mediaWhy(kind, target)) return null;
-  const seen = mediaLists.get(`${kind}:${target.service}`);
+  const seen = mediaLists.get(`${sourceOf(kind)}:${target.service}`);
   const known = seen && seen.models.find((m) => m.id === target.model);
   return { ...target, photo: known ? known.photo : true };
 }
@@ -424,8 +434,8 @@ function mediaStatus(kind, ref = mediaRef(kind)) {
 }
 
 /**
- * Faz a mídia. request: o que o driver pede (imagem: { prompt, photo, aspect }; música: { prompt }).
- * Devolve { data, mime, cost, name }. Falhou? Lança CloudError e, conforme o motivo, deixa aquele tipo de mídia do
+ * Faz a mídia. request: o que o driver pede (imagem: { prompt, photo, aspect }; música: { prompt };
+ * vídeo: { prompt, photo, aspect, seconds }). Devolve { data, mime, cost, name }. Falhou? Lança CloudError e, conforme o motivo, deixa aquele tipo de mídia do
  * serviço em pausa (a chave e o saldo valem para tudo, o texto também).
  */
 async function makeMedia(kind, { service, model }, request) {
@@ -433,14 +443,14 @@ async function makeMedia(kind, { service, model }, request) {
   const key = keyOf(def);
   const slot = `${kind}:${service}`;
   try {
-    const answer = await def.driver.media[kind].make({ url: def.url, key, model, ...request, signal: AbortSignal.timeout(KINDS[kind].timeout) });
-    const cost = typeof answer.cost === 'number' ? answer.cost : def.free ? 0 : prices.mediaCost(kind, service, model, answer.usage);
-    note(service, cost, null, kind);
+    const answer = await def.driver.media[sourceOf(kind)].make({ url: def.url, key, model, ...request, signal: AbortSignal.timeout(KINDS[kind].timeout) });
+    const cost = typeof answer.cost === 'number' ? answer.cost : def.free ? 0 : prices.mediaCost(sourceOf(kind), service, model, answer.usage);
+    note(service, cost, null, sourceOf(kind));
     mediaPaused.delete(slot);
     return { data: answer.data, mime: answer.mime || null, cost, name: def.name };
   } catch (err) {
     const why = err instanceof CloudError ? err : cloudError('params', err.message);
-    note(service, 0, why.message, kind);
+    note(service, 0, why.message, sourceOf(kind));
     if (PAUSE_MS[why.kind]) mediaPaused.set(slot, { until: Date.now() + PAUSE_MS[why.kind], why: why.message });
     if (KEY_PAUSE.includes(why.kind)) {
       paused.set(service, Date.now() + PAUSE_MS[why.kind]);

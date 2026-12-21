@@ -81,4 +81,4 @@ async function make({ found = null, prompt, outputPath, photoPath = null, model 
   return ai.onGpu(() => meme.generateMemeImage({ prompt, outputPath, imagePath: photoPath, model, square }));
 }
 
-module.exports = { make, target };
+module.exports = { make, photoOf, target };

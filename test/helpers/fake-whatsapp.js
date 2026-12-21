@@ -126,4 +126,7 @@ require(path.join(root, 'src/media/musica')).generateSongAudio = async () => {
   tell({ gen: 'musica' });
   return tempFile(`musica-${Date.now()}.mp3`);
 };
-require(path.join(root, 'src/media/video')).generateVideo = async () => ({ videoPath: tempFile(`video-${Date.now()}.mp4`), fastMode: true, elapsedSec: 5 });
+require(path.join(root, 'src/media/video')).generateVideo = async ({ imagePath, durationSec }) => {
+  tell({ gen: 'video', withPhoto: Boolean(imagePath), durationSec });
+  return { videoPath: tempFile(`video-${Date.now()}.mp4`), fastMode: true, elapsedSec: 5 };
+};

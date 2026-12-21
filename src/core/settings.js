@@ -227,6 +227,19 @@ const DEFS = {
       c.ai.cloudMusicModel = v;
     },
   },
+  // "serviço/modelo" que faz o !Video, e o que faz o !Video com foto (core/aiServices.js); vazio = só o ComfyUI
+  VIDEO_CLOUD_MODEL: {
+    build: (raw) => String(raw || '').trim(),
+    assign: (c, v) => {
+      c.ai.cloudVideoModel = v;
+    },
+  },
+  VIDEO_PHOTO_CLOUD_MODEL: {
+    build: (raw) => String(raw || '').trim(),
+    assign: (c, v) => {
+      c.ai.cloudVideoPhotoModel = v;
+    },
+  },
   // as fotos (!Meme com foto) também vão para o serviço da internet?
   AI_CLOUD_PHOTOS: {
     build: (raw) => bool(raw, true),

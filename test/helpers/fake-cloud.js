@@ -3,6 +3,7 @@
  * Os serviços de IA da internet, de mentira: a Anthropic, a OpenAI, o Gemini e um serviço qualquer no formato
  * da OpenAI, no mesmo servidor. `reply` decide a resposta e `fail` o defeito; `calls` guarda o que o bot mandou.
  * Os três últimos também desenham: devolvem um PNG verde, cada um no seu formato. O Gemini também canta (Lyria): um MP3.
+ * O Gemini (Omni) e o serviço qualquer (no formato do Grok) também fazem vídeo: um MP4, baixado de /armazem.
  */
 const http = require('http');
 const sharp = require('sharp');
@@ -30,6 +31,12 @@ const IMAGE_MODELS = [
   { id: 'empresa/desenho', name: 'Desenho', architecture: { input_modalities: ['text', 'image'], output_modalities: ['image'] } },
   { id: 'empresa/so-texto', name: 'Só texto', architecture: { input_modalities: ['text'], output_modalities: ['image'] } },
   { id: 'empresa/le-imagem', name: 'Lê imagem', architecture: { input_modalities: ['image'], output_modalities: ['text'] } },
+];
+
+// a lista só de vídeo do serviço qualquer (no Grok, GET /video-generation-models)
+const VIDEO_MODELS = [
+  { id: 'grok-imagine-video-1.5', created: 1790000000, input_modalities: ['text', 'image'], output_modalities: ['video'] },
+  { id: 'empresa/so-texto-video', created: 1780000000, input_modalities: ['text'], output_modalities: ['video'] },
 ];
 
 // o erro de cada defeito, como cada serviço escreve o seu: [status, corpo]
@@ -91,6 +98,12 @@ function createCloud() {
     checksList: true, // a lista de modelos do "outro" confere a chave?
     images: [], // { service, path, body }: os pedidos de imagem (body.photo: a foto que veio junto, em bytes)
     songs: [], // { service, path, body }: os pedidos de música
+    videos: [], // { service, path, body }: os pedidos de vídeo (body.photo: a foto, em bytes)
+    polls: 0, // quantas vezes perguntaram se o vídeo ficou pronto
+    downloads: [], // { path, key }: os vídeos baixados do armazém, e a chave que veio junto (deve vir vazia)
+    video: null, // o que o armazém devolve como vídeo (padrão: um MP4)
+    videoEnd: null, // como o vídeo do Grok termina: null (pronto), 'moderacao' (filtrado) ou 'falha' (barrado no meio)
+    videoTicks: 4000000000, // o custo que o Grok informa (US$ 0,40), ou null
     imageCost: 0.04, // o que o "outro" diz que cobrou
     song: null, // o que o Gemini devolve como música (padrão: um MP3)
     rejectStore: false, // o Gemini recusa o campo "store", como um modelo que não o conhece
@@ -100,6 +113,12 @@ function createCloud() {
     for await (const chunk of req) chunks.push(chunk);
     const [service, path] = routeOf(req.url.split('?')[0]);
     const key = req.headers['x-api-key'] || req.headers['x-goog-api-key'] || String(req.headers.authorization || '').replace('Bearer ', '');
+    if (req.url.startsWith('/armazem/')) {
+      // o armazém de arquivos: não pede chave (e não deve receber nenhuma)
+      cloud.downloads.push({ path: req.url, key });
+      res.writeHead(200, { 'Content-Type': 'video/mp4' });
+      return res.end(cloud.video || MP4);
+    }
     const answer = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
@@ -109,6 +128,8 @@ function createCloud() {
     if (!open && key !== KEYS[service]) return answer(...ERRORS.chave[service]);
     if (path === '/models') return answer(200, { data: cloud.models[service], has_more: false, first_id: null, last_id: null });
     if (path === '/images/models' && service === 'outro') return answer(200, { data: IMAGE_MODELS });
+    if (path === '/video-generation-models' && service === 'outro') return answer(200, { models: VIDEO_MODELS });
+    if (req.method === 'GET' && (path.startsWith('/videos/') || path.startsWith('/files/'))) return videoStatus(cloud, { service, path, req, res, answer });
     if (MEDIA_PATHS[service] && MEDIA_PATHS[service].includes(path)) return makeMedia(cloud, { service, path, req, raw: Buffer.concat(chunks), answer });
     const body = JSON.parse(Buffer.concat(chunks));
     cloud.calls.push({ service, path, key, body });
@@ -122,7 +143,7 @@ function createCloud() {
 }
 
 // ===== Imagem e música =====
-const MEDIA_PATHS = { openai: ['/images/generations', '/images/edits'], gemini: ['/interactions'], outro: ['/images'] };
+const MEDIA_PATHS = { openai: ['/images/generations', '/images/edits'], gemini: ['/interactions'], outro: ['/images', '/videos/generations'] };
 
 /** Lê um multipart/form-data simples (o /images/edits da OpenAI): os campos de texto e o arquivo da foto. */
 function readForm(raw, type) {
@@ -142,22 +163,48 @@ function readForm(raw, type) {
 /** A foto que veio no pedido, em bytes, no formato de cada serviço. */
 function photoIn(service, body) {
   if (service === 'gemini') return Array.isArray(body.input) ? Buffer.from(body.input.find((p) => p.type === 'image').data, 'base64') : null;
+  if (service === 'outro' && body.image) return Buffer.from(body.image.url.split(',')[1], 'base64');
   if (service === 'outro') return body.input_references ? Buffer.from(body.input_references[0].image_url.url.split(',')[1], 'base64') : null;
   return body.photo;
 }
 
 const MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(4096, 1)]);
+const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(8192, 2)]);
+
+/**
+ * Perguntas sobre o vídeo: no Grok, GET /videos/{id}; no Gemini, GET /files/{id} e o download, que redireciona para o
+ * armazém. Na primeira pergunta, ainda não ficou pronto.
+ */
+function videoStatus(cloud, { service, path, req, res, answer }) {
+  const host = `http://${req.headers.host}`;
+  if (service === 'gemini' && path.endsWith(':download')) {
+    res.writeHead(302, { Location: `/armazem/${path.split('/')[2].replace(':download', '')}.mp4` });
+    return res.end();
+  }
+  const ready = ++cloud.polls % 2 === 0;
+  if (service === 'gemini') return answer(200, { name: `files/${path.split('/')[2]}`, mimeType: 'video/mp4', state: ready ? 'ACTIVE' : 'PROCESSING' });
+  if (!ready) return answer(200, { status: 'pending', progress: 40 });
+  if (cloud.videoEnd === 'falha') return answer(200, { status: 'failed', error: { code: 'invalid_argument', message: 'Content blocked by moderation' } });
+  return answer(200, {
+    status: 'done', model: 'grok-imagine-video-1.5',
+    video: { url: `${host}/armazem/${path.split('/')[2]}.mp4`, duration: 5, respect_moderation: cloud.videoEnd !== 'moderacao' },
+    ...(cloud.videoTicks ? { usage: { cost_in_usd_ticks: cloud.videoTicks } } : {}),
+  });
+}
 
 async function makeMedia(cloud, { service, path, req, raw, answer }) {
   const multipart = /multipart\/form-data/.test(req.headers['content-type']);
   const body = multipart ? readForm(raw, req.headers['content-type']) : JSON.parse(raw);
   const music = /^lyria/.test(body.model);
-  (music ? cloud.songs : cloud.images).push({ service, path, body: music ? body : { ...body, photo: photoIn(service, body) }, multipart });
+  const video = path === '/videos/generations' || /omni/.test(body.model);
+  (music ? cloud.songs : video ? cloud.videos : cloud.images).push({ service, path, body: music ? body : { ...body, photo: photoIn(service, body) }, multipart });
   if (service === 'gemini' && cloud.rejectStore && 'store' in body) return answer(400, { error: { code: 400, message: 'Invalid JSON payload received. Unknown name "store": Cannot find field.', status: 'INVALID_ARGUMENT' } });
   const problem = cloud.fail && cloud.fail(service, body);
   if (problem === 'queda') return req.socket.destroy();
   if (problem) return answer(...ERRORS[problem][service]);
   if (music) return answer(200, { id: 'i2', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: '[Verse] ...' }, { type: 'audio', mime_type: 'audio/mpeg', data: (cloud.song || MP3).toString('base64') }] }] });
+  if (video && service === 'gemini') return answer(200, { id: 'i3', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'video', mime_type: 'video/mp4', uri: `https://generativelanguage.googleapis.com/v1beta/files/vid${cloud.videos.length}:download?alt=media` }] }] });
+  if (video) return answer(200, { request_id: `req${cloud.videos.length}` });
   const png = (cloud.png ||= await sharp({ create: { width: 512, height: 512, channels: 3, background: '#2a6' } }).png().toBuffer()).toString('base64');
   if (service === 'gemini') return answer(200, { id: 'i1', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'pronto' }, { type: 'image', mime_type: 'image/png', data: png }] }] });
   if (service === 'outro') return answer(200, { created: 1, data: [{ b64_json: png }], usage: { cost: cloud.imageCost } });
