@@ -19,7 +19,7 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
 
 | Comando | Quem usa | O que faz |
 |---|---|---|
-| `!Pesquisa <pergunta>` | Todos | A IA local pesquisa e responde no grupo |
+| `!Pesquisa <pergunta>` | Todos | A IA local responde no grupo. Com serviços ligados na aba [Conectores](#painel), ela consulta antes: primeiro o serviço que serve para a pergunta (tempo, voos, hotéis...), depois a busca na internet, e a resposta diz de onde veio. Sem eles, ou se não trouxerem a resposta, usa a memória: consulta a si mesma 3 vezes, em separado, e só afirma os fatos em que as três concordam; no resto, diz que não tem certeza |
 | `!Resumo` | Todos | Resumão do dia em tom engraçado, com zoeira leve dos envolvidos (usa as últimas `RESUMO_MAX_MESSAGES` mensagens de hoje) |
 | `!Meta [jogo]` | Todos | **Top 5 do momento** (tier, build e loadout code) — via MetaRadar; enviado em **cards separados** (🥇–5º), uma mensagem por arma. Jogos: `warzone` (padrão), `mw4`, `bo7` — ex.: `!Meta mw4` |
 | `!Arma <nome> [jogo]` | Todos | **Build de uma arma** (ex.: `!Arma axion`, `!Arma kg7 mw4`); `!Arma` sem nome = top 5 (mesmos cards do `!Meta`) |
@@ -31,7 +31,7 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
 | `!Dolar` | Todos | Cotação atual do dólar, euro e bitcoin em reais (aceita `!dólar`) — AwesomeAPI (**grátis, não consome cota**) |
 | `!Zoa @pessoa` | Todos | Zoa individual do dia: as mensagens daquela pessoa hoje, resumidas com carinho (e maldade) — IA local (**consome cota**); aceita `@menção` ou só o nome (com/sem acento); `!Zoar` também funciona |
 | `!10seg` | Todos | **Jogo**: quem responder primeiro em 10s **paga a rodada** 🍻 — sem IA (**não consome cota**) |
-| `!Quiz [tema]` | Todos | **Jogo**: o bot lança uma pergunta (IA local); 1º a responder certo leva a coroa 🤴 — cota gasta **só na geração da pergunta** |
+| `!Quiz [tema]` | Todos | **Jogo**: o bot lança uma pergunta (IA local, que confere a própria pergunta sem ver a resposta e troca as que não batem); 1º a responder certo leva a coroa 🤴 — cota gasta **só na geração da pergunta** |
 | `!Votação <tema>` | Todos | **Votação do grupo**: abre uma votação; o grupo vota com `!vote sim` / `!vote não` e o bot apura com veredito engraçado — sem IA (**não consome cota**) |
 | `!Impostor` | Todos | **Jogo**: sorteia uma frase real dita hoje no grupo e quem adivinhar o autor primeiro ganha ponto (`!Impostor placar` mostra o ranking) — sem IA (**não consome cota**). Vale marcar a pessoa ou escrever o nome (inteiro ou uma parte, mesmo no meio da frase); chutar várias pessoas na mesma mensagem não vale |
 | `!Duelo @a @b` | Todos | **Duelo**: a IA julga quem venceu a discussão de hoje entre os 2 lutadores (mencione os dois), com veredito escrito e zoação do perdedor — IA local (**consome cota**) |
@@ -176,7 +176,8 @@ Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. As abas fi
 - **Jogos:** os jogos rolando agora em cada grupo (tempo que falta, votos, a resposta do quiz), com **Encerrar** (o bot manda o resultado no grupo, como no fim do tempo), e quanto tempo cada jogo dura.
 - **Modelos:** uma linha por tarefa (texto, imagem, música, vídeo e vídeo com foto) com o modelo em uso e se o de texto está na GPU. Clique numa tarefa para trocar o modelo: o de texto vem da lista do servidor de IA e, com mais de 8, ela ganha busca e fica separada por família (qwen, llama, gemma…). Na mesma gaveta ficam os ajustes da tarefa: formato do `!Meme`, duração da música, formato e duração do vídeo. Abaixo, os da IA de texto: temperatura, raciocínio, teto de tokens, tempo máximo esperando a IA e recarga depois de mídia. Ao trocar o modelo de texto com a fila vazia, o bot já o carrega na GPU.
 - **Avisos:** o painel confere a cada 20 s o servidor de IA, o ComfyUI, o WhatsApp, o Telegram (se ligado) e a fila da GPU (um pedido preso por mais de 20 min). Quando algo cai, e quando volta, avisa no WhatsApp (no chat do próprio bot ou no privado dos admins: `ALERT_WHATSAPP`), no privado dos admins do Telegram (`ALERT_TELEGRAM`), na central de notificações do Mac (`ALERT_MAC`), no navegador (se você ligar) e numa faixa vermelha no topo de todas as abas. Tem um botão de aviso de teste e as últimas 50 ocorrências, em `data/painel-avisos.json`.
-- **Prompts:** o texto de cada comando de IA (!Pesquisa, !Resumo, !Zoa, !Piada, !Meme, !Musica, !Video…). O **Testar** manda o texto, mesmo sem salvar, com uma mensagem de exemplo, para o modelo que você escolher; o teste entra na fila da GPU e não gasta a cota de ninguém. Nos prompts cuja resposta o bot lê em JSON (!Quiz, !Meme, !Musica, !Video com foto), o painel não deixa salvar sem os campos que o comando lê, e o teste avisa se a resposta veio fora do formato. As regras de segurança contra prompt injection entram sempre e não aparecem ali.
+- **Prompts:** a **Persona do bot** e a tarefa de cada comando de IA. A persona é o jeito do bot falar, escrita uma vez só: ela entra antes do prompt dos comandos que conversam com o grupo (!Pesquisa, !Resumo, !Zoa, !Duelo, !Decisão, !Piada, !Horóscopo, !Receita, !Drink, !Meme e !Figurinha), e o prompt de cada um diz só o que fazer e em que formato. Os técnicos (!Traduza, !Melhora, !Quiz, !Musica e !Video) não usam a persona. O **Testar** manda o texto, mesmo sem salvar, com uma mensagem de exemplo, para o modelo que você escolher; o teste entra na fila da GPU e não gasta a cota de ninguém. Nos prompts cuja resposta o bot lê em JSON (!Quiz, !Meme, !Musica, !Video com foto), o painel não deixa salvar sem os campos que o comando lê, e o teste avisa se a resposta veio fora do formato. As regras de segurança contra prompt injection entram sempre e não aparecem ali.
+- **Conectores:** serviços da internet que o bot consulta para responder melhor. O [Firecrawl](https://www.firecrawl.dev), a busca do `!Pesquisa`, já vem na lista; os outros entram no botão **Adicionar serviço** ([como funciona](#adicionar-um-serviço-mcp)). Cada um tem liga/desliga, a chave de acesso, os grupos em que vale, o consumo do mês e um teste que mostra o que a busca achou. **Todos começam desligados**, e antes de ligar o painel mostra o que sai do bot: no Firecrawl, só o texto da pergunta, sem o nome de quem perguntou, sem o grupo e sem menções ou telefones. A chave fica em `data/conectores.json` (ou no `.env`, em `FIRECRAWL_API_KEY`) e o painel nunca a mostra de volta. Se um serviço falhar ou os créditos acabarem, o bot procura a resposta de outro jeito e o motivo aparece nesta aba.
 
 O que você muda no painel vale na hora, sem reiniciar o bot, e fica em `data/painel.json` (opções) e `data/painel-prompts.json` (prompts), por cima do `.env` e do padrão do código. Cada opção e cada prompt mostram de onde vem o valor; "voltar ao .env" ou "restaurar o padrão" apagam o valor do painel. Na partida, o terminal avisa o que está vindo do painel.
 
@@ -244,6 +245,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `MAX_PENDING_PER_PERSON` | `1` | Pedidos de IA na fila ao mesmo tempo por pessoa (admin sem limite) |
 | `CHROME_PATH` | *(vazio)* | Navegador do WhatsApp Web. Vazio = Chrome for Testing do Puppeteer (recomendado). Trocar pode exigir escanear o QR de novo |
 | `TELEGRAM_BOT_TOKEN` | *(vazio)* | Token do @BotFather, para o bot atender também no [Telegram](#telegram-opcional). Vazio = desligado |
+| `FIRECRAWL_API_KEY` | *(vazio)* | Chave do [Firecrawl](https://www.firecrawl.dev) para a busca na internet do `!Pesquisa` (também pela aba [Conectores](#painel), onde ela é ligada). Cada busca gasta 2 créditos; o plano grátis tem 1.000 por mês |
 | `PAINEL_PORT` | `3210` | Porta do [painel](#painel) (`0` desliga) |
 | `PAINEL_HOST` | `127.0.0.1` | Onde o painel escuta. `127.0.0.1` = só este Mac; `0.0.0.0` = também pela rede/Tailscale (exige `PAINEL_SENHA`) |
 | `PAINEL_SENHA` | *(vazio)* | Senha do painel. Obrigatória quando `PAINEL_HOST` não é o próprio Mac |
@@ -278,7 +280,8 @@ src/core/                o que os comandos compartilham
   permissions.js         GROUP_COMMANDS; media.js (fotos e arquivos temporários); history.js (mensagens do dia)
   configCheck.js         conferência do .env ao iniciar; housekeeping.js (limpezas)
   settings.js            opções que o painel muda com o bot rodando (data/painel.json por cima do .env)
-  prompts.js             prompts da IA: cada comando registra o seu; o painel edita (data/painel-prompts.json)
+  prompts.js             prompts da IA: a persona do bot e a tarefa de cada comando; o painel edita (data/painel-prompts.json)
+  connectors.js          serviços da internet: liga/desliga, chave, grupos, ferramentas e consumo (data/conectores.json)
   tasks.js               registro de cada pedido para o painel (fila, etapa, tempos, logs); logBuffer.js (logs)
   stats.js               resumo de cada dia para as estatísticas; gallery.js (galeria de mídias)
   serverStats.js         SSD e GPU do servidor de IA por SSH (espaço, velocidade, uso, temperatura), para a aba Agora
@@ -287,13 +290,28 @@ src/core/                o que os comandos compartilham
   historia.js            !Top10 e !QuemDisse a partir do dia gravado por historiaFile.js
   botStatus.js           estado do WhatsApp e do Telegram; dnsCache.js (consultas de DNS simultâneas atrasavam 5 s no Tailscale)
 src/services/            serviços de fora: ai.js (llama-swap), comfyuiClient.js, warzone.js, climaMega.js
+  firecrawl.js           busca na internet (conector); pesquisa.js (a resposta do !Pesquisa: serviços, busca ou memória)
+  mcp.js                 conversa com os serviços MCP adicionados no painel
 src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme
 src/games/               jogos.js (os jogos em andamento em cada conversa) e impostor.js
 src/workflows/           os fluxos do ComfyUI (JSON) que src/media usa
 src/painel/              o painel: server.js (servidor HTTP e API) e pagina.html (a página)
 ```
 
-**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Para mandar mensagem fora do `replyMentioned`, use `deliver(msg, rótulo, fn)`: ele protege o envio no WhatsApp e funciona no Telegram. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample })` e passe `prompts.get(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel.
+**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Para mandar mensagem fora do `replyMentioned`, use `deliver(msg, rótulo, fn)`: ele protege o envio no WhatsApp e funciona no Telegram. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample, persona })` e passe `prompts.system(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel. Com `persona: true`, a persona do bot entra antes dele, e o texto só precisa dizer a tarefa e o formato.
+
+### Adicionar um serviço MCP
+
+MCP é o padrão que os conectores do Claude usam: o serviço publica uma lista de ferramentas ("buscar voos", "previsão por hora") e a IA escolhe qual usar. No painel, em **Conectores → Adicionar serviço**, cole o endereço e, se o serviço pedir, a chave. O bot se conecta, lê as ferramentas e guarda o serviço **desligado**; confira o que está marcado, ligue e salve. O teste da gaveta mostra que ferramenta a IA escolheu, o que ela enviou e o que voltou.
+
+Três que funcionam sem chave (estão no próprio formulário): voos `https://mcp.kiwi.com`, hotéis `https://mcp.trivago.com/mcp` e previsão do tempo `https://demo-weather.sidetrip.ai/mcp`. Mais endereços no [registro oficial](https://registry.modelcontextprotocol.io/).
+
+- **Só consulta:** ferramenta que o serviço marca como "altera alguma coisa" não pode ser ligada. As que não informam vêm desmarcadas.
+- **O que sai do bot:** só os campos que a IA tira da pergunta (cidade, data, termos), sem o nome de quem perguntou, sem o grupo e sem menções, telefones ou e-mails. A resposta do serviço entra só como dado: a IA é orientada a ignorar ordens escritas nela, e quem escreve a resposta final não tem acesso às ferramentas.
+- **Limites:** 30 ferramentas ligadas ao mesmo tempo, somando os serviços (com mais, a IA local erra a escolha), e 4 consultas por pergunta.
+- **Não funciona:** serviço que pede login na tela (OAuth, como Gmail e Notion) ou que roda como programa no computador (stdio).
+
+**Criar um conector no código:** faça um arquivo em `src/services/` com `connectors.define(id, { name, site, help, sends, usedBy, env, actions })` (`src/core/connectors.js`) e carregue-o no serviço que o usa. Cada ação recebe `(dados, { key })` e devolve `{ data, cost }`. Quem usa pergunta `connectors.available(id, conversa)` antes de `connectors.call(id, ação, dados)`. O cartão na aba Conectores (liga/desliga, chave, grupos, consumo e último erro) aparece sozinho. Em `sends`, escreva o que sai do bot: é o texto que o painel mostra antes de ligar.
 
 ## Licença
 
