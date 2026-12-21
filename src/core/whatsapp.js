@@ -1,8 +1,9 @@
 'use strict';
-/** Ajudantes de WhatsApp: guardião da aba (waRun), envio seguro (respostas nunca viram comando), menções, ids e quem é admin. */
+/** Ajudantes das mensagens: entrega no app certo (deliver), envio seguro (respostas nunca viram comando), menções, ids e quem é admin. */
 
 const config = require('../config');
 const settings = require('./settings');
+const { isTelegramId } = require('./ids');
 
 // 🩺 Auto-recuperação da aba do WhatsApp Web (criado em createBot)
 let wa = null;
@@ -12,9 +13,12 @@ function setWa(guard) {
   return guard;
 }
 
-/** Chamada ao WhatsApp que sobrevive à aba morrer (reinicia o cliente e tenta de novo). */
-function waRun(label, fn) {
-  return wa ? wa.run(label, fn) : fn();
+/**
+ * Envio que sobrevive à aba do WhatsApp morrer (reinicia o cliente e tenta de novo). `target` é a
+ * mensagem ou a conversa: as do Telegram vão direto, sem esperar o WhatsApp estar no ar.
+ */
+function deliver(target, label, fn) {
+  return wa && target.platform !== 'telegram' ? wa.run(label, fn) : fn();
 }
 
 /**
@@ -54,14 +58,14 @@ function normName(s) {
 
 /** Envia texto num chat sobrevivendo à aba do WhatsApp reiniciar (waGuard). */
 function sendToChat(chat, text, label = 'enviar mensagem') {
-  return waRun(label, () => chat.sendMessage(text));
+  return deliver(chat, label, () => chat.sendMessage(text));
 }
 
 async function replyWithMention(msg, body) {
   try {
-    await waRun('responder', () => msg.reply(body, undefined, { mentions: [senderId(msg)] }));
+    await deliver(msg, 'responder', () => msg.reply(body, undefined, { mentions: [senderId(msg)] }));
   } catch {
-    await waRun('responder', () => msg.reply(body.replace(/^@\S+\s*/, '')));
+    await deliver(msg, 'responder', () => msg.reply(body.replace(/^@\S+\s*/, '')));
   }
 }
 
@@ -95,6 +99,16 @@ function getMentionedIds(msg) {
     .filter(Boolean);
 }
 
+/** Nome de exibição de uma pessoa, no app de onde veio a mensagem; '' se não der para saber. */
+async function contactName(msg, jid) {
+  try {
+    const c = await msg.client.getContactById(jid);
+    return (c && (c.pushname || c.name || c.shortName)) || '';
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Troca as @menções do texto (que chegam como número/LID, ex.: "@5531999...") pelo nome da pessoa.
  * Sem isso a IA recebe só números e inventa quem é a pessoa.
@@ -103,11 +117,7 @@ async function resolveMentionNames(msg, text) {
   let out = String(text || '');
   for (const jid of getMentionedIds(msg)) {
     const num = jid.split('@')[0];
-    let nome = null;
-    try {
-      const c = await msg.client.getContactById(jid);
-      nome = c && (c.pushname || c.name || c.shortName);
-    } catch {}
+    const nome = await contactName(msg, jid);
     if (nome) out = out.replace(new RegExp(`@${num}\\b`, 'g'), nome);
   }
   return out;
@@ -125,9 +135,12 @@ function senderId(msg) {
   return stripDevice(msg.author || msg.from);
 }
 
-/** true se o próprio dono (fromMe) chamou !Grupos — liberado mesmo fora de ALLOWED_GROUPS / DMs. */
+/**
+ * true se o próprio dono chamou !Grupos — liberado mesmo fora de ALLOWED_GROUPS / DMs. No WhatsApp
+ * o dono é o número do bot (fromMe); no Telegram o bot não é uma pessoa: vale quem está em ADMIN_IDS.
+ */
 function isOwnListGroups(msg) {
-  if (!msg.fromMe || !msg.body) return false;
+  if (!msg.body || !(msg.platform === 'telegram' ? isAdmin(msg) : msg.fromMe)) return false;
   const lower = msg.body.trim().toLowerCase();
   return lower === config.listGroupsCommand || lower.startsWith(config.listGroupsCommand + ' ');
 }
@@ -138,7 +151,7 @@ function isOwnListGroups(msg) {
  *        + qualquer JID listado em ADMIN_IDS no .env.
  */
 /**
- * ADMIN_IDS aceita número puro (5511999999999), @c.us ou @lid. Nos grupos em que o WhatsApp
+ * ADMIN_IDS aceita número puro (5511999999999), @c.us, @lid ou, no Telegram, 123456789@tg. Nos grupos em que o WhatsApp
  * identifica as pessoas por @lid, o autor chega como "123...@lid" e não bateria com o número:
  * no 'ready' o bot pergunta ao WhatsApp a outra forma de cada admin e guarda as duas.
  */
@@ -152,10 +165,11 @@ let adminClient = null;
 
 async function resolveAdminIds(client) {
   adminClient = client;
-  if (!adminIds.size || typeof client.getContactLidAndPhone !== 'function') return;
+  const onWhatsapp = [...adminIds].filter((id) => !isTelegramId(id));
+  if (!onWhatsapp.length || typeof client.getContactLidAndPhone !== 'function') return;
   try {
     const before = adminIds.size;
-    const pairs = await client.getContactLidAndPhone([...adminIds]);
+    const pairs = await client.getContactLidAndPhone(onWhatsapp);
     for (const p of pairs || []) {
       if (p && p.lid) adminIds.add(stripDevice(p.lid));
       if (p && p.pn) adminIds.add(stripDevice(p.pn));
@@ -182,4 +196,4 @@ function isAdmin(msg) {
   return !!ownId && ownId === sender;
 }
 
-module.exports = { resolveAdminIds, setWa, chatId, getMentionedIds, isAdmin, isOwnListGroups, neutralizeOutgoingCommands, normName, replyWithMention, resolveMentionNames, sendToChat, senderId, shortId, stripDevice, waRun };
+module.exports = { chatId, contactName, deliver, getMentionedIds, isAdmin, isOwnListGroups, neutralizeOutgoingCommands, normName, replyWithMention, resolveAdminIds, resolveMentionNames, sendToChat, senderId, setWa, shortId, stripDevice };

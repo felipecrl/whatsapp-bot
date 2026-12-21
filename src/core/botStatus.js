@@ -1,5 +1,5 @@
 'use strict';
-/** Estado da conexão com o WhatsApp, para o painel (o bot.js e o waGuard atualizam). */
+/** Estado das conexões com o WhatsApp (bot.js e waGuard atualizam) e com o Telegram (src/telegram), para o painel. */
 
 const state = {
   startedAt: Date.now(), // o processo do bot começou
@@ -8,6 +8,8 @@ const state = {
   detail: '',
   account: null, // { name, number } do número conectado
   reconnects: 0,
+  // null = desligado (sem TELEGRAM_BOT_TOKEN); value: iniciando | conectado | desconectado
+  telegram: null, // { value, since, detail, account: { name, username } }
 };
 
 function setWhatsapp(value, detail = '') {
@@ -19,6 +21,20 @@ function setWhatsapp(value, detail = '') {
 
 function setAccount(info) {
   state.account = info && info.wid ? { name: info.pushname || '', number: info.wid.user || '' } : null;
+}
+
+function setTelegram(value, detail = '') {
+  const old = state.telegram;
+  state.telegram = {
+    value,
+    since: old && old.value === value ? old.since : Date.now(),
+    detail: String(detail || '').slice(0, 200),
+    account: old ? old.account : null,
+  };
+}
+
+function setTelegramAccount(account) {
+  state.telegram = { ...state.telegram, account };
 }
 
 // O QR code de login (só enquanto o WhatsApp pede): o painel desenha para escanear de lá.
@@ -35,4 +51,4 @@ function snapshot() {
   return { ...state };
 }
 
-module.exports = { setWhatsapp, setAccount, setQr, currentQr, snapshot };
+module.exports = { setWhatsapp, setAccount, setTelegram, setTelegramAccount, setQr, currentQr, snapshot };

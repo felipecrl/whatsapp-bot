@@ -574,6 +574,21 @@
   .qr-text ol { margin: 6px 0 10px; padding-left: 20px; line-height: 1.75; }
   .card.svc { display: flex; flex-direction: column; }
   .card.svc > div:last-child { flex: 1; display: flex; flex-direction: column; }
+  /* card "Conexões e bot": um bloco para cada app e um para o bot */
+  .conn { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 12px; align-items: start; padding: 13px 0; }
+  .conn:first-child { padding-top: 2px; }
+  .conn + .conn { border-top: 1px solid var(--line); }
+  .conn-ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--hover); color: var(--muted); }
+  .conn-ic .ic { width: 21px; height: 21px; }
+  .conn-ic.whatsapp { background: #25d366; color: #fff; }
+  .conn-ic.telegram { background: #229ed9; color: #fff; }
+  .conn-ic.whatsapp .ic, .conn-ic.telegram .ic { fill: currentColor; stroke: none; }
+  .conn-top { display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+  .conn-top b { font-size: 14px; font-weight: 600; }
+  .conn-acc { overflow-wrap: anywhere; }
+  .conn-why { font-size: 12.5px; overflow-wrap: anywhere; }
+  .conn-why.err { color: var(--err); }
+  .conn-why.warn { color: var(--warn); }
   .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 14px; }
   .card-actions::before { content: ""; flex-basis: 100%; border-top: 1px solid var(--line); margin-bottom: 4px; }
   .card-actions button { height: 30px; padding: 0 11px; font-size: 12.5px; }
@@ -752,6 +767,8 @@
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
   <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+  <symbol id="i-whatsapp" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/></symbol>
+  <symbol id="i-telegram" viewBox="4.2 4.6 15.2 15.2"><path d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.5 11.6a8.4 8.4 0 0 1-12.3 7.5L3.5 20.5l1.4-4.4a8.4 8.4 0 1 1 15.6-4.5z"/></symbol>
   <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6-4.6-1.7 4.6-1.7z"/><path d="M18 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.7"/><path d="m4 17.5 5-5 4 4 2.5-2.5 5 4.5"/></symbol>
@@ -796,7 +813,7 @@
       <div class="logo"><svg class="ic"><use href="#i-bot"/></svg></div>
       <div><div class="sb-title">Bot do WhatsApp</div><div class="sb-sub">Painel</div></div>
     </div>
-    <div class="sb-status"><span id="wa-pill" class="pill">conectando…</span></div>
+    <div class="sb-status"><span id="wa-pill" class="pill">conectando…</span><span id="tg-pill" class="pill" hidden></span></div>
     <nav class="sb-nav" id="tabs">
       <div class="sb-label">Monitoramento</div>
       <a href="#agora" data-tab="agora"><svg class="ic"><use href="#i-activity"/></svg>Agora<span class="nav-count" id="nav-agora" title="pedidos na fila da GPU" hidden></span></a>
@@ -860,7 +877,7 @@
       <div class="hw-grid" id="hw-grid"></div>
     </div>
     <div class="grid3">
-      <div class="card svc"><h2><svg class="ic"><use href="#i-chat"/></svg>WhatsApp e bot</h2><div id="card-wa"></div></div>
+      <div class="card svc"><h2><svg class="ic"><use href="#i-chat"/></svg>Conexões e bot</h2><div id="card-wa"></div></div>
       <div class="card svc"><h2><svg class="ic"><use href="#i-sparkles"/></svg>IA de texto <span class="right" id="ia-host"></span></h2><div id="card-ia"></div></div>
       <div class="card svc"><h2><svg class="ic"><use href="#i-image"/></svg>ComfyUI <span class="right" id="comfy-host"></span></h2><div id="card-comfy"></div></div>
     </div>
@@ -983,7 +1000,7 @@
         <div id="owner"></div>
         <div id="admins"></div>
         <div class="add-row">
-          <label class="search"><svg class="ic"><use href="#i-user"/></svg><input type="text" id="admin-new" placeholder="Número com DDI e DDD (ex.: 5511999999999)" aria-label="Número do novo admin"></label>
+          <label class="search"><svg class="ic"><use href="#i-user"/></svg><input type="text" id="admin-new" placeholder="5511999999999 ou 123456789@tg" aria-label="Número ou ID do Telegram do novo admin"></label>
           <button id="admin-add"><svg class="ic"><use href="#i-plus"/></svg>Adicionar</button>
         </div>
         <div class="source muted" id="src-ADMIN_IDS" style="margin-top:8px"></div>
@@ -1211,6 +1228,10 @@
         <div class="muted small">Quando algo cai e quando volta. Se o próprio WhatsApp cair, o aviso sai quando ele reconectar.</div>
         <div class="choices fit" id="opt-ALERT_WHATSAPP"></div>
         <div class="source muted" id="src-ALERT_WHATSAPP" style="margin-top:8px"></div>
+      </div>
+      <div class="option" id="a-telegram" hidden>
+        <label class="switch"><input type="checkbox" id="opt-ALERT_TELEGRAM" aria-label="No Telegram, para os admins"><span></span></label>
+        <div class="text"><b>No Telegram, para os admins</b><div class="muted small" id="a-telegram-note"></div><div class="source muted" id="src-ALERT_TELEGRAM"></div></div>
       </div>
       <div class="option">
         <label class="switch"><input type="checkbox" id="opt-ALERT_MAC" aria-label="Notificação no Mac"><span></span></label>
@@ -1555,6 +1576,10 @@ function renderHeader(st) {
   const w = st.bot.whatsapp;
   $('wa-pill').className = `pill ${WA[w] || ''}`;
   $('wa-pill').textContent = `WhatsApp ${w}`;
+  const tg = st.bot.telegram; // null = desligado
+  $('tg-pill').hidden = !tg;
+  $('tg-pill').className = `pill ${tg ? WA[tg.value] || '' : ''}`;
+  $('tg-pill').textContent = tg ? `Telegram ${tg.value}` : '';
   const n = st.queue.running.length + st.queue.waiting.length;
   $('nav-agora').hidden = !n;
   $('nav-agora').textContent = n;
@@ -1997,19 +2022,34 @@ function sparkHover(svg, clientX) {
   });
 }
 
-// --- WhatsApp, IA de texto e ComfyUI
+// --- Conexões (WhatsApp e Telegram) e bot, IA de texto e ComfyUI
+/** Um bloco do card "Conexões e bot": ícone, nome, situação e as linhas de baixo (as vazias somem). */
+function connHtml({ app, ic, name, state, lines }) {
+  return `<div class="conn"><span class="conn-ic ${app}">${icon(ic)}</span><div>` +
+    `<div class="conn-top"><b>${name}</b>${state ? `<span class="pill ${WA[state] || ''}">${esc(state)}</span>` : ''}</div>` +
+    `${lines.filter(Boolean).join('')}</div></div>`;
+}
+/** O motivo, quando a conexão não está no ar (na cor da situação). */
+const connWhy = (state, detail) => detail && `<div class="conn-why ${WA[state] || ''}">${esc(detail)}</div>`;
+
 function renderServices(st, now) {
   const b = st.bot;
+  const tg = b.telegram; // null = desligado
   setHTML($('card-wa'),
-    `<div class="svc-top"><span class="pill ${WA[b.whatsapp] || ''}">${esc(b.whatsapp)}</span><span class="muted small">${agoSpan(b.since)}</span></div>` +
-    rowsHtml([
-      b.account && ['Conta', `${esc(b.account.name || '—')}<div class="muted small">+${esc(b.account.number)}</div>`],
-      b.detail && ['Detalhe', esc(b.detail)],
-      ['Bot ligado', agoSpan(b.startedAt)],
-      ['Reconexões', num(b.reconnects)],
-      ['Memória do bot', `${num(b.memoryMB)} MB`],
-    ]) + cardActions(
-      `<button data-acao="reconectar">${icon('link')}Reconectar</button>` +
+    connHtml({ app: 'whatsapp', ic: 'whatsapp', name: 'WhatsApp', state: b.whatsapp, lines: [
+      b.account && `<div class="conn-acc">${b.account.name ? `${esc(b.account.name)} · ` : ''}+${esc(b.account.number)}</div>`,
+      connWhy(b.whatsapp, b.detail),
+      `<div class="muted small">${agoSpan(b.since)}${b.reconnects ? ` · ${plural(b.reconnects, 'reconexão', 'reconexões')}` : ''}</div>`,
+    ] }) +
+    (tg ? connHtml({ app: 'telegram', ic: 'telegram', name: 'Telegram', state: tg.value, lines: [
+      tg.account && `<div class="conn-acc">${tg.account.name ? `${esc(tg.account.name)} · ` : ''}@${esc(tg.account.username)}</div>`,
+      connWhy(tg.value, tg.detail),
+      `<div class="muted small">${agoSpan(tg.since)}</div>`,
+    ] }) : '') +
+    connHtml({ app: 'bot', ic: 'bot', name: 'Bot', lines: [
+      `<div class="muted small">ligado ${agoSpan(b.startedAt)} · ${num(b.memoryMB)} MB de RAM</div>`,
+    ] }) + cardActions(
+      `<button data-acao="reconectar">${icon('link')}Reconectar o WhatsApp</button>` +
       `<button data-acao="reiniciar" ${st.controls.restart ? '' : 'disabled'}>${icon('power')}Reiniciar o bot</button>` +
       (st.controls.restart ? '' : '<span class="act-note">Para reiniciar pelo painel, ligue o bot com <span class="mono">npm run start:forever</span>.</span>')));
 
@@ -2439,7 +2479,8 @@ function renderGroups() {
   const shown = g.groups.filter((x) => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q));
   $('groups').innerHTML = (g.groups.length
     ? (shown.length ? shown.map(groupBlock).join('') : `<div class="empty">Nenhum grupo com esse nome.</div>`)
-    : `<div class="empty">O bot não está em nenhum grupo.</div>`) + orphanList([...known]);
+    : `<div class="empty">O bot não está em nenhum grupo.</div>`) + orphanList([...known], !!g.missing);
+  if (g.missing) $('groups').insertAdjacentHTML('afterbegin', `<div class="notice" style="margin:14px 18px">Faltam os grupos do WhatsApp: ${esc(g.missing)}. As regras deles continuam valendo.</div>`);
   if (keep) {
     const box = [...$('groups').querySelectorAll('[data-group]')].find((x) => x.dataset.group === keep[0]);
     const el = box && [...box.querySelectorAll('input[data-act]')].find((x) => x.dataset.act === keep[1] && (x.dataset.cmd || '') === (keep[2] || ''));
@@ -2459,7 +2500,7 @@ function groupBlock(gr) {
   return `<div class="grp ${answering ? '' : 'off'}" data-group="${esc(id)}">` +
     `<div class="grp-row">` +
     avatar(gr.name, id, 'sq') +
-    `<div class="grp-main"><div class="group-name">${esc(gr.name)}</div><div class="grp-sub">${gr.members != null ? `${gr.members} membros · ` : ''}<span class="mono">${esc(id)}</span></div></div>` +
+    `<div class="grp-main"><div class="group-name">${esc(gr.name)}</div><div class="grp-sub">${gr.app === 'telegram' ? 'Telegram · ' : ''}${gr.members != null ? `${gr.members} membros · ` : ''}<span class="mono">${esc(id)}</span></div></div>` +
     `<div class="grp-cmds">${answering ? `${count} de ${total} comandos` : 'o bot não responde aqui'}<div class="meter"><span style="width:${(share * 100).toFixed(1)}%"></span></div></div>` +
     `<label class="check small"><input type="checkbox" data-act="all" ${all ? 'checked' : ''} ${answering ? '' : 'disabled'}> todos os comandos</label>` +
     `<label class="switch" title="${esc(switchTip)}"><input type="checkbox" data-act="answer" aria-label="${esc(`Responder em ${gr.name}`)}" ${answering ? 'checked' : ''} ${draft.mode === 'all' ? 'disabled' : ''}><span></span></label>` +
@@ -2471,10 +2512,10 @@ function groupBlock(gr) {
     `</div>`;
 }
 
-function orphanList(knownLower) {
+function orphanList(knownLower, onlyTelegram = false) {
   const known = new Set(knownLower);
   const ids = new Set([...draft.allowed].map((x) => x.toLowerCase()).concat([...draft.commands.keys()]));
-  const orphans = [...ids].filter((id) => !known.has(id));
+  const orphans = [...ids].filter((id) => !known.has(id) && (!onlyTelegram || id.endsWith('@tg')));
   if (!orphans.length || !knownLower.length) return '';
   return `<div class="notice" style="margin:12px 18px 16px">Regras para grupos em que o bot não está mais:` +
     orphans.map((id) => `<div class="row" style="margin-top:6px"><span class="mono">${esc(id)}</span><button class="link" data-orphan="${esc(id)}">remover</button></div>`).join('') + `</div>`;
@@ -2533,6 +2574,7 @@ $('g-search').addEventListener('input', () => { if (cfg && draft) renderGroups()
 function formatPhone(id) {
   const s = String(id);
   if (/@lid$/.test(s)) return 'ID interno do WhatsApp';
+  if (/@tg$/.test(s)) return `Telegram · ID ${s.replace(/@tg$/, '')}`;
   const digits = s.replace(/@c\.us$/, '').replace(/\D/g, '');
   return digits ? `+${digits}` : s;
 }
@@ -2592,8 +2634,8 @@ $('opt-max').addEventListener('input', renderPixPreview);
 $('opt-pix').addEventListener('input', (ev) => { draft.pix = ev.target.value; renderPixPreview(); updateSaveBars(); });
 $('admin-add').addEventListener('click', () => {
   const raw = $('admin-new').value.trim();
-  const id = /@(c\.us|lid)$/.test(raw) ? raw : raw.replace(/\D/g, '');
-  if (!id || id.replace(/\D/g, '').length < 10) return toast('Digite o número com DDI e DDD, só números (ex.: 5511999999999).', true);
+  const id = /@(c\.us|lid)$/.test(raw) || /^\d+@tg$/i.test(raw) ? raw.toLowerCase() : raw.replace(/\D/g, '');
+  if (!id || (!id.endsWith('@tg') && id.replace(/\D/g, '').length < 10)) return toast('Digite o número com DDI e DDD (ex.: 5511999999999) ou o ID do Telegram (ex.: 123456789@tg).', true);
   if (!draft.admins.includes(id)) draft.admins.push(id);
   $('admin-new').value = '';
   renderQuota(); updateSaveBars();
@@ -3390,8 +3432,8 @@ $('games').addEventListener('click', async (ev) => {
 });
 
 // ===================== Avisos =====================
-const ALERT_KEYS = ['ALERT_WHATSAPP', 'ALERT_MAC'];
-const CHECK_UP = { ia: 'No ar', comfy: 'No ar', whatsapp: 'Conectado', fila: 'Andando' };
+const ALERT_KEYS = ['ALERT_WHATSAPP', 'ALERT_TELEGRAM', 'ALERT_MAC'];
+const CHECK_UP = { ia: 'No ar', comfy: 'No ar', whatsapp: 'Conectado', telegram: 'Conectado', fila: 'Andando' };
 let alerts = null, adraft = null;
 const alertChanges = () => (alerts && adraft ? ALERT_KEYS.filter((k) => String(adraft[k]) !== String(alerts.values[k])) : []);
 async function loadAlerts(quiet) {
@@ -3421,10 +3463,15 @@ function renderAlerts() {
   ];
   setHTML($('opt-ALERT_WHATSAPP'), choices.map((c) => `<label class="choice"><input type="radio" name="ALERT_WHATSAPP" value="${c.value}" ${c.value === adraft.ALERT_WHATSAPP ? 'checked' : ''}><span class="radio"></span>` +
     `<span class="choice-main"><span class="choice-title">${esc(c.label)}${a.values.ALERT_WHATSAPP === c.value ? '<span class="badge use">em uso</span>' : ''}</span><span class="choice-sub">${c.help}</span></span></label>`).join(''));
+  $('a-telegram').hidden = a.telegramAdmins == null; // Telegram desligado
+  $('opt-ALERT_TELEGRAM').checked = adraft.ALERT_TELEGRAM === 'true';
+  $('a-telegram-note').textContent = a.telegramAdmins
+    ? `${plural(a.telegramAdmins, 'admin recebe', 'admins recebem')} no privado, inclusive quando o WhatsApp cai.`
+    : 'Nenhum admin do Telegram ainda: mande /start para o bot, copie o seu ID e ponha na aba Cotas e admins.';
   $('opt-ALERT_MAC').checked = adraft.ALERT_MAC === 'true';
   $('opt-ALERT_MAC').disabled = !a.macAvailable;
   $('a-mac-note').textContent = a.macAvailable ? 'Aparece na central de notificações do Mac onde o bot roda.' : 'Só funciona com o bot rodando num Mac.';
-  for (const k of ALERT_KEYS) $(`src-${k}`).innerHTML = sourceText(k, a.options);
+  for (const k of ALERT_KEYS) if (a.options[k]) $(`src-${k}`).innerHTML = sourceText(k, a.options);
   renderBrowserNote();
   setHTML($('a-recent'), a.recent.length
     ? `<table><thead><tr><th>O quê</th><th>Detalhe</th><th>Começou</th><th>Durou</th><th>Situação</th></tr></thead><tbody>` +
@@ -3456,6 +3503,7 @@ $('view-avisos').addEventListener('input', (ev) => {
   const el = ev.target;
   if (!adraft) return;
   if (el.name === 'ALERT_WHATSAPP') adraft.ALERT_WHATSAPP = el.value;
+  else if (el.id === 'opt-ALERT_TELEGRAM') adraft.ALERT_TELEGRAM = String(el.checked);
   else if (el.id === 'opt-ALERT_MAC') adraft.ALERT_MAC = String(el.checked);
   else return;
   updateAlertBar();
@@ -3497,6 +3545,7 @@ $('a-test').addEventListener('click', async () => {
       'sem conexão': 'não mandei no WhatsApp: ele não está conectado',
       'sem destinatário': 'não achei para quem mandar no WhatsApp',
     }[t.whatsapp] || t.whatsapp];
+    if (t.telegram != null) parts.push(t.telegram ? `mandei no Telegram (${plural(t.telegram, 'admin', 'admins')})` : 'não mandei no Telegram: nenhum admin recebeu');
     if (r.values.ALERT_MAC === 'true' && r.macAvailable) parts.push('mandei a notificação do Mac');
     if (notifyOn()) { browserNotify('Teste de aviso', 'Se você viu isto, as notificações deste navegador funcionam.', 'painel-teste'); parts.push('mandei a notificação deste navegador'); }
     $('a-test-res').textContent = `${cap(parts.join(', '))}.`;

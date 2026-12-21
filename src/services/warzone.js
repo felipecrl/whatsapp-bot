@@ -7,7 +7,7 @@
  *  - Cache — máximo 1 fetch/hora (cache em memória com TTL)
  *  - Uso apenas para exibição
  */
-const config = require('./config');
+const config = require('../config');
 
 /** Jogos suportados e apelidos (sem diferenciar maiúsculas/acentos). */
 const GAMES = [

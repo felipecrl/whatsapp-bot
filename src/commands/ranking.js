@@ -2,7 +2,7 @@
 /** Comandos do histórico do dia: !Top10 e !QuemDisse. */
 
 const config = require('../config');
-const historia = require('../historia');
+const historia = require('../core/historia');
 const { readGroupToday } = require('../core/history');
 const { refuseBlocked } = require('../core/permissions');
 const { replyWithMention, senderId, shortId } = require('../core/whatsapp');

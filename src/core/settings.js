@@ -247,6 +247,13 @@ const DEFS = {
       c.alerts.whatsapp = v;
     },
   },
+  // no privado de cada admin do Telegram (ADMIN_IDS terminado em @tg)
+  ALERT_TELEGRAM: {
+    build: (raw) => bool(raw, true),
+    assign: (c, v) => {
+      c.alerts.telegram = v;
+    },
+  },
   ALERT_MAC: {
     build: (raw) => bool(raw, true),
     assign: (c, v) => {

@@ -1,6 +1,11 @@
 // DNS do Tailscale no Mac: duas consultas simultâneas do mesmo nome atrasavam 5 s (src/core/dnsCache.js)
 require('./src/core/dnsCache').install();
 
+// O Node dá 250 ms para cada endereço de um servidor abrir a conexão e então pula para o próximo.
+// O Telegram fica a ~200 ms daqui: qualquer oscilação fazia ele largar o IPv4, que funciona, pelo
+// IPv6, que muitas redes não têm, e a conexão falhava com ETIMEDOUT.
+require('net').setDefaultAutoSelectFamilyAttemptTimeout(3000);
+
 // Horário em todo log. Cada linha também vai para o painel (aba Logs) e, se foi escrita
 // durante um pedido, fica guardada junto dele (histórico do painel).
 const logBuffer = require('./src/core/logBuffer');

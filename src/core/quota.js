@@ -3,7 +3,7 @@
 
 const path = require('path');
 const config = require('../config');
-const RateLimiter = require('../rateLimiter');
+const RateLimiter = require('./rateLimiter');
 const tasks = require('./tasks');
 const { isAdmin, replyWithMention, senderId } = require('./whatsapp');
 

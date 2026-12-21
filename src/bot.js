@@ -3,19 +3,20 @@ const fs = require('fs');
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const config = require('./config');
-const jogos = require('./jogos');
-const historiaFile = require('./historiaFile');
-const meme = require('./meme');
-const musica = require('./musica');
-const video = require('./video');
-const ai = require('./ai');
-const comfy = require('./comfyuiClient');
-const { createWaGuard } = require('./waGuard');
+const jogos = require('./games/jogos');
+const historiaFile = require('./core/historiaFile');
+const meme = require('./media/meme');
+const musica = require('./media/musica');
+const video = require('./media/video');
+const ai = require('./services/ai');
+const comfy = require('./services/comfyuiClient');
+const { createWaGuard } = require('./core/waGuard');
 const { handleGameInput } = require('./commands/games');
 const { historyBackfilled } = require('./core/history');
 const { pruneWebVersionCache } = require('./core/housekeeping');
 const { removeTempFiles } = require('./core/media');
 const { releaseQuota } = require('./core/quota');
+const { isGroupId } = require('./core/ids');
 const { chatId, isOwnListGroups, neutralizeOutgoingCommands, resolveAdminIds, senderId, setWa, stripDevice } = require('./core/whatsapp');
 const { dispatch } = require('./commands');
 const { assertConfig } = require('./core/configCheck');
@@ -25,6 +26,7 @@ const gallery = require('./core/gallery');
 const prompts = require('./core/prompts');
 const settings = require('./core/settings');
 const { startPainel } = require('./painel/server');
+const telegram = require('./telegram');
 
 function createBot() {
   assertConfig(); // avisa no terminal o que está errado no .env (e encerra se não dá para rodar)
@@ -75,13 +77,14 @@ function createBot() {
     authStrategy: new LocalAuth({ dataPath: authDir }),
     puppeteer: puppeteerOpts,
   });
-  const wa = setWa(createWaGuard(client));
+  const wa = setWa(createWaGuard(client, { keepRunning: telegram.enabled }));
   neutralizeOutgoingCommands(client);
   startPainel(client, wa); // http://localhost:3210 (PAINEL_PORT): status, fila, histórico, logs e configuração
-  // 🔔 avisa (WhatsApp, Mac e painel) quando a IA, o ComfyUI ou o WhatsApp caem e quando voltam
+  // 🔔 avisa (WhatsApp, Telegram, Mac e painel) quando a IA, o ComfyUI ou um dos apps caem e quando voltam
   health.start({
     send: (jid, text) => wa.run('mandar o aviso', () => client.sendMessage(jid, text)),
     own: () => (client.info && client.info.wid ? client.info.wid._serialized : null),
+    sendTelegram: telegram.enabled() ? (id, text) => telegram.client.sendMessage(id, text) : null,
   });
 
   client.on('qr', (qr) => {
@@ -96,12 +99,11 @@ function createBot() {
   // O Client (whatsapp-web.js) entrega TODAS as mensagens num evento global —
   // nessa versão do pacote, Chat não é EventEmitter (chat.on não existe).
   // Então a gente descarta CEGO, logo na chegada, quem não está na allow-list:
-  // sem log, sem processamento, sem chamar getChat().
+  // sem log, sem processamento, sem chamar getChat(). O Telegram passa pelo mesmo filtro.
   function shouldListen(msg) {
     if (isOwnListGroups(msg)) return true;
     const cid = chatId(msg);
-    const isGroup = String(cid).endsWith('@g.us');
-    if (isGroup) {
+    if (isGroupId(cid)) {
       // allow-list vazia = qualquer grupo (comportamento antigo, mantido)
       return config.groups.length === 0 || config.groups.includes(cid);
     }
@@ -147,6 +149,14 @@ function createBot() {
   }
 
   let cleanupTimer = null;
+  /** Limpa agora e de hora em hora. */
+  function startDailyCleanups() {
+    runDailyCleanups();
+    if (cleanupTimer) return;
+    cleanupTimer = setInterval(runDailyCleanups, 60 * 60 * 1000);
+    if (cleanupTimer.unref) cleanupTimer.unref();
+  }
+
   let serversReported = false;
 
   /** Mostra no terminal se o servidor de IA (llama-swap e ComfyUI) está no ar. Só na 1ª conexão. */
@@ -164,17 +174,13 @@ function createBot() {
 
   // (os ganchos da aba — frame desconectado, aba travada, Chrome caiu — ficam no waGuard)
   client.on('ready', () => {
-    console.log('✅ Bot conectado e pronto!');
+    console.log('✅ WhatsApp conectado e pronto!');
     botStatus.setWhatsapp('conectado');
     botStatus.setQr(null);
     botStatus.setAccount(client.info);
     resolveAdminIds(client).catch(() => {});
     historyBackfilled.clear(); // reconectou: o arquivo do dia pode ter perdido mensagens do intervalo
-    runDailyCleanups();
-    if (!cleanupTimer) {
-      cleanupTimer = setInterval(runDailyCleanups, 60 * 60 * 1000);
-      if (cleanupTimer.unref) cleanupTimer.unref();
-    }
+    startDailyCleanups();
     if (config.groups.length === 0) {
       console.log('ℹ️  ALLOWED_GROUPS vazio: o bot responderá em QUALQUER grupo.');
     } else {
@@ -215,11 +221,12 @@ function createBot() {
   ];
   const pickMsg = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-  async function handleGroupNotice(notification, action) {
+  /** source: o client do app em que o aviso chegou (o do WhatsApp ou o do Telegram). */
+  async function handleGroupNotice(source, notification, action) {
     try {
       if (!config.welcomeGoodbye) return;
       const gid = notification && notification.chatId;
-      if (!String(gid).endsWith('@g.us')) return;
+      if (!isGroupId(gid)) return;
       if (config.groups.length && !config.groups.includes(gid)) return;
 
       const pJids = (notification.recipientIds || [])
@@ -228,14 +235,14 @@ function createBot() {
       if (!pJids.length) return;
 
       // o bot entrando/saindo do grupo = nada a comemorar
-      const botId = stripDevice(client.info && client.info.wid && client.info.wid._serialized);
+      const botId = stripDevice(source.info && source.info.wid && source.info.wid._serialized);
       if (botId && pJids.includes(botId)) return;
 
       const nomes = [];
       for (const jid of pJids.slice(0, 3)) {
         let n = null;
         try {
-          const c = await client.getContactById(jid);
+          const c = await source.getContactById(jid);
           n = c && (c.name || c.pushname);
         } catch {}
         nomes.push(n || 'alguém');
@@ -252,10 +259,11 @@ function createBot() {
     }
   }
 
-  client.on('group_join', (notification) => handleGroupNotice(notification, 'add'));
-  client.on('group_leave', (notification) => handleGroupNotice(notification, 'remove'));
+  client.on('group_join', (notification) => handleGroupNotice(client, notification, 'add'));
+  client.on('group_leave', (notification) => handleGroupNotice(client, notification, 'remove'));
 
-  client.on('message_create', (msg) => {
+  /** Toda mensagem que chega, do WhatsApp ou do Telegram. */
+  function receiveMessage(msg) {
     // Em mensagens do próprio número conectado (fromMe), só processa comandos
     // iniciados por "!" (evita loop com as respostas do bot e não dispara
     // jogos/dicas com mensagens normais suas).
@@ -264,11 +272,14 @@ function createBot() {
 
     // 📝 grava no arquivo do dia (base do !Top10 e !QuemDisse) — best-effort
     // Ignora fromMe para não poluir o histórico com as respostas do próprio bot.
-    if (!msg.fromMe && String(chatId(msg)).endsWith('@g.us')) {
+    // Mensagem atrasada (Telegram, com o bot desligado) só entra se ainda for de hoje.
+    const today = !msg.stale || historiaFile.localDateKey(new Date(msg.timestamp * 1000)) === historiaFile.localDateKey();
+    if (!msg.fromMe && today && isGroupId(chatId(msg))) {
       historiaFile.logGroupMessage(msg).catch((err) => {
         console.error('⚠️ Falha ao logar mensagem no arquivo do dia:', err.message);
       });
     }
+    if (msg.stale) return; // pedido de quando o bot estava desligado: não responde fora de hora
     if (config.verbose) {
       console.log(
         `📩 msg recebida${msg.fromMe ? ' (próprio número)' : ''}: chat=${chatId(msg)} body=${JSON.stringify(msg.body).slice(0, 120)}`
@@ -282,6 +293,14 @@ function createBot() {
         releaseQuota(msg);
         removeTempFiles(msg); // foto recebida e mídia gerada não ficam guardadas no Mac
       });
+  }
+
+  client.on('message_create', receiveMessage);
+
+  // 📨 Telegram, se houver TELEGRAM_BOT_TOKEN: as mensagens passam pelo mesmo caminho das do WhatsApp
+  telegram.startTelegram({ accepts: shouldListen, onMessage: receiveMessage, onGroupNotice: handleGroupNotice }, () => {
+    startDailyCleanups();
+    reportAiServers().catch(() => {});
   });
 
   client.on('disconnected', (reason) => {

@@ -1,6 +1,6 @@
 /**
  * 📜 Histórico local do dia — base para !QuemDisse e !Top10.
- * Zero IA, zero API externa: lê o arquivo do dia (src/historiaFile.js)
+ * Zero IA, zero API externa: lê o arquivo do dia (src/core/historiaFile.js)
  * mesclado com o cache do WhatsApp. Por isso NÃO consomem a cota diária.
  */
 

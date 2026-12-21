@@ -1,7 +1,7 @@
 'use strict';
 /** Fila global: um pedido de IA por vez (a IA de texto e o ComfyUI dividem a mesma GPU). */
 
-const ai = require('../ai');
+const ai = require('../services/ai');
 const config = require('../config');
 const tasks = require('./tasks');
 

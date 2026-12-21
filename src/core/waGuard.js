@@ -19,7 +19,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const botStatus = require('./core/botStatus');
+const botStatus = require('./botStatus');
 
 const DEAD_PAGE_RE =
   /detached Frame|Execution context was destroyed|Target closed|Session closed|Connection closed|browser has disconnected|Navigating frame was detached|Requesting main frame too early/i;
@@ -28,6 +28,8 @@ const READY_TIMEOUT_MS = 180000; // inclui tempo para escanear QR se a sessão t
 const INIT_TIMEOUT_MS = 120000;
 const DESTROY_TIMEOUT_MS = 15000;
 const MAX_RESTART_ATTEMPTS = 3;
+const RETRY_LATER_MS = 5 * 60 * 1000;
+const SUPERVISED = process.env.BOT_SUPERVISED === '1'; // npm run start:forever religa o bot
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -45,9 +47,14 @@ function isDeadPageError(err) {
   return DEAD_PAGE_RE.test(String((err && err.message) || err));
 }
 
-function createWaGuard(client) {
+/**
+ * keepRunning(): o bot tem outro app no ar (Telegram)? Então o WhatsApp fora do ar não encerra o
+ * processo: ele fica desconectado e tenta de novo depois.
+ */
+function createWaGuard(client, { keepRunning = () => false } = {}) {
   let ready = false;
   let restarting = null; // Promise enquanto reinicia
+  let retryTimer = null; // próxima tentativa, depois de desistir (só com keepRunning)
   let hookedPage = null;
   let stopping = false; // encerrando o bot (ex.: LOGOUT): não reinicia mais nada
 
@@ -144,6 +151,16 @@ function createWaGuard(client) {
         await sleep(5000 * attempt);
       }
     }
+    if (keepRunning()) {
+      console.error('❌ Não consegui reconectar o WhatsApp Web. O Telegram segue no ar; tento de novo em 5 min.');
+      await closeBrowser();
+      botStatus.setWhatsapp('desconectado', 'não consegui reconectar; tento de novo em 5 min');
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => {
+        if (!pageAlive()) restart('nova tentativa').catch(() => {});
+      }, RETRY_LATER_MS);
+      throw new Error('o WhatsApp está fora do ar');
+    }
     console.error('❌ Não consegui reconectar o WhatsApp Web — encerrando o bot (com npm run start:forever ele religa sozinho).');
     await closeBrowser();
     process.exit(1);
@@ -221,6 +238,11 @@ function createWaGuard(client) {
       }
     } else {
       console.error(`⚠️  Não apaguei a sessão (${dir || 'pasta desconhecida'}). Apague-a e rode npm start de novo.`);
+    }
+    // sem quem religue o bot, encerrar tiraria o Telegram do ar: fica só sem o WhatsApp
+    if (keepRunning() && !SUPERVISED) {
+      botStatus.setWhatsapp('desconectado', 'sessão encerrada pelo celular; reinicie o bot para escanear o QR');
+      return;
     }
     process.exit(1);
   }

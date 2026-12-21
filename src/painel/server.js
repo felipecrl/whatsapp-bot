@@ -22,11 +22,12 @@ const path = require('path');
 const QRCode = require('qrcode-terminal/vendor/QRCode');
 const QRErrorCorrectLevel = require('qrcode-terminal/vendor/QRCode/QRErrorCorrectLevel');
 
-const ai = require('../ai');
-const comfy = require('../comfyuiClient');
+const ai = require('../services/ai');
+const comfy = require('../services/comfyuiClient');
 const config = require('../config');
-const historiaFile = require('../historiaFile');
-const jogos = require('../jogos');
+const historiaFile = require('../core/historiaFile');
+const { ADMIN_ID_RE, GROUP_ID_RE, isTelegramId } = require('../core/ids');
+const jogos = require('../games/jogos');
 const botStatus = require('../core/botStatus');
 const gallery = require('../core/gallery');
 const health = require('../core/health');
@@ -39,6 +40,7 @@ const stats = require('../core/stats');
 const tasks = require('../core/tasks');
 const { GROUP_COMMAND_DEFS } = require('../core/permissions');
 const { pendingFor, rateLimiter } = require('../core/quota');
+const telegram = require('../telegram');
 const pkg = require('../../package.json');
 
 const PAGE_FILE = path.join(__dirname, 'pagina.html');
@@ -144,7 +146,7 @@ function readJson(req) {
   });
 }
 
-// ===== Dados do WhatsApp (nomes de grupos e pessoas) =====
+// ===== Dados do WhatsApp e do Telegram (nomes de grupos e pessoas) =====
 let waClient = null;
 let waGuard = null; // reconectar pelo painel (waGuard.restart)
 
@@ -152,7 +154,7 @@ function whatsappReady() {
   return waClient && botStatus.snapshot().whatsapp === 'conectado';
 }
 
-async function listGroups() {
+async function listWhatsappGroups() {
   if (!whatsappReady()) return { ok: false, error: 'o WhatsApp não está conectado agora' };
   try {
     const chats = await withTimeout(waClient.getChats(), 20000, 'lista de conversas do WhatsApp');
@@ -162,13 +164,30 @@ async function listGroups() {
         id: c.id._serialized,
         name: c.name || '(sem nome)',
         members: Array.isArray(c.participants) ? c.participants.length : null,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    return { ok: true, groups, at: Date.now() };
+      }));
+    return { ok: true, groups };
   } catch (err) {
     return { ok: false, error: err.message };
   }
 }
+
+/**
+ * Os grupos dos dois apps. Com o Telegram ligado e o WhatsApp fora do ar, a lista vem só com os do
+ * Telegram e `missing` diz o motivo (o painel não pode tratar os do WhatsApp como "não existem mais").
+ */
+async function listGroups() {
+  const wa = await listWhatsappGroups();
+  if (!telegram.enabled()) return wa.ok ? { ...wa, groups: sortByName(wa.groups), at: Date.now() } : wa;
+  const groups = (await telegram.client.getChats()).map((c) => ({
+    id: c.id._serialized,
+    name: c.name,
+    members: c.memberCount,
+    app: 'telegram',
+  }));
+  return { ok: true, groups: sortByName([...(wa.ok ? wa.groups : []), ...groups]), missing: wa.ok ? null : wa.error, at: Date.now() };
+}
+
+const sortByName = (groups) => groups.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
 const nameCache = new Map(); // jid → { name, at }
 function toJid(id) {
@@ -176,17 +195,17 @@ function toJid(id) {
   return s.includes('@') ? s.replace(/:\d+(?=@)/, '') : `${s.replace(/\D/g, '')}@c.us`;
 }
 
-/** Nomes das pessoas: primeiro o que o bot já viu nos grupos, depois os contatos do WhatsApp. */
+/** Nomes das pessoas: primeiro o que o bot já viu nos grupos (no Telegram, só isso), depois os contatos do WhatsApp. */
 async function namesFor(ids) {
   const out = {};
   const missing = [];
   for (const id of ids) {
     const jid = toJid(id);
-    const fromHistory = historiaFile.cachedName(jid);
+    const fromHistory = historiaFile.cachedName(jid) || (isTelegramId(jid) ? telegram.nameOf(jid) : '');
     const hit = nameCache.get(jid);
     if (fromHistory) out[id] = fromHistory;
     else if (hit && Date.now() - hit.at < 10 * 60 * 1000) out[id] = hit.name;
-    else missing.push([id, jid]);
+    else if (!isTelegramId(jid)) missing.push([id, jid]);
   }
   if (whatsappReady()) {
     await Promise.all(
@@ -377,10 +396,14 @@ function buildAlerts() {
   return {
     now: Date.now(),
     ...health.snapshot(),
-    options: Object.fromEntries(['ALERT_WHATSAPP', 'ALERT_MAC'].map((k) => [k, all[k]])),
-    values: { ALERT_WHATSAPP: config.alerts.whatsapp, ALERT_MAC: String(config.alerts.mac) },
+    options: Object.fromEntries(['ALERT_WHATSAPP', 'ALERT_TELEGRAM', 'ALERT_MAC'].map((k) => [k, all[k]])),
+    values: {
+      ALERT_WHATSAPP: config.alerts.whatsapp,
+      ALERT_TELEGRAM: String(config.alerts.telegram),
+      ALERT_MAC: String(config.alerts.mac),
+    },
     macAvailable: process.platform === 'darwin',
-    admins: config.adminIds.length,
+    admins: config.adminIds.filter((id) => !isTelegramId(id)).length, // os do Telegram vêm em telegramAdmins (health)
     account: botStatus.snapshot().account,
   };
 }
@@ -612,8 +635,6 @@ async function startPromptTest(body, models) {
 }
 
 // ===== Validação do que vem do painel =====
-const GROUP_ID_RE = /^[\d-]+@g\.us$/i;
-const ADMIN_ID_RE = /^\+?[\d\s-]+(@c\.us|@lid)?$/;
 const COMMAND_NAME_RE = /^![\p{L}\p{N}_-]{2,24}$/u;
 const COMMAND_KEYS = new Set(settings.COMMANDS.map(([key]) => key));
 // grafias extras que alguns comandos aceitam: nenhum nome novo pode roubar uma delas
@@ -650,7 +671,7 @@ function validate(key, raw, ctx = {}) {
   const items = value ? value.split(',').map((s) => s.trim()).filter(Boolean) : [];
   switch (key) {
     case 'ALLOWED_GROUPS':
-      for (const id of items) if (!GROUP_ID_RE.test(id)) throw new Error(`"${id}" não é um ID de grupo (termina em @g.us)`);
+      for (const id of items) if (!GROUP_ID_RE.test(id)) throw new Error(`"${id}" não é um ID de grupo (termina em @g.us ou @tg)`);
       return;
     case 'GROUP_COMMANDS': {
       const valid = new Set(['all', ...GROUP_COMMAND_DEFS.map(([k]) => k)]);
@@ -665,7 +686,7 @@ function validate(key, raw, ctx = {}) {
       return;
     }
     case 'ADMIN_IDS':
-      for (const id of items) if (!ADMIN_ID_RE.test(id)) throw new Error(`"${id}" não é um número de WhatsApp (ex.: 5511999999999)`);
+      for (const id of items) if (!ADMIN_ID_RE.test(id)) throw new Error(`"${id}" não é um número de WhatsApp (ex.: 5511999999999) nem um ID do Telegram (ex.: 123456789@tg)`);
       return;
     case 'MAX_PER_DAY':
     case 'MAX_PENDING_PER_PERSON': {
@@ -704,6 +725,7 @@ function validate(key, raw, ctx = {}) {
       if (value.length > 140 || /[\u0000-\u001f]/.test(value)) throw new Error('chave Pix: até 140 caracteres, numa linha só');
       return;
     case 'VERBOSE':
+    case 'ALERT_TELEGRAM':
     case 'ALERT_MAC':
       if (value !== 'true' && value !== 'false') throw new Error(`${key}: use true ou false`);
       return;

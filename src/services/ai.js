@@ -1,5 +1,5 @@
-const config = require('./config');
-const tasks = require('./core/tasks');
+const config = require('../config');
+const tasks = require('../core/tasks');
 
 /**
  * IA de texto: llama-swap no servidor Ubuntu (AI_BASE_URL, ex.: http://meu-servidor:8080/v1), no

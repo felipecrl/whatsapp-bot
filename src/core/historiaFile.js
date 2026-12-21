@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const DIR = path.join(__dirname, '..', 'data', 'historia');
+const DIR = path.join(__dirname, '..', '..', 'data', 'historia');
 
 const TIMEZONE = 'America/Sao_Paulo';
 
@@ -51,7 +51,8 @@ async function logGroupMessage(msg) {
       nomesCache.set(autor, nome);
     }
   }
-  const texto = (msg.body || '').trim().replace(/\s+/g, ' ');
+  // historyText (Telegram): as menções com o @nome, em vez do ID que os comandos leem no body
+  const texto = (msg.historyText || msg.body || '').trim().replace(/\s+/g, ' ');
   await append({
     id: msg.id && msg.id._serialized ? msg.id._serialized : undefined,
     chatId,

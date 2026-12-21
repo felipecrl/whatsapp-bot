@@ -1,10 +1,10 @@
 'use strict';
 /** Jogos: !10seg, !Quiz, !Votação/!vote e !Impostor, e as respostas dentro de um jogo aberto. */
 
-const { askAI } = require('../ai');
+const { askAI } = require('../services/ai');
 const config = require('../config');
-const impostor = require('../impostor');
-const jogos = require('../jogos');
+const impostor = require('../games/impostor');
+const jogos = require('../games/jogos');
 const { readGroupToday } = require('../core/history');
 const { refuseBlocked } = require('../core/permissions');
 const { enqueue } = require('../core/queue');

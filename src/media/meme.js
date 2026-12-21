@@ -1,7 +1,7 @@
-const config = require('./config');
+const config = require('../config');
 const comfyui = require('./memeComfyui');
-const comfyClient = require('./comfyuiClient');
-const { unloadModel } = require('./ai');
+const comfyClient = require('../services/comfyuiClient');
+const { unloadModel } = require('../services/ai');
 
 /**
  * 🎨 Geração de imagem para o !Meme e !Figurinha.
