@@ -235,6 +235,28 @@ suite('modelos pagos: reserva, limite e privacidade', ({ check }) => withCloud(a
   check('com um limite maior, volta', CLOUD.test((await ask()).text));
 }), { timeout: 120000 });
 
+suite('sem modelo pago, tudo fica na IA local', ({ check }) => withCloud(async (bot, cloud) => {
+  const COMMANDS = ['!pesquisa quem foi o campeão de 2026?', '!piada gato', '!receita bolo', '!traduza bom dia', '!resumo', '!zoa ana', '!quiz futebol'];
+  bot.say('hoje eu dormi no trabalho');
+  await sleep(200);
+  const everything = async (when) => {
+    for (const command of COMMANDS) {
+      cloud.calls.length = 0;
+      const r = await bot.ask(command, { until: /forte|😔|quiz/i, ms: 15000 });
+      const sent = JSON.stringify(r.ai);
+      check(`${when}: ${command.split(' ')[0]} usa a IA local`, r.ai.length >= 1 && cloud.calls.length === 0, { ai: r.ai.length, cloud: cloud.calls.length });
+      check(`${when}: ${command.split(' ')[0]} não promete internet a ela`, !/Você tem uma busca na internet|única ferramenta/.test(sent) && /operacional ou a internet/.test(sent), sent.slice(0, 300));
+    }
+  };
+  await everything('nada conectado');
+  await bot.api('/api/ia/conectar', { id: 'anthropic', key: KEYS.anthropic });
+  await everything('conectado, mas sem escolher o modelo');
+  await useModel(bot, 'anthropic/claude-opus-5-5');
+  check('com o modelo escolhido, muda', CLOUD.test((await bot.ask('!piada gato', { until: ANSWER })).text));
+  await bot.api('/api/ia/desconectar', { id: 'anthropic' });
+  await everything('chave apagada');
+}), { timeout: 120000 });
+
 suite('modelos pagos: a busca na internet do próprio serviço', ({ check }) => withCloud(async (bot, cloud, port) => {
   for (const id of ['anthropic', 'openai', 'gemini']) await bot.api('/api/ia/conectar', { id, key: KEYS[id] });
   const FOUND = { text: 'Deu Palmeiras', sources: ['https://a.com/1', 'https://a.com/1', 'javascript:alert(1)', 'https://b.com/2', 'https://c.com/3', 'https://d.com/4'] };
