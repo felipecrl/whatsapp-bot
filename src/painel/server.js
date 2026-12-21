@@ -224,6 +224,31 @@ async function namesFor(ids) {
   return out;
 }
 
+// ===== ComfyUI: a última leitura vale enquanto ele não responde =====
+// Ao carregar um modelo do SSD, o ComfyUI fica alguns segundos sem responder (medido: 3,3 s). Isso
+// não é queda: o painel segue com a leitura anterior. Conexão recusada é: ele não está rodando.
+const COMFY_WAIT_MS = 700; // quanto o painel espera a leitura nova quando já tem a anterior
+const COMFY_HOLD_MS = 30000; // sem resposta por mais que isso = fora do ar
+let comfyGood = null; // { at, status }: a última leitura que deu certo
+
+async function comfyStatus() {
+  const held = () => {
+    const age = comfyGood ? Date.now() - comfyGood.at : Infinity;
+    return age < COMFY_HOLD_MS ? { ...comfyGood.status, heldMs: age } : null;
+  };
+  const fresh = cached('comfy', 1500, async () => {
+    const st = await comfy.getStatus();
+    if (st.ok) comfyGood = { at: Date.now(), status: st };
+    else if (st.refused) comfyGood = null;
+    return st;
+  });
+  if (!held()) return fresh;
+  let timer;
+  const wait = new Promise((resolve) => { timer = setTimeout(resolve, COMFY_WAIT_MS, null); });
+  const st = await Promise.race([fresh, wait]).finally(() => clearTimeout(timer));
+  return st && st.ok ? st : held() || fresh;
+}
+
 // ===== Histórico de VRAM, RAM, SSD e uso da GPU do servidor (os gráficos da aba Agora) =====
 // Uma amostra a cada 10 s, também com o painel fechado, para o gráfico já abrir com os últimos 30 min.
 const HW_EVERY_MS = 10000;
@@ -235,8 +260,9 @@ function noteHardware(status) {
   const now = Date.now();
   const last = hwHistory[hwHistory.length - 1];
   if (last && now - last[0] < HW_EVERY_MS - 1500) return;
-  const g = status && status.ok ? status.gpu : null;
-  const r = status && status.ok ? status.ram : null;
+  const ok = !!(status && status.ok && !(status.heldMs > HW_EVERY_MS)); // leitura velha não vira ponto novo
+  const g = ok ? status.gpu : null;
+  const r = ok ? status.ram : null;
   const read = serverStats.readRateSinceLast();
   hwHistory.push([
     now,
@@ -248,7 +274,7 @@ function noteHardware(status) {
   if (hwHistory.length > HW_KEEP) hwHistory.splice(0, hwHistory.length - HW_KEEP);
 }
 function sampleHardware() {
-  return cached('comfy', 1500, () => comfy.getStatus()).then(noteHardware, () => noteHardware(null));
+  return comfyStatus().then(noteHardware, () => noteHardware(null));
 }
 
 // ===== QR code de login (desenhado no painel quando o WhatsApp pede) =====
@@ -414,7 +440,7 @@ function buildAlerts() {
 async function buildState() {
   const [iaServer, comfyServer] = await Promise.all([
     cached('ia', 1500, () => ai.getServerStatus()),
-    cached('comfy', 1500, () => comfy.getStatus()),
+    comfyStatus(),
   ]);
   noteHardware(comfyServer);
   const activity = ai.getActivity();

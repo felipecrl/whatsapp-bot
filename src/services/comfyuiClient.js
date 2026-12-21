@@ -451,7 +451,10 @@ async function getStatus() {
         : null,
     };
   } catch (e) {
-    return { ok: false, error: e.name === 'AbortError' ? 'sem resposta em 3s (servidor desligado?)' : e.message };
+    if (e.name === 'AbortError') return { ok: false, error: 'sem resposta em 3s (servidor desligado?)' };
+    const code = e.cause && e.cause.code;
+    // recusada = o servidor está ligado e o ComfyUI não está rodando
+    return { ok: false, error: code ? `sem conexão (${code})` : e.message, refused: code === 'ECONNREFUSED' };
   }
 }
 

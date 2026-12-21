@@ -1907,7 +1907,8 @@ function buildHardware() {
 
 function renderHardware(st) {
   const c = st.comfy;
-  $('hw-host').textContent = c.server;
+  // o ComfyUI para de responder enquanto carrega um modelo: a leitura anterior fica na tela
+  $('hw-host').textContent = c.server + (c.heldMs > 10000 ? ` · leitura de ${Math.round(c.heldMs / 1000)} s atrás` : '');
   if (!hwBuilt) buildHardware();
   if (!c.ok) {
     $('hw-grid').hidden = true;
