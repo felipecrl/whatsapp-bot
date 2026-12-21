@@ -4,9 +4,10 @@
  * DeepSeek, um servidor na rede de casa… Só muda o endereço. Destes, só o OpenRouter busca na internet neste formato.
  */
 const { parseArgs } = require('./openai');
+const { cloudError } = require('./errors');
 const { request } = require('./http');
 
-const OTHER_USE = /embed|rerank|whisper|transcri|moderation|imagen|image|veo-|lyria|audio|realtime|robotics|computer-use|deep-research|native|live|guard|(^|[-_./:])(tts|stt|aqa|ocr|bge|clip)([-_./:\d]|$)/i;
+const OTHER_USE = /embed|rerank|whisper|transcri|moderation|imagen|image|nano-banana|veo-|lyria|audio|realtime|robotics|computer-use|deep-research|native|live|guard|(^|[-_./:])(tts|stt|aqa|ocr|bge|clip|omni)([-_./:\d]|$)/i;
 
 /** Preço por milhão de tokens, quando a lista do serviço traz (a do OpenRouter traz, por token). */
 function priceOf(m) {
@@ -77,4 +78,53 @@ async function ask({ url, key, model, system, question, tools, search, effort, m
   };
 }
 
-module.exports = { ask, listModels, canSearch };
+// ===== Imagem =====
+// O OpenRouter tem uma lista e um pedido só para imagem. Os outros serviços não: a lista deles vem vazia.
+const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+const modalities = (m, side) => (m.architecture && Array.isArray(m.architecture[side]) ? m.architecture[side] : []);
+
+async function listImages({ url, key, signal }) {
+  let body;
+  try {
+    body = await request(`${url}/images/models`, { key, signal });
+  } catch (err) {
+    if (['model', 'params', 'key'].includes(err.kind)) return []; // o serviço não tem esse endereço
+    throw err;
+  }
+  const data = Array.isArray(body) ? body : body && body.data;
+  return (Array.isArray(data) ? data : [])
+    .filter((m) => m && m.id && modalities(m, 'output_modalities').includes('image'))
+    .map((m) => ({ id: String(m.id), name: String(m.name || m.id), photo: modalities(m, 'input_modalities').includes('image'), created: (Number(m.created) || 0) * 1000 }));
+}
+
+/** A imagem que veio por endereço (o OpenRouter guarda por 24 h). */
+async function download(address, signal) {
+  if (!URL.canParse(address) || new URL(address).protocol !== 'https:') throw cloudError('params', 'o serviço mandou um endereço estranho para a imagem');
+  const res = await fetch(address, { signal });
+  if (!res.ok) throw cloudError('down', `não consegui baixar a imagem (erro ${res.status})`);
+  const data = Buffer.from(await res.arrayBuffer());
+  if (data.length > MAX_IMAGE_BYTES) throw cloudError('params', 'a imagem veio grande demais');
+  return data;
+}
+
+async function image({ url, key, model, prompt, photo, aspect, signal }) {
+  const res = await request(`${url}/images`, {
+    key,
+    signal,
+    body: {
+      model,
+      prompt,
+      n: 1,
+      response_format: 'b64_json',
+      ...(aspect ? { aspect_ratio: aspect } : {}),
+      ...(photo ? { input_references: [{ type: 'image_url', image_url: { url: `data:${photo.mime};base64,${photo.data.toString('base64')}` } }] } : {}),
+    },
+  });
+  const [first = {}] = Array.isArray(res.data) ? res.data : [];
+  const data = first.b64_json ? Buffer.from(first.b64_json, 'base64') : first.url ? await download(first.url, signal) : null;
+  if (!data) throw cloudError('refused');
+  const cost = res.usage && res.usage.cost;
+  return { data, cost: typeof cost === 'number' && cost >= 0 ? cost : null };
+}
+
+module.exports = { ask, listModels, canSearch, media: { image: { list: listImages, make: image } } };

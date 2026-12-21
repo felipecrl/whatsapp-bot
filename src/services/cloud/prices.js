@@ -70,4 +70,37 @@ const SEARCH = { anthropic: 0.01, openai: 0.01, gemini: 0.014 }; // cada busca n
 
 const costOf = (price, usage) => ((usage.in || 0) * price[0] + (usage.out || 0) * price[1]) / 1e6;
 
-module.exports = { SEARCH, UNKNOWN, costOf, lookup };
+// ===== Imagem =====
+// dólares por imagem, no tamanho padrão (1K). Conferido em 21/12/2026 na página de preços do Gemini
+const IMAGES = {
+  gemini: {
+    'gemini-nano-banana-3': 0.0336,
+    'gemini-nano-banana-2.1': 0.0336,
+    'gemini-3.1-flash-lite-image': 0.0336,
+    'gemini-3.1-flash-image': 0.067,
+    'gemini-3-pro-image': 0.134,
+    'gemini-2.5-flash-image': 0.039,
+  },
+};
+// a OpenAI cobra a imagem por token: [texto do pedido, foto mandada, imagem feita], em dólares por milhão
+const IMAGE_TOKENS = { openai: [5, 8, 30] };
+// sem preço conhecido, conta como uma imagem cara: o limite do mês para antes, nunca depois
+const UNKNOWN_IMAGE = 0.25;
+
+/** Dólares por imagem, ou null quando o preço depende do uso (OpenAI) ou não sabemos. */
+function imagePrice(service, model) {
+  const name = Object.keys(IMAGES[service] || {})
+    .filter((known) => model.startsWith(known) && VERSION.test(model.slice(known.length)))
+    .sort((a, b) => b.length - a.length)[0];
+  return name ? IMAGES[service][name] : null;
+}
+
+/** Quanto custou uma imagem. usage (OpenAI): { text, photo, out } em tokens. */
+function imageCost(service, model, usage) {
+  const rate = IMAGE_TOKENS[service];
+  if (rate && usage) return ((usage.text || 0) * rate[0] + (usage.photo || 0) * rate[1] + (usage.out || 0) * rate[2]) / 1e6;
+  const price = imagePrice(service, model);
+  return price === null ? UNKNOWN_IMAGE : price;
+}
+
+module.exports = { SEARCH, UNKNOWN, UNKNOWN_IMAGE, costOf, imageCost, imagePrice, lookup };

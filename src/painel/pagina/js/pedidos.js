@@ -114,6 +114,7 @@ async function openRecord(id) {
     rec.gpu ? ['Fila da GPU', `esperou ${dur(waitMs(rec))}${gpuMs(rec) != null ? ` · usou a GPU por ${dur(gpuMs(rec))}` : ''}`] : null,
     rec.stage ? ['Etapa agora', esc(rec.stage)] : null,
     rec.ai ? ['IA de texto', `${esc(rec.ai.model)}${rec.ai.service ? ` · ${esc(rec.ai.service)}` : ''}<div class="muted small">${esc(aiText(rec.ai))}${rec.ai.sec != null ? ` · ${String(rec.ai.sec).replace('.', ',')} s` : ''}</div>`, true] : null,
+    rec.media ? ['Imagem', `${esc(rec.media.model)} · ${esc(rec.media.service)}<div class="muted small">${[rec.media.cost ? usd(rec.media.cost) : '', rec.media.sec != null ? `${String(rec.media.sec).replace('.', ',')} s` : ''].filter(Boolean).join(' · ')}</div>`, true] : null,
     rec.note ? ['Motivo', esc(rec.note), true] : null,
   ].filter(Boolean);
   $('dlg-body').innerHTML =

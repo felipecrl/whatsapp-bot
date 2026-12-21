@@ -67,4 +67,38 @@ async function ask({ key, model, system, question, tools, search, effort, maxTok
   };
 }
 
-module.exports = { ask, listModels, parseArgs, canSearch: () => true };
+// ===== Imagem =====
+const IMAGE_MODEL = /^gpt-image-/i;
+const SIZES = { square: '1024x1024', tall: '1024x1536', wide: '1536x1024' };
+
+async function listImages({ key, signal }) {
+  const { data } = await request(`${URL}/models`, { key, signal });
+  const all = (Array.isArray(data) ? data : []).filter((m) => m && IMAGE_MODEL.test(m.id));
+  const ids = new Set(all.map((m) => m.id));
+  return all
+    .filter((m) => !(DATED.test(m.id) && ids.has(m.id.replace(DATED, ''))))
+    .map((m) => ({ id: m.id, name: m.id, photo: true, created: (Number(m.created) || 0) * 1000 }));
+}
+
+/** Desenha (ou edita a foto). aspect: "1:1", "3:4"… ou null (segue a foto). moderation low: o filtro mais solto, para o humor do grupo. */
+async function image({ key, model, prompt, photo, aspect, signal }) {
+  const [w, h] = String(aspect || '').split(':').map(Number);
+  const fields = { model, prompt, size: !w || !h ? 'auto' : w > h ? SIZES.wide : w < h ? SIZES.tall : SIZES.square, quality: 'medium', moderation: 'low', output_format: 'png', n: 1 };
+  let res;
+  if (photo) {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.append(name, String(value));
+    form.append('image[]', new Blob([photo.data], { type: photo.mime }), 'foto.jpg');
+    res = await request(`${URL}/images/edits`, { key, form, signal });
+  } else res = await request(`${URL}/images/generations`, { key, body: fields, signal });
+  const [first = {}] = Array.isArray(res.data) ? res.data : [];
+  if (!first.b64_json) throw cloudError('refused');
+  const usage = res.usage || {};
+  const details = usage.input_tokens_details || {};
+  return {
+    data: Buffer.from(first.b64_json, 'base64'),
+    usage: { text: details.text_tokens ?? usage.input_tokens ?? 0, photo: details.image_tokens || 0, out: usage.output_tokens || 0 },
+  };
+}
+
+module.exports = { ask, listModels, parseArgs, canSearch: () => true, media: { image: { list: listImages, make: image } } };

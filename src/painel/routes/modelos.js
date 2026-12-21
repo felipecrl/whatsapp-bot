@@ -10,7 +10,7 @@ const tasks = require('../../core/tasks');
 const { cached, hostOf } = require('../util');
 
 const MODEL_KEYS = [
-  'AI_MODEL', 'AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES', 'AI_CLOUD_SEARCH',
+  'AI_MODEL', 'AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES', 'AI_CLOUD_SEARCH', 'IMAGE_CLOUD_MODEL', 'AI_CLOUD_PHOTOS',
   'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA',
   'IMAGE_MODEL', 'IMAGE_ASPECT_RATIO', 'MUSIC_MODEL', 'MUSICA_DURATION_SEC',
   'VIDEO_FAST_MODE', 'VIDEO_FORMAT', 'VIDEO_DURATION_SEC', 'VIDEO_PHOTO_MODEL',
@@ -65,6 +65,8 @@ function modelValues() {
     AI_CLOUD_LIMIT_USD: String(config.ai.cloudLimitUsd),
     AI_CLOUD_GROUP_MESSAGES: String(config.ai.cloudGroupMessages),
     AI_CLOUD_SEARCH: String(config.ai.cloudSearch),
+    IMAGE_CLOUD_MODEL: config.ai.cloudImageModel,
+    AI_CLOUD_PHOTOS: String(config.ai.cloudPhotos),
     AI_TEMPERATURE: String(config.ai.temperature),
     AI_REASONING: String(config.ai.reasoning),
     AI_MAX_TOKENS: String(config.ai.maxTokens),
@@ -89,17 +91,29 @@ async function textModels() {
   }
 }
 
-/** Os modelos de cada serviço da internet conectado, do mais novo para o mais antigo. */
+const newestFirst = (list) => [...list].sort((a, b) => (b.created || 0) - (a.created || 0) || b.id.localeCompare(a.id, 'en', { numeric: true }));
+
+/**
+ * Os modelos de cada serviço da internet conectado, do mais novo para o mais antigo: os de texto (models) e os que
+ * desenham (images, com o preço por imagem; imageError: por que a lista não veio).
+ */
 async function cloudModels() {
   const services = await Promise.all(
     aiServices.list().filter((s) => s.connected).map(async (s) => {
-      const { models, error } = await aiServices.models(s.id);
-      const newest = [...models].sort((a, b) => (b.created || 0) - (a.created || 0) || b.id.localeCompare(a.id, 'en', { numeric: true }));
-      return { id: s.id, name: s.name, free: s.free, search: s.search, error, models: newest.map(({ id, name, context, price }) => ({ id, name, context, price })) };
+      const [{ models, error }, drawing] = await Promise.all([aiServices.models(s.id), aiServices.imageModels(s.id)]);
+      return {
+        id: s.id, name: s.name, free: s.free, search: s.search, error,
+        models: newestFirst(models).map(({ id, name, context, price }) => ({ id, name, context, price })),
+        images: newestFirst(drawing.models).map(({ id, name, photo, price }) => ({ id, name, photo, price })),
+        imageError: drawing.error,
+      };
     })
   );
   // firecrawl: a internet do !Pesquisa quando o serviço não tem uma busca própria
-  return { services, spent: aiServices.spent(), status: aiServices.status(config.ai.cloudModel), firecrawl: connectors.available('firecrawl') };
+  return {
+    services, spent: aiServices.spent(), spentByKind: aiServices.spentByKind(), status: aiServices.status(config.ai.cloudModel),
+    imageStatus: aiServices.imageStatus(config.ai.cloudImageModel), firecrawl: connectors.available('firecrawl'),
+  };
 }
 
 async function buildModels() {

@@ -73,6 +73,7 @@ function validate(key, raw, ctx = {}) {
     case 'AI_WARMUP_AFTER_MEDIA':
     case 'AI_CLOUD_GROUP_MESSAGES':
     case 'AI_CLOUD_SEARCH':
+    case 'AI_CLOUD_PHOTOS':
     case 'VIDEO_FAST_MODE':
       if (value !== 'true' && value !== 'false') throw new Error(`${key}: use true ou false`);
       return;
@@ -83,6 +84,7 @@ function validate(key, raw, ctx = {}) {
       }
       return;
     case 'AI_CLOUD_MODEL':
+    case 'IMAGE_CLOUD_MODEL':
       if (value && (!/^[\x21-\x7e]{3,200}$/.test(value) || !aiServices.parse(value))) throw new Error('escolha um modelo da lista');
       return;
     case 'AI_MAX_TOKENS':

@@ -2,8 +2,10 @@
 /**
  * Os serviços de IA da internet, de mentira: a Anthropic, a OpenAI, o Gemini e um serviço qualquer no formato
  * da OpenAI, no mesmo servidor. `reply` decide a resposta e `fail` o defeito; `calls` guarda o que o bot mandou.
+ * Os três últimos também desenham: devolvem um PNG azul, cada um no seu formato.
  */
 const http = require('http');
+const sharp = require('sharp');
 
 const KEYS = { anthropic: 'ant-SEGREDO-1', openai: 'oai-SEGREDO-2', gemini: 'gem-SEGREDO-3', outro: 'out-SEGREDO-4' };
 const effort = (...levels) => ({ supported: true, ...Object.fromEntries(['low', 'medium', 'high', 'max', 'xhigh'].map((l) => [l, { supported: levels.includes(l) }])) });
@@ -15,13 +17,20 @@ const MODELS = {
     { type: 'model', id: 'claude-velho', display_name: 'Claude Velho', created_at: '2024-01-01T00:00:00Z', lifecycle: 'retired', max_input_tokens: 1, max_tokens: 1, capabilities: null },
   ],
   openai: ['gpt-6.2-sol', 'gpt-6.2-sol-2026-10-01', 'gpt-5.4-mini', 'gpt-realtime-3', 'gpt-image-3', 'text-embedding-4', 'whisper-1', 'gpt-4o-mini-tts'].map((id, n) => ({ id, object: 'model', created: 1790000000 - n })),
-  gemini: ['models/gemini-3.8-flash', 'models/gemini-3.1-pro-preview', 'models/gemini-embedding-2', 'models/imagen-5', 'models/gemini-3.8-flash-tts'].map((id) => ({ id, object: 'model' })),
+  gemini: ['models/gemini-3.8-flash', 'models/gemini-3.1-pro-preview', 'models/gemini-embedding-2', 'models/imagen-5', 'models/gemini-3.8-flash-tts', 'models/gemini-nano-banana-3', 'models/gemini-3-pro-image', 'models/gemini-omni-1.2-flash'].map((id) => ({ id, object: 'model' })),
   outro: [
     { id: 'empresa/modelo-bom', name: 'Modelo <b>Bom</b>', context_length: 200000, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] }, top_provider: { max_completion_tokens: 9000 } },
     { id: 'empresa/desenho', name: 'Desenho', pricing: { prompt: '0', completion: '0' }, architecture: { output_modalities: ['image', 'text'] } },
     { id: 'empresa/sem-preco', name: 'Sem preço', architecture: { output_modalities: ['text'] } },
   ],
 };
+
+// a lista só de imagem do serviço qualquer (no OpenRouter, GET /images/models)
+const IMAGE_MODELS = [
+  { id: 'empresa/desenho', name: 'Desenho', architecture: { input_modalities: ['text', 'image'], output_modalities: ['image'] } },
+  { id: 'empresa/so-texto', name: 'Só texto', architecture: { input_modalities: ['text'], output_modalities: ['image'] } },
+  { id: 'empresa/le-imagem', name: 'Lê imagem', architecture: { input_modalities: ['image'], output_modalities: ['text'] } },
+];
 
 // o erro de cada defeito, como cada serviço escreve o seu: [status, corpo]
 const anthropicError = (type, message) => ({ type: 'error', error: { type, message }, request_id: 'req_1' });
@@ -30,6 +39,7 @@ const ERRORS = {
   credito: { anthropic: [402, anthropicError('billing_error', 'no credits')], openai: [429, { error: { message: 'You exceeded your current quota', type: 'insufficient_quota', code: 'credit_balance_exhausted' } }], gemini: [429, { error: { message: 'billing account disabled' } }], outro: [402, { error: { message: 'Insufficient credits' } }] },
   limite: { anthropic: [429, { type: 'error', error: { type: 'rate_limit_error', message: 'limit', details: { error_code: 'enforced_spend_limit_reached' } } }] },
   sobrecarga: { anthropic: [529, anthropicError('overloaded_error', 'overloaded')], openai: [503, 'x'], gemini: [503, '<html>'], outro: [500, {}] },
+  recusa: { openai: [400, { error: { message: 'Your request was rejected by the safety system.', code: 'moderation_blocked' } }], gemini: [400, { error: { message: 'Blocked by safety filters' } }], outro: [400, { error: { message: 'content policy violation' } }] },
   pedido: { anthropic: [400, anthropicError('invalid_request_error', 'bad thing ant-SEGREDO-1')], openai: [400, { error: { message: "Unsupported parameter: 'reasoning.effort' oai-SEGREDO-2" } }], gemini: [400, { error: { message: 'bad thing gem-SEGREDO-3' } }], outro: [422, { error: 'bad thing out-SEGREDO-4' }] },
 };
 
@@ -79,6 +89,8 @@ function createCloud() {
     fail: null, // (serviço, corpo) → nome em ERRORS, 'queda', ou null
     models: structuredClone(MODELS),
     checksList: true, // a lista de modelos do "outro" confere a chave?
+    images: [], // { service, path, body }: os pedidos de imagem (body.photo: a foto que veio junto, em bytes)
+    imageCost: 0.04, // o que o "outro" diz que cobrou
   };
   cloud.server = http.createServer(async (req, res) => {
     const chunks = [];
@@ -93,6 +105,8 @@ function createCloud() {
     if (path === '/models') cloud.lists++;
     if (!open && key !== KEYS[service]) return answer(...ERRORS.chave[service]);
     if (path === '/models') return answer(200, { data: cloud.models[service], has_more: false, first_id: null, last_id: null });
+    if (path === '/images/models' && service === 'outro') return answer(200, { data: IMAGE_MODELS });
+    if (IMAGE_PATHS[service] && IMAGE_PATHS[service].includes(path)) return drawImage(cloud, { service, path, req, raw: Buffer.concat(chunks), answer });
     const body = JSON.parse(Buffer.concat(chunks));
     cloud.calls.push({ service, path, key, body });
     const problem = cloud.fail && cloud.fail(service, body);
@@ -102,6 +116,44 @@ function createCloud() {
     return answer(200, (FORMATS[path.endsWith(':generateContent') ? 'google' : service] || FORMATS.chat)(typeof reply === 'string' ? { text: reply } : reply));
   });
   return cloud;
+}
+
+// ===== Imagem =====
+const IMAGE_PATHS = { openai: ['/images/generations', '/images/edits'], gemini: ['/interactions'], outro: ['/images'] };
+
+/** Lê um multipart/form-data simples (o /images/edits da OpenAI): os campos de texto e o arquivo da foto. */
+function readForm(raw, type) {
+  const boundary = `--${/boundary=(.+)$/.exec(type)[1]}`;
+  const fields = {};
+  let photo = null;
+  for (const part of raw.toString('latin1').split(boundary).slice(1, -1)) {
+    const [head, ...rest] = part.split('\r\n\r\n');
+    const value = rest.join('\r\n\r\n').replace(/\r\n$/, '');
+    const name = /name="([^"]+)"/.exec(head)[1];
+    if (/filename=/.test(head)) photo = Buffer.from(value, 'latin1');
+    else fields[name] = value;
+  }
+  return { ...fields, photo };
+}
+
+/** A foto que veio no pedido, em bytes, no formato de cada serviço. */
+function photoIn(service, body) {
+  if (service === 'gemini') return Array.isArray(body.input) ? Buffer.from(body.input.find((p) => p.type === 'image').data, 'base64') : null;
+  if (service === 'outro') return body.input_references ? Buffer.from(body.input_references[0].image_url.url.split(',')[1], 'base64') : null;
+  return body.photo;
+}
+
+async function drawImage(cloud, { service, path, req, raw, answer }) {
+  const multipart = /multipart\/form-data/.test(req.headers['content-type']);
+  const body = multipart ? readForm(raw, req.headers['content-type']) : JSON.parse(raw);
+  cloud.images.push({ service, path, body: { ...body, photo: photoIn(service, body) }, multipart });
+  const problem = cloud.fail && cloud.fail(service, body);
+  if (problem === 'queda') return req.socket.destroy();
+  if (problem) return answer(...ERRORS[problem][service]);
+  const png = (cloud.png ||= await sharp({ create: { width: 512, height: 512, channels: 3, background: '#2a6' } }).png().toBuffer()).toString('base64');
+  if (service === 'gemini') return answer(200, { id: 'i1', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'pronto' }, { type: 'image', mime_type: 'image/png', data: png }] }] });
+  if (service === 'outro') return answer(200, { created: 1, data: [{ b64_json: png }], usage: { cost: cloud.imageCost } });
+  return answer(200, { created: 1, data: [{ b64_json: png }], usage: { input_tokens: 300, input_tokens_details: { text_tokens: 100, image_tokens: 200 }, output_tokens: 1000 } });
 }
 
 const questionOf = (body) => (body.contents ? body.contents[0].parts[0].text : typeof body.input === 'string' ? body.input : body.messages.findLast((m) => m.role === 'user').content);
