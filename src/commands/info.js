@@ -5,7 +5,8 @@ const climaMega = require('../services/climaMega');
 const config = require('../config');
 const warzone = require('../services/warzone');
 const { groupAllowedKeys, refuseBlocked } = require('../core/permissions');
-const { chatId, isAdmin, replyWithMention, senderId, waRun } = require('../core/whatsapp');
+const { appName, isGroupId } = require('../core/ids');
+const { chatId, deliver, isAdmin, replyWithMention, senderId } = require('../core/whatsapp');
 
 /**
  * Ajuda pública: o que o bot faz (sem revelar comandos admin).
@@ -123,26 +124,33 @@ async function handleListGroups(msg, userName) {
   const lines = [];
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
-    const members = Array.isArray(g.participants) ? g.participants.length : '?';
+    const members = g.memberCount ?? (Array.isArray(g.participants) ? g.participants.length : '?');
     lines.push(`${i + 1}. ${g.name} — ${g.id._serialized} (${members} membros)`);
   }
 
   const text =
     `Olá, ${userName}! 📋\n` +
-    `Grupos em que o bot está (${groups.length}):\n\n` +
+    `Grupos do ${appName(msg)} em que o bot está (${groups.length}):\n\n` +
     lines.join('\n') +
     `\n\n🔒 Para restringir o bot a grupos específicos, edite o .env:\n` +
     `ALLOWED_GROUPS=id1,id2\n` +
     `(Deixe vazio para responder em todos os grupos)`;
 
   // A lista expõe todos os grupos do número: nunca responde dentro de um grupo.
-  if (!String(chatId(msg)).endsWith('@g.us')) {
-    await waRun('enviar a lista de grupos', () => msg.reply(text));
+  if (!isGroupId(chatId(msg))) {
+    await deliver(msg, 'enviar a lista de grupos', () => msg.reply(text));
   } else {
     const ownId = msg.client.info && msg.client.info.wid && msg.client.info.wid._serialized;
     const privateTo = msg.fromMe ? ownId : senderId(msg);
-    await waRun('enviar a lista de grupos no privado', () => msg.client.sendMessage(privateTo, text));
-    await waRun('avisar que a lista foi pro privado', () =>
+    try {
+      await deliver(msg, 'enviar a lista de grupos no privado', () => msg.client.sendMessage(privateTo, text));
+    } catch (err) {
+      if (msg.platform !== 'telegram' || err.code !== 403) throw err;
+      // no Telegram, o bot só fala no privado com quem já mandou /start para ele
+      await msg.reply('📬 Não consigo te chamar no privado ainda. Abre uma conversa comigo, manda /start e pede a lista de novo.');
+      return;
+    }
+    await deliver(msg, 'avisar que a lista foi pro privado', () =>
       msg.reply('📬 Mandei a lista de grupos no seu privado (não mostro isso no grupo).')
     );
   }

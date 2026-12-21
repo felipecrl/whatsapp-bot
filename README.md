@@ -1,6 +1,6 @@
 # WhatsApp Pesquisa Bot 🤖📱
 
-Bot de WhatsApp que funciona como **Agente de IA**: qualquer pessoa no grupo digita
+Bot de WhatsApp (e, se você quiser, também de [Telegram](#telegram-opcional)) que funciona como **Agente de IA**: qualquer pessoa no grupo digita
 
 ```
 !Pesquisa <sua pergunta>
@@ -12,6 +12,7 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
 - ✅ Respostas processadas **em fila** (uma por vez, na ordem da pergunta)
 - ✅ **Meta do COD (Warzone, MW4, BO7)**: `!Meta [jogo]` (top 5) e `!Arma <nome> [jogo]` (build + código p/ importar) via [MetaRadar](https://metaradar.gg/developers) (API gratuita, sem chave, cache de 1h por jogo)
 - ✅ Limite de grupos configurável (opcional)
+- ✅ Os mesmos comandos no **WhatsApp e no Telegram** ao mesmo tempo, com uma fila só para a GPU
 - ⚠️ Usa WhatsApp Web (não-oficial) — evite uso agressivo para não correr risco de banimento
 
 ## Comandos
@@ -115,6 +116,32 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
    - No celular: WhatsApp → **Aparelhos conectados** → **Conectar aparelho**
    - O login fica salvo em `.wwebjs_auth` — nas próximas vezes não precisa escanear
 
+## Telegram (opcional)
+
+O bot atende o WhatsApp e o Telegram ao mesmo tempo, no mesmo processo. Sem `TELEGRAM_BOT_TOKEN`, o Telegram fica desligado.
+
+1. **Criar o bot:** no Telegram, fale com o [@BotFather](https://t.me/BotFather), mande `/newbot` e siga os passos. Ele devolve um token: é a senha do bot, não mande para ninguém.
+2. **Deixar o bot ler o grupo:** ainda no @BotFather, `/setprivacy` → escolha o bot → **Disable**. Sem isso o Telegram não entrega ao bot os `!comandos` nem as conversas do grupo (de que o `!Resumo`, o `!Zoa` e os jogos precisam). Se o bot já estava num grupo, tire e ponha de novo. Outro jeito é deixar o bot como admin do grupo.
+3. **Pôr o token no `.env`** e reiniciar o bot:
+   ```env
+   TELEGRAM_BOT_TOKEN=<token do BotFather>
+   ```
+   O terminal mostra `✅ Telegram conectado: @seu_bot`.
+4. **Pôr o bot no grupo e liberar:** o grupo aparece na aba **Grupos** do [painel](#painel), marcado como Telegram. Se o bot só responde nos grupos marcados, ligue o novo.
+5. **Virar admin (opcional):** mande `/start` no privado do bot. Ele responde com o seu ID (ex.: `123456789@tg`): ponha na aba **Cotas e admins** do painel ou em `ADMIN_IDS`. No Telegram o bot não tem um "próprio número", então sem isso ninguém é admin lá. É também o que faz os [avisos](#painel) de queda chegarem no seu privado.
+
+Qualquer pessoa acha um bot do Telegram pelo @usuário. Mantenha `ALLOWED_GROUPS` preenchido e `ALLOW_DIRECT=false`; com `/setjoingroups` → **Disable**, no @BotFather, ninguém mais o põe em grupos novos.
+
+**O que muda no Telegram:**
+
+- Os comandos também valem com barra e sem acento: `/votacao` é o mesmo que `!Votação`.
+- Os IDs terminam em `@tg`: `123456789@tg` (pessoa) e `-1001234567890@tg` (grupo). Eles entram em `ALLOWED_GROUPS`, `GROUP_COMMANDS` e `ADMIN_IDS` junto com os do WhatsApp.
+- A cota é por conta: a mesma pessoa tem uma no WhatsApp e outra no Telegram.
+- O bot não busca mensagens antigas. `!Resumo`, `!Top10` e `!QuemDisse` usam o que ele viu desde que entrou no grupo. O que chegou com ele desligado entra no histórico (o Telegram guarda até 24 h), mas comando com mais de 5 min não é respondido.
+- `@usuario` só vira pessoa se ela já falou num grupo com o bot; quem não tem @usuário é marcado pelo nome.
+- Limites do Telegram: fotos e vídeos recebidos até 20 MB, arquivos enviados até 50 MB e cerca de 20 mensagens por minuto em cada grupo (o bot espera e reenvia).
+- Se o WhatsApp cair de vez, o Telegram continua no ar e o bot tenta reconectar o WhatsApp a cada 5 min.
+
 ## Teste
 
 1. Mande uma mensagem **direta** para o seu número (só funciona com `ALLOW_DIRECT=true`; volte para `false` depois, senão qualquer um que tenha o número usa o bot no privado):
@@ -148,7 +175,7 @@ Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. As abas fi
 - **Cotas e admins:** a cota diária, os pedidos na fila por pessoa, a chave PIX (com a prévia da mensagem de cota esgotada), quanto cada pessoa usou hoje (com "zerar a cota de hoje") e os admins.
 - **Jogos:** os jogos rolando agora em cada grupo (tempo que falta, votos, a resposta do quiz), com **Encerrar** (o bot manda o resultado no grupo, como no fim do tempo), e quanto tempo cada jogo dura.
 - **Modelos:** o modelo de texto (escolhido da lista do servidor, com contexto e se está na GPU), a temperatura, o teto de tokens, o tempo máximo esperando a IA, a recarga depois de mídia e os modelos padrão de imagem, música e vídeo. Ao trocar o modelo de texto com a fila vazia, o bot já o carrega na GPU.
-- **Avisos:** o painel confere a cada 20 s o servidor de IA, o ComfyUI, o WhatsApp e a fila da GPU (um pedido preso por mais de 20 min). Quando algo cai, e quando volta, avisa no WhatsApp (no chat do próprio bot ou no privado dos admins: `ALERT_WHATSAPP`), na central de notificações do Mac (`ALERT_MAC`), no navegador (se você ligar) e numa faixa vermelha no topo de todas as abas. Tem um botão de aviso de teste e as últimas 50 ocorrências, em `data/painel-avisos.json`.
+- **Avisos:** o painel confere a cada 20 s o servidor de IA, o ComfyUI, o WhatsApp, o Telegram (se ligado) e a fila da GPU (um pedido preso por mais de 20 min). Quando algo cai, e quando volta, avisa no WhatsApp (no chat do próprio bot ou no privado dos admins: `ALERT_WHATSAPP`), no privado dos admins do Telegram (`ALERT_TELEGRAM`), na central de notificações do Mac (`ALERT_MAC`), no navegador (se você ligar) e numa faixa vermelha no topo de todas as abas. Tem um botão de aviso de teste e as últimas 50 ocorrências, em `data/painel-avisos.json`.
 - **Prompts:** o texto de cada comando de IA (!Pesquisa, !Resumo, !Zoa, !Piada, !Meme, !Musica, !Video…). O **Testar** manda o texto, mesmo sem salvar, com uma mensagem de exemplo, para o modelo que você escolher; o teste entra na fila da GPU e não gasta a cota de ninguém. Nos prompts cuja resposta o bot lê em JSON (!Quiz, !Meme, !Musica, !Video com foto), o painel não deixa salvar sem os campos que o comando lê, e o teste avisa se a resposta veio fora do formato. As regras de segurança contra prompt injection entram sempre e não aparecem ali.
 
 O que você muda no painel vale na hora, sem reiniciar o bot, e fica em `data/painel.json` (opções) e `data/painel-prompts.json` (prompts), por cima do `.env` e do padrão do código. Cada opção e cada prompt mostram de onde vem o valor; "voltar ao .env" ou "restaurar o padrão" apagam o valor do painel. Na partida, o terminal avisa o que está vindo do painel.
@@ -157,7 +184,7 @@ O que você muda no painel vale na hora, sem reiniciar o bot, e fica em `data/pa
 
 ## Configuração (.env)
 
-Grupos, comandos por grupo, nomes dos comandos (`*_COMMAND`), admins, cota, chave PIX, conversas diretas, boas-vindas, duração dos jogos (`*_WINDOW_SEC`), `RESUMO_MAX_MESSAGES`, `HISTORIA_MAX_MESSAGES`, `VERBOSE`, avisos (`ALERT_WHATSAPP`, `ALERT_MAC`), `GALERIA_DIAS`, modelos (`AI_MODEL`, `AI_TEMPERATURE`, `AI_MAX_TOKENS`, `AI_TIMEOUT_MS`, `AI_WARMUP_AFTER_MEDIA`, `IMAGE_MODEL`, `MUSIC_MODEL`, `VIDEO_FAST_MODE`, `VIDEO_PHOTO_MODEL`) e prompts (`SYSTEM_PROMPT`, `SYSTEM_PROMPT_RESUMO` e os dos outros comandos) também mudam pelo [painel](#painel), sem reiniciar.
+Grupos, comandos por grupo, nomes dos comandos (`*_COMMAND`), admins, cota, chave PIX, conversas diretas, boas-vindas, duração dos jogos (`*_WINDOW_SEC`), `RESUMO_MAX_MESSAGES`, `HISTORIA_MAX_MESSAGES`, `VERBOSE`, avisos (`ALERT_WHATSAPP`, `ALERT_TELEGRAM`, `ALERT_MAC`), `GALERIA_DIAS`, modelos (`AI_MODEL`, `AI_TEMPERATURE`, `AI_MAX_TOKENS`, `AI_TIMEOUT_MS`, `AI_WARMUP_AFTER_MEDIA`, `IMAGE_MODEL`, `MUSIC_MODEL`, `VIDEO_FAST_MODE`, `VIDEO_PHOTO_MODEL`) e prompts (`SYSTEM_PROMPT`, `SYSTEM_PROMPT_RESUMO` e os dos outros comandos) também mudam pelo [painel](#painel), sem reiniciar.
 
 Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por exemplo: um comando com nome errado no `GROUP_COMMANDS` (que ficaria bloqueado sem aviso), um grupo que não termina em `@g.us`, dois comandos com o mesmo nome ou texto no lugar de número. Uma URL inválida no `AI_BASE_URL` ou `COMFYUI_BASE_URL` impede o bot de subir, com a explicação. Também avisa se faltar a `AI_API_KEY` do llama-swap.
 
@@ -166,7 +193,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `COMMAND` | `!Pesquisa` | Comando que ativa o bot |
 | `LIST_GROUPS_COMMAND` | `!Grupos` | Comando **admin-only** que lista os grupos do bot |
 | `HELP_COMMAND` | `!Comandos` | Ajuda pública (livre, não consome cota) |
-| `ADMIN_IDS` | *(vazio)* | Admins extras, separados por vírgula: número (`5511999999999`), `...@c.us` ou `...@lid` (vazio = só o próprio número do bot). Funciona também nos grupos em que o WhatsApp mostra as pessoas por @lid |
+| `ADMIN_IDS` | *(vazio)* | Admins extras, separados por vírgula: número (`5511999999999`), `...@c.us`, `...@lid` ou, no Telegram, `123456789@tg` (vazio = só o próprio número do bot). Funciona também nos grupos em que o WhatsApp mostra as pessoas por @lid |
 | `RESUMO_COMMAND` | `!Resumo` | Comando do resumão do dia (com zoeira) |
 | `RESUMO_MAX_MESSAGES` | `150` | Quantas mensagens recentes o `!Resumo` analisa |
 | `HISTORIA_MAX_MESSAGES` | `5000` | Teto de mensagens buscadas no WhatsApp para completar o dia de `!Top10`, `!QuemDisse` e `!Resumo`. O bot grava o dia num arquivo e só busca no WhatsApp na 1ª leitura de cada grupo (ou depois de reconectar), aos poucos, parando ao chegar em ontem |
@@ -211,23 +238,25 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `AI_WARMUP_AFTER_MEDIA` | `true` | Depois de imagem/vídeo/música, com a fila vazia, já recarrega a IA de texto (o próximo pedido responde na hora em vez de esperar ~10s) |
 | `MAX_PENDING_PER_PERSON` | `1` | Pedidos de IA na fila ao mesmo tempo por pessoa (admin sem limite) |
 | `CHROME_PATH` | *(vazio)* | Navegador do WhatsApp Web. Vazio = Chrome for Testing do Puppeteer (recomendado). Trocar pode exigir escanear o QR de novo |
+| `TELEGRAM_BOT_TOKEN` | *(vazio)* | Token do @BotFather, para o bot atender também no [Telegram](#telegram-opcional). Vazio = desligado |
 | `PAINEL_PORT` | `3210` | Porta do [painel](#painel) (`0` desliga) |
 | `PAINEL_HOST` | `127.0.0.1` | Onde o painel escuta. `127.0.0.1` = só este Mac; `0.0.0.0` = também pela rede/Tailscale (exige `PAINEL_SENHA`) |
 | `PAINEL_SENHA` | *(vazio)* | Senha do painel. Obrigatória quando `PAINEL_HOST` não é o próprio Mac |
 | `SERVIDOR_SSH` | *(vazio)* | `usuario@meu-servidor`, para o [painel](#painel) mostrar o SSD do servidor de IA. O bot mantém uma conexão SSH que só lê o espaço e os contadores do disco; nada é instalado. Exige entrar com chave, sem senha. Vazio = sem o SSD |
 | `ALERT_WHATSAPP` | `bot` | Onde os [avisos](#painel) de queda chegam no WhatsApp: `off` \| `bot` (chat do próprio bot) \| `admins` (privado de cada `ADMIN_IDS`) |
+| `ALERT_TELEGRAM` | `true` | Avisos de queda também no privado de cada admin do Telegram (`ADMIN_IDS` com `@tg`), inclusive quando o próprio WhatsApp cai |
 | `ALERT_MAC` | `true` | Avisos de queda também na central de notificações do Mac |
 | `GALERIA_DIAS` | `7` | Dias que as mídias geradas ficam na galeria do painel (`0` = não guarda) |
 | `PIX_KEY` | *(vazio)* | Chave PIX mostrada quando a cota acaba (vazio = só a piada) |
 | `VERBOSE` | `false` | Log detalhado de cada mensagem que chega (depuração) |
 
-> 🩺 **Auto-recuperação:** se a aba do WhatsApp Web morrer (log `Frame principal ... desconectado` / `detached Frame`), o bot reinicia o cliente sozinho com a sessão salva (sem QR) e reenvia a mídia que estava saindo. Só encerra se não conseguir reconectar após 3 tentativas.
+> 🩺 **Auto-recuperação:** se a aba do WhatsApp Web morrer (log `Frame principal ... desconectado` / `detached Frame`), o bot reinicia o cliente sozinho com a sessão salva (sem QR) e reenvia a mídia que estava saindo. Só encerra se não conseguir reconectar após 3 tentativas (com o [Telegram](#telegram-opcional) ligado, não encerra: tenta de novo a cada 5 min).
 
 ## Estrutura do código
 
 ```
 index.js                 cache de DNS, horário nos logs (e cópia para o painel), erros soltos não derrubam o bot
-src/bot.js               cliente do WhatsApp (QR, reconexão, boas-vindas) e o filtro de cada mensagem
+src/bot.js               cliente do WhatsApp (QR, reconexão), boas-vindas e o filtro de cada mensagem, dos dois apps
 src/config.js            lê o .env (com o que foi mudado no painel por cima)
 src/commands/            os comandos, um arquivo por assunto
   index.js               ORDER: a ordem em que os comandos são testados + resposta a comando desconhecido
@@ -236,8 +265,11 @@ src/commands/            os comandos, um arquivo por assunto
   games.js               !10seg, !Quiz, !Votação/!vote, !Impostor e as respostas dentro de um jogo
   info.js                !Comandos, !Grupos, !Clima, !Mega, !Dolar
   warzone.js, ranking.js !Meta/!Arma/!Diff e !Top10/!QuemDisse
+src/telegram/            o Telegram com a mesma cara do whatsapp-web.js, para os comandos servirem aos dois
+  index.js               recebe as mensagens e monta msg, chat e client; api.js (chamadas à Bot API)
+  text.js                formatação, menções e /comandos; store.js (grupos e pessoas vistos: data/telegram.json)
 src/core/                o que os comandos compartilham
-  whatsapp.js            envio seguro, menções, admins; quota.js (cota); queue.js (fila da GPU)
+  whatsapp.js            envio seguro (deliver), menções, admins; ids.js (IDs dos dois apps); quota.js (cota); queue.js (fila da GPU)
   permissions.js         GROUP_COMMANDS; media.js (fotos e arquivos temporários); history.js (mensagens do dia)
   configCheck.js         conferência do .env ao iniciar; housekeeping.js (limpezas)
   settings.js            opções que o painel muda com o bot rodando (data/painel.json por cima do .env)
@@ -245,10 +277,10 @@ src/core/                o que os comandos compartilham
   tasks.js               registro de cada pedido para o painel (fila, etapa, tempos, logs); logBuffer.js (logs)
   stats.js               resumo de cada dia para as estatísticas; gallery.js (galeria de mídias)
   serverDisk.js          SSD do servidor de IA por SSH (espaço, velocidade, swap), para a aba Agora
-  health.js              confere a IA, o ComfyUI, o WhatsApp e a fila e avisa quando algo cai
+  health.js              confere a IA, o ComfyUI, o WhatsApp, o Telegram e a fila e avisa quando algo cai
   waGuard.js             reconecta o WhatsApp quando a aba dele morre; rateLimiter.js (contagem da cota)
   historia.js            !Top10 e !QuemDisse a partir do dia gravado por historiaFile.js
-  botStatus.js           estado do WhatsApp; dnsCache.js (consultas de DNS simultâneas atrasavam 5 s no Tailscale)
+  botStatus.js           estado do WhatsApp e do Telegram; dnsCache.js (consultas de DNS simultâneas atrasavam 5 s no Tailscale)
 src/services/            serviços de fora: ai.js (llama-swap), comfyuiClient.js, warzone.js, climaMega.js
 src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme
 src/games/               jogos.js (os jogos em andamento em cada conversa) e impostor.js
@@ -256,7 +288,7 @@ src/workflows/           os fluxos do ComfyUI (JSON) que src/media usa
 src/painel/              o painel: server.js (servidor HTTP e API) e pagina.html (a página)
 ```
 
-**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample })` e passe `prompts.get(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel.
+**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Para mandar mensagem fora do `replyMentioned`, use `deliver(msg, rótulo, fn)`: ele protege o envio no WhatsApp e funciona no Telegram. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample })` e passe `prompts.get(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel.
 
 ## Licença
 

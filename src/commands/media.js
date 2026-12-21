@@ -19,7 +19,8 @@ const tasks = require('../core/tasks');
 const gallery = require('../core/gallery');
 const { consumeQuota, quotaStatusText, refuseNoQuota } = require('../core/quota');
 const prompts = require('../core/prompts');
-const { getMentionedIds, replyWithMention, resolveMentionNames, senderId, stripDevice, waRun } = require('../core/whatsapp');
+const { appName } = require('../core/ids');
+const { deliver, getMentionedIds, replyWithMention, resolveMentionNames, senderId, stripDevice } = require('../core/whatsapp');
 
 /**
  * 🎨 !Meme <tema> — meme local em 2 atos:
@@ -231,13 +232,13 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
   try {
     // v1.34.8: não existe chat.sendImage — mídia vai via sendMessage + MessageMedia
     const media = MessageMedia.fromFilePath(result.imagePath);
-    await waRun('enviar o meme', () => chat.sendMessage(media));
+    await deliver(chat, 'enviar o meme', () => chat.sendMessage(media));
     await gallery.keep(result.imagePath, 'meme'); // cópia para a galeria do painel (se ligada)
   } catch (err) {
     console.error(`❌ Falha ao enviar a imagem do meme: ${err.message}`);
     await replyWithMention(
       msg,
-      `😅 ${userName}, o meme saiu do forno mas o WhatsApp recusou a entrega... tenta de novo em instantes!`
+      `😅 ${userName}, o meme saiu do forno mas o ${appName(msg)} recusou a entrega... tenta de novo em instantes!`
     );
   }
 }
@@ -258,7 +259,7 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
     try {
       await sticker.prepareSticker({ inputPath: photoPath, outputPath: stickerPath, caption: arg });
       const media = MessageMedia.fromFilePath(stickerPath);
-      await waRun('enviar a figurinha', () =>
+      await deliver(chat, 'enviar a figurinha', () =>
         chat.sendMessage(media, {
           sendMediaAsSticker: true,
           stickerName: 'Bot Zoeira',
@@ -316,7 +317,7 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
 
   try {
     const media = MessageMedia.fromFilePath(result.stickerPath);
-    await waRun('enviar a figurinha', () =>
+    await deliver(chat, 'enviar a figurinha', () =>
       chat.sendMessage(media, {
         sendMediaAsSticker: true,
         stickerName: 'Bot Zoeira',
@@ -328,7 +329,7 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
     console.error(`❌ Falha ao enviar a figurinha: ${err.message}`);
     await replyWithMention(
       msg,
-      `😅 ${userName}, a figurinha ficou pronta mas o WhatsApp recusou o envio.`
+      `😅 ${userName}, a figurinha ficou pronta mas o ${appName(msg)} recusou o envio.`
     );
   }
 }
@@ -425,7 +426,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
   }
 
   const modoTexto = effectiveMusicModel === 'minimax' ? ' (MiniMax HQ — pode levar um pouco mais)' : '';
-  await waRun('responder', () =>
+  await deliver(msg, 'responder', () =>
     msg.reply(`🎵 ${userName}, compondo e gravando sua música (${avisoFonte})${modoTexto}...`)
   );
   await chat.sendStateTyping().catch(() => {});
@@ -505,16 +506,16 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
 
   try {
     const media = MessageMedia.fromFilePath(result.audioPath);
-    await waRun('enviar a música', () => chat.sendMessage(media));
+    await deliver(chat, 'enviar a música', () => chat.sendMessage(media));
     await gallery.keep(result.audioPath, 'musica', { title: result.song && result.song.title });
-    await waRun('enviar a letra', () =>
+    await deliver(chat, 'enviar a letra', () =>
       chat.sendMessage(`🎵 *${result.song.title}* _(${style})_\n\n${result.song.lyrics}`)
     );
   } catch (err) {
     console.error(`❌ Falha ao enviar a música: ${err.message}`);
     await replyWithMention(
       msg,
-      `😅 ${userName}, gravei a música mas o WhatsApp recusou o envio.`
+      `😅 ${userName}, gravei a música mas o ${appName(msg)} recusou o envio.`
     );
   }
 }
@@ -658,7 +659,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
   const etaText = photoPath
     ? fastMode ? 'animando sua foto, ~1 min' : `animando sua foto em qualidade, ${photoHqEta}`
     : `${fastMode ? 'modo rápido ~1 min' : 'modo qualidade ~7 min'}, ${width}x${height}`;
-  await waRun('responder', () =>
+  await deliver(msg, 'responder', () =>
     msg.reply(`🎬 ${userName}, gerando vídeo (${etaText})... segura a ansiedade que já mando!`)
   );
   await chat.sendStateTyping().catch(() => {});
@@ -746,10 +747,10 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
   const caption = `🎬 *${userName}*: ${prompt || 'foto animada'} _(${modeTag}, ${result.elapsedSec}s)_`;
   const media = MessageMedia.fromFilePath(result.videoPath);
 
-  // Se a aba do WhatsApp Web morrer, o waRun reinicia o cliente (sessão salva) e reenvia.
+  // Se a aba do WhatsApp Web morrer, o deliver reinicia o cliente (sessão salva) e reenvia.
   // page.reload() não serve: o reload passa pelo próprio frame morto e falha igual.
   try {
-    await waRun('enviar o vídeo', () => chat.sendMessage(media, { caption }));
+    await deliver(chat, 'enviar o vídeo', () => chat.sendMessage(media, { caption }));
     await gallery.keep(result.videoPath, 'video');
     return;
   } catch (err) {
@@ -759,7 +760,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
   // Fallback: manda o MP4 como documento (pula o preparo de prévia do vídeo no navegador)
   try {
     console.log('📎 Tentando enviar o vídeo como documento (.mp4)...');
-    await waRun('enviar o vídeo como documento', () =>
+    await deliver(chat, 'enviar o vídeo como documento', () =>
       chat.sendMessage(media, { caption, sendMediaAsDocument: true })
     );
     await gallery.keep(result.videoPath, 'video');
@@ -770,7 +771,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
 
   await replyWithMention(
     msg,
-    `😅 ${userName}, gerei o vídeo (${path.basename(result.videoPath)}) mas o WhatsApp recusou o envio.`
+    `😅 ${userName}, gerei o vídeo (${path.basename(result.videoPath)}) mas o ${appName(msg)} recusou o envio.`
   ).catch(() => {});
 }
 

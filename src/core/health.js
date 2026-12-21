@@ -1,12 +1,14 @@
 'use strict';
 /**
  * 🔔 Avisos quando algo cai: confere a cada 20 s o servidor de IA, o ComfyUI, a conexão com o
- * WhatsApp e a fila da GPU. Quando um deles fica fora do ar (ou um pedido trava na GPU), abre uma
+ * WhatsApp (e com o Telegram, se ligado) e a fila da GPU. Quando um deles fica fora do ar (ou um pedido trava na GPU), abre uma
  * ocorrência e avisa; quando volta, fecha a ocorrência e avisa de novo, com quanto tempo durou.
  *
  * Onde avisa (também pelo painel):
  * - WhatsApp (ALERT_WHATSAPP): na conversa do próprio número do bot ("bot") ou no privado de cada
  *   admin ("admins"). Com o WhatsApp fora do ar, o aviso sai quando ele volta;
+ * - Telegram (ALERT_TELEGRAM): no privado de cada admin do Telegram (ADMIN_IDS com @tg). É por aqui
+ *   que a queda do WhatsApp avisa na hora;
  * - Mac (ALERT_MAC): notificação na central de notificações do Mac onde o bot roda;
  * - painel: a faixa no topo e a aba Avisos (e, se você permitir, a notificação do navegador).
  * As últimas ocorrências ficam em data/painel-avisos.json.
@@ -19,12 +21,13 @@ const ai = require('../services/ai');
 const comfy = require('../services/comfyuiClient');
 const config = require('../config');
 const botStatus = require('./botStatus');
+const { isTelegramId } = require('./ids');
 const tasks = require('./tasks');
 
 const FILE = path.join(__dirname, '..', '..', 'data', 'painel-avisos.json');
 const CHECK_EVERY_MS = 20000;
 const SERVER_DOWN_AFTER = 2; // falhas seguidas (≈40 s) até o servidor contar como fora do ar
-const WHATSAPP_DOWN_AFTER_MS = 60000; // desconectado (ou pedindo QR) por mais de 1 min
+const APP_DOWN_AFTER_MS = 60000; // WhatsApp ou Telegram desconectado (ou pedindo QR) por mais de 1 min
 const STUCK_GPU_MS = 20 * 60 * 1000; // um pedido na GPU por mais de 20 min (o !Video hq leva ~7)
 const KEEP = 50;
 const TIMEZONE = 'America/Sao_Paulo';
@@ -32,7 +35,8 @@ const TIMEZONE = 'America/Sao_Paulo';
 const CHECKS = {
   ia: { name: 'Servidor de IA', down: 'fora do ar', up: 'voltou', impact: 'Os comandos de IA vão falhar até ele voltar.' },
   comfy: { name: 'ComfyUI', down: 'fora do ar', up: 'voltou', impact: 'Memes, figurinhas, músicas e vídeos vão falhar até ele voltar.' },
-  whatsapp: { name: 'WhatsApp do bot', down: 'desconectado', up: 'reconectado', impact: 'O bot não recebe nem responde mensagens.' },
+  whatsapp: { name: 'WhatsApp do bot', down: 'desconectado', up: 'reconectado', impact: 'O bot não recebe nem responde mensagens no WhatsApp.' },
+  telegram: { name: 'Telegram do bot', down: 'desconectado', up: 'reconectado', impact: 'O bot não recebe nem responde mensagens no Telegram.' },
   fila: { name: 'Fila da GPU', down: 'travada', up: 'andando de novo', impact: 'Os próximos pedidos ficam esperando.' },
 };
 
@@ -42,6 +46,7 @@ const fails = { ia: 0, comfy: 0 };
 const details = {};
 let sender = null; // async (jid, text) → envia pelo WhatsApp (bot.js registra)
 let ownJid = () => null;
+let telegramSender = null; // o mesmo, pelo Telegram (null = desligado)
 const pending = []; // avisos de WhatsApp esperando a conexão voltar
 let timer = null;
 
@@ -103,8 +108,27 @@ function toJid(id) {
 function recipients() {
   if (config.alerts.whatsapp === 'off') return [];
   const own = ownJid();
-  if (config.alerts.whatsapp === 'admins' && config.adminIds.length) return config.adminIds.map(toJid);
+  const admins = config.adminIds.filter((id) => !isTelegramId(id));
+  if (config.alerts.whatsapp === 'admins' && admins.length) return admins.map(toJid);
   return own ? [own] : [];
+}
+
+const telegramAdmins = () => config.adminIds.filter(isTelegramId);
+
+/** Avisa cada admin do Telegram. Devolve quantos receberam. */
+async function sendTelegram(text) {
+  if (!telegramSender || !config.alerts.telegram) return 0;
+  let sent = 0;
+  for (const id of telegramAdmins()) {
+    try {
+      await telegramSender(id, text);
+      sent += 1;
+    } catch (err) {
+      const why = err.code === 403 ? 'essa pessoa precisa mandar /start para o bot' : err.message;
+      console.warn(`⚠️  Aviso: não consegui mandar no Telegram para ${id} (${why})`);
+    }
+  }
+  return sent;
 }
 
 async function sendWhatsapp(text) {
@@ -151,6 +175,7 @@ function openIncident(key, detail) {
   notifyMac(`${c.name} ${c.down}`, plain([c.impact, inc.detail].filter(Boolean).join(' ')));
   // sem WhatsApp, o aviso de queda dele só faria sentido na volta (que já conta tudo)
   if (key !== 'whatsapp') sendWhatsapp(openText(inc));
+  if (key !== 'telegram') sendTelegram(openText(inc)).catch(() => {});
 }
 
 function closeIncident(key) {
@@ -162,6 +187,7 @@ function closeIncident(key) {
   console.log(`🟢 Aviso: ${c.name} ${c.up} (ficou ${duration(inc.endedAt - inc.startedAt)} ${c.down})`);
   notifyMac(`${c.name} ${c.up}`, `Ficou ${duration(inc.endedAt - inc.startedAt)} ${c.down}.`);
   sendWhatsapp(closeText(inc));
+  sendTelegram(closeText(inc)).catch(() => {});
 }
 
 // ===== As conferências =====
@@ -187,9 +213,16 @@ function checkWhatsapp() {
   if (st.whatsapp === 'conectado') {
     closeIncident('whatsapp');
     flushPending();
-  } else if (st.whatsapp !== 'iniciando' && Date.now() - st.since > WHATSAPP_DOWN_AFTER_MS) {
+  } else if (st.whatsapp !== 'iniciando' && Date.now() - st.since > APP_DOWN_AFTER_MS) {
     openIncident('whatsapp', st.whatsapp === 'aguardando QR' ? 'esperando escanear o QR code (dá para escanear pelo painel)' : st.detail || st.whatsapp);
   }
+}
+
+function checkTelegram() {
+  const st = botStatus.snapshot().telegram;
+  if (!st) return;
+  if (st.value === 'conectado') closeIncident('telegram');
+  else if (Date.now() - st.since > APP_DOWN_AFTER_MS) openIncident('telegram', st.detail || st.value);
 }
 
 function checkQueue() {
@@ -205,16 +238,19 @@ function checkQueue() {
 async function checkAll() {
   await Promise.all([checkServer('ia', () => ai.getServerStatus()), checkServer('comfy', () => comfy.getStatus())]);
   checkWhatsapp();
+  checkTelegram();
   checkQueue();
 }
 
 /**
  * Começa a conferir (uma vez, em createBot). send(jid, texto) manda pelo WhatsApp e ownJid()
- * devolve o número do próprio bot (a conversa "você" do WhatsApp dele).
+ * devolve o número do próprio bot (a conversa "você" do WhatsApp dele). sendTelegram(id, texto)
+ * manda pelo Telegram (null = desligado).
  */
-function start({ send, own }) {
+function start({ send, own, sendTelegram: viaTelegram = null }) {
   sender = send;
   ownJid = own;
+  telegramSender = viaTelegram;
   if (timer) return;
   timer = setInterval(() => checkAll().catch(() => {}), CHECK_EVERY_MS);
   if (timer.unref) timer.unref();
@@ -228,7 +264,8 @@ function snapshot() {
     active: incidents.filter((i) => !i.endedAt).map(view),
     recent: incidents.slice().reverse().slice(0, 30).map(view),
     recipients: recipients(),
-    checks: Object.entries(CHECKS).map(([key, c]) => ({ key, name: c.name, down: c.down, impact: c.impact })),
+    telegramAdmins: telegramSender ? telegramAdmins().length : null, // null = Telegram desligado
+    checks: Object.entries(CHECKS).filter(([key]) => key !== 'telegram' || telegramSender).map(([key, c]) => ({ key, name: c.name, down: c.down, impact: c.impact })),
   };
 }
 
@@ -236,12 +273,13 @@ function snapshot() {
 async function test() {
   const text = '🔔 *Teste de aviso do painel.* Se você recebeu isto, os avisos de queda chegam aqui.';
   notifyMac('Teste de aviso', 'Se você viu isto, os avisos do bot chegam no Mac.');
-  if (config.alerts.whatsapp === 'off') return { whatsapp: 'desligado' };
-  if (botStatus.snapshot().whatsapp !== 'conectado') return { whatsapp: 'sem conexão' };
+  const telegram = telegramSender && config.alerts.telegram ? await sendTelegram(text) : null; // null = desligado
+  if (config.alerts.whatsapp === 'off') return { whatsapp: 'desligado', telegram };
+  if (botStatus.snapshot().whatsapp !== 'conectado') return { whatsapp: 'sem conexão', telegram };
   const to = recipients();
-  if (!to.length) return { whatsapp: 'sem destinatário' };
+  if (!to.length) return { whatsapp: 'sem destinatário', telegram };
   await sendWhatsapp(text);
-  return { whatsapp: 'enviado', count: to.length };
+  return { whatsapp: 'enviado', count: to.length, telegram };
 }
 
 module.exports = { start, snapshot, test, __test: { checkAll, openIncident, closeIncident } };

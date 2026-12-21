@@ -5,6 +5,7 @@
  * verdade sem dizer nada). Problema que impede o bot de funcionar encerra com a explicação.
  */
 const config = require('../config');
+const { ADMIN_ID_RE, isGroupId } = require('./ids');
 const { GROUP_COMMAND_DEFS } = require('./permissions');
 const { isValidHost } = require('./serverDisk');
 
@@ -38,12 +39,12 @@ function checkConfig() {
   if (!config.ai.apiKey) warnings.push('AI_API_KEY vazio: o llama-swap exige a chave, e os pedidos de IA vão voltar com erro 401.');
 
   for (const id of config.groups) {
-    if (!id.endsWith('@g.us')) warnings.push(`ALLOWED_GROUPS: "${id}" não parece um ID de grupo (termina em @g.us). Use !Grupos para ver os IDs.`);
+    if (!isGroupId(id)) warnings.push(`ALLOWED_GROUPS: "${id}" não parece um ID de grupo (termina em @g.us ou, no Telegram, -100...@tg). Use !Grupos para ver os IDs.`);
   }
 
   const validKeys = new Set(GROUP_COMMAND_DEFS.map(([key]) => key));
   for (const [groupId, cmds] of config.groupCommands) {
-    if (!groupId.endsWith('@g.us')) warnings.push(`GROUP_COMMANDS: "${groupId}" não parece um ID de grupo (termina em @g.us).`);
+    if (!isGroupId(groupId)) warnings.push(`GROUP_COMMANDS: "${groupId}" não parece um ID de grupo (termina em @g.us ou, no Telegram, -100...@tg).`);
     if (config.groups.length && !config.groups.some((g) => g.toLowerCase() === groupId)) {
       warnings.push(`GROUP_COMMANDS: o grupo ${groupId} não está em ALLOWED_GROUPS, então o bot nem responde lá.`);
     }
@@ -57,9 +58,24 @@ function checkConfig() {
   }
 
   for (const id of config.adminIds) {
-    if (!/^\+?[\d\s-]+(@c\.us|@lid)?$/.test(id)) {
-      warnings.push(`ADMIN_IDS: "${id}" não parece um número (ex.: 5511999999999) nem um ID @c.us/@lid.`);
+    if (!ADMIN_ID_RE.test(id)) {
+      warnings.push(`ADMIN_IDS: "${id}" não parece um número (ex.: 5511999999999) nem um ID @c.us, @lid ou @tg.`);
     }
+  }
+
+  if (config.telegram.token) {
+    checkUrl('TELEGRAM_API_BASE', config.telegram.apiBase, errors);
+    if (!/^\d+:[\w-]{30,}$/.test(config.telegram.token)) {
+      warnings.push('TELEGRAM_BOT_TOKEN não parece um token do @BotFather (ex.: 123456789:AAH...).');
+    }
+    // no Telegram qualquer pessoa acha o bot pelo @usuario
+    if (!config.groups.length) {
+      warnings.push(
+        'ALLOWED_GROUPS vazio com o Telegram ligado: qualquer pessoa pode pôr o bot num grupo e usar a sua IA. ' +
+          'Marque os grupos no painel ou, no @BotFather, use /setjoingroups → Disable depois de entrar nos seus.'
+      );
+    }
+    if (config.allowDirect) warnings.push('ALLOW_DIRECT=true com o Telegram ligado: qualquer pessoa que achar o bot usa a sua IA no privado.');
   }
 
   const byName = new Map();

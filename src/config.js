@@ -211,6 +211,13 @@ module.exports = {
   // outro Chrome — ex.: /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
   chromePath: (process.env.CHROME_PATH || '').trim(),
 
+  // 📨 Telegram (src/telegram). Vazio = desligado. O token vem do @BotFather
+  telegram: {
+    token: (process.env.TELEGRAM_BOT_TOKEN || '').trim(),
+    // só para quem roda o próprio servidor da Bot API
+    apiBase: (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').trim().replace(/\/+$/, ''),
+  },
+
   // Lista de IDs de grupos permitidos (vazio = qualquer grupo)
   groups: settings.build('ALLOWED_GROUPS'),
 
@@ -262,6 +269,7 @@ module.exports = {
   // whatsapp: off | bot (conversa do próprio número) | admins · mac: notificação no Mac
   alerts: {
     whatsapp: settings.build('ALERT_WHATSAPP'),
+    telegram: settings.build('ALERT_TELEGRAM'),
     mac: settings.build('ALERT_MAC'),
   },
 

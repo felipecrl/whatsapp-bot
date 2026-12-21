@@ -9,7 +9,7 @@ const { enqueue } = require('../core/queue');
 const tasks = require('../core/tasks');
 const { consumeQuota, quotaStatusText, rateLimiter, refuseNoQuota } = require('../core/quota');
 const prompts = require('../core/prompts');
-const { getMentionedIds, isAdmin, normName, replyWithMention, senderId, shortId, stripDevice } = require('../core/whatsapp');
+const { contactName, getMentionedIds, isAdmin, normName, replyWithMention, senderId, shortId, stripDevice } = require('../core/whatsapp');
 
 // ===== Prompts (o painel edita; o texto em vigor é lido em cada pedido) =====
 prompts.define('zoa', {
@@ -346,7 +346,7 @@ async function handleFunAI(msg, userName, chat, label, question, systemPrompt) {
 
 /**
  * !Zoa @pessoa — zoeira individual do dia (IA local, consome cota).
- * - Alvo: menção do WhatsApp (msg.mentionedIds) ou nome digitado (sem acento ok)
+ * - Alvo: menção (msg.mentionedIds) ou nome digitado (sem acento ok)
  * - Fonte: log diário em arquivo (data/historia/AAAA-MM-DD.jsonl)
  * - Pessoa que NÃO falou hoje → zoeira de silêncio (sem IA/cota)
  */
@@ -418,7 +418,7 @@ async function handleZoa(msg, userName, chat, alvo) {
 
 /**
  * !Duelo @a @b — IA julga quem venceu a discussão (IA local, consome cota).
- * - Lutadores: duas menções do WhatsApp (msg.mentionedIds)
+ * - Lutadores: duas menções (msg.mentionedIds)
  * - Fonte: log diário em arquivo (data/historia/AAAA-MM-DD.jsonl)
  * - Os dois em silêncio → veredito pronto (sem IA/cota)
  */
@@ -427,7 +427,7 @@ async function handleDuelo(msg, userName, chat, text, jid1, jid2) {
   const l1 = entries.filter((e) => e.texto && stripDevice(e.autor) === jid1);
   const l2 = entries.filter((e) => e.texto && stripDevice(e.autor) === jid2);
 
-  // Nomes: do log de hoje → do texto do comando (!duelo @A @B) → "Lutador N"
+  // Nomes: do log de hoje → do contato → do texto do comando (!duelo @A @B) → "Lutador N"
   const tokens = (text || '')
     .split(/\s+/)
     .slice(1)
@@ -438,8 +438,8 @@ async function handleDuelo(msg, userName, chat, text, jid1, jid2) {
     const t = (fallback || '').trim();
     return t.length >= 2 ? t : padrao;
   };
-  const nome1 = nomePara(l1, tokens[0], 'Lutador 1');
-  const nome2 = nomePara(l2, tokens[1], 'Lutador 2');
+  const nome1 = nomePara(l1, (await contactName(msg, jid1)) || tokens[0], 'Lutador 1');
+  const nome2 = nomePara(l2, (await contactName(msg, jid2)) || tokens[1], 'Lutador 2');
 
   // Silêncio dos dois lados = veredito pronto, sem gastar IA
   if (!l1.length && !l2.length) {
