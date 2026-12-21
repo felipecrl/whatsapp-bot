@@ -1,0 +1,57 @@
+/* ===== Cores: claro por padrão; escuro pelo sistema ou pelo botão do menu ===== */
+:root {
+  color-scheme: light;
+  --bg: #fafafa; --sidebar: #f4f4f5; --card: #ffffff; --card-2: #f4f4f5; --hover: #efeff1;
+  --line: #e6e6e9; --line-2: #d4d4d8; --text: #18181b; --muted: #63636b; --faint: #9a9aa3;
+  --accent: #2563eb; --accent-soft: rgba(37, 99, 235, .12);
+  --primary: #18181b; --on-primary: #ffffff;
+  --ok: #0a7d1c; --warn: #9a5800; --err: #c42b2d; --run: #2563eb;
+  --ok-dot: #0aac23; --warn-dot: #f2a600; --err-dot: #dc3c3d;
+  /* séries dos gráficos (validadas para daltonismo, claro e escuro) */
+  --c-ia: #6a4ce2; --c-comfy: #e0601f; --c-ram: #00977a; --c-ssd: #a1307a; --c-other: #b4b4bd; --c-vram: #2563eb; --c-use: #5f8a00;
+  --c-warn: #f2a600; --c-crit: #dc3c3d;
+  --icon-line: #c4c4cc; --icon-ink: rgba(24, 24, 27, .30); --chip: rgba(24, 24, 27, .10);
+  --shadow: 0 1px 2px rgba(16, 16, 20, .05);
+  --pop: 0 10px 34px rgba(16, 16, 20, .16);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: Inter, "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #09090b; --sidebar: #0c0c0f; --card: #111114; --card-2: #18181c; --hover: #1d1d22;
+    --line: #232329; --line-2: #303037; --text: #ededf0; --muted: #9c9ca6; --faint: #6a6a74;
+    --accent: #5b93ff; --accent-soft: rgba(91, 147, 255, .16);
+    --primary: #ededf0; --on-primary: #0b0b0d;
+    --ok: #45d36f; --warn: #fbb315; --err: #f46c6e; --run: #6ea0ff;
+    --ok-dot: #0aac23; --warn-dot: #fbb315; --err-dot: #dc3c3d;
+    --c-ia: #9887ef; --c-comfy: #e76624; --c-ram: #00a888; --c-ssd: #b04a92; --c-other: #4b4b55; --c-vram: #5b93ff; --c-use: #7d9a12;
+    --c-warn: #fbb315; --c-crit: #dc3c3d;
+    --icon-line: #3a3a43; --icon-ink: rgba(255, 255, 255, .30); --chip: rgba(0, 0, 0, .30);
+    --shadow: none;
+    --pop: 0 12px 40px rgba(0, 0, 0, .55);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #09090b; --sidebar: #0c0c0f; --card: #111114; --card-2: #18181c; --hover: #1d1d22;
+  --line: #232329; --line-2: #303037; --text: #ededf0; --muted: #9c9ca6; --faint: #6a6a74;
+  --accent: #5b93ff; --accent-soft: rgba(91, 147, 255, .16);
+  --primary: #ededf0; --on-primary: #0b0b0d;
+  --ok: #45d36f; --warn: #fbb315; --err: #f46c6e; --run: #6ea0ff;
+  --ok-dot: #0aac23; --warn-dot: #fbb315; --err-dot: #dc3c3d;
+  --c-ia: #9887ef; --c-comfy: #e76624; --c-ram: #00a888; --c-ssd: #b04a92; --c-other: #4b4b55; --c-vram: #5b93ff; --c-use: #7d9a12;
+  --c-warn: #fbb315; --c-crit: #dc3c3d;
+  --icon-line: #3a3a43; --icon-ink: rgba(255, 255, 255, .30); --chip: rgba(0, 0, 0, .30);
+  --shadow: none;
+  --pop: 0 12px 40px rgba(0, 0, 0, .55);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }

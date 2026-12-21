@@ -1,0 +1,69 @@
+/* Grupos: a lista mostra só o essencial; os comandos de cada um ficam na gaveta (#gdlg) */
+.grp-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grp { position: relative; display: flex; align-items: center; gap: 14px; padding: 11px 16px 11px 18px; border-top: 1px solid var(--line); min-width: 0; }
+.grp:nth-child(even) { border-left: 1px solid var(--line); }
+.grp-list:has(> .grp:last-child:nth-child(odd))::after { content: ""; border: solid var(--line); border-width: 1px 0 0 1px; } /* fecha a linha que ficou com um só */
+@media (max-width: 1060px) {
+  .grp-list { grid-template-columns: minmax(0, 1fr); }
+  .grp-list::after { display: none; }
+  .grp:nth-child(even) { border-left: 0; }
+}
+.grp:hover { background: var(--hover); }
+.grp-av { position: relative; flex: none; }
+.grp-av .avatar { width: 36px; height: 36px; }
+.grp-app { position: absolute; right: -5px; bottom: -4px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; color: #fff; box-shadow: 0 0 0 2px var(--card); }
+.grp-app.whatsapp { background: #25d366; } .grp-app.telegram { background: #229ed9; }
+.grp-app .ic { width: 10px; height: 10px; fill: currentColor; stroke: none; }
+.grp-main { flex: 1; min-width: 0; }
+/* o nome abre a gaveta, e a área de clique é a linha inteira */
+.grp-open { display: block; width: 100%; height: auto; padding: 0; border: 0; background: none; text-align: left; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.grp-open:hover { background: none; }
+.grp-open::after { content: ""; position: absolute; inset: 0; }
+.grp-open:focus-visible { outline: none; }
+.grp-open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.grp-name { display: flex; align-items: center; gap: 7px; }
+.grp-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp-name > i { width: 7px; height: 7px; border-radius: 50%; background: var(--warn-dot); flex: none; }
+.grp-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp .switch { z-index: 1; margin: 0; }
+.grp > .ic { color: var(--faint); }
+.grp.off .avatar { opacity: .5; }
+.grp.off .grp-open { color: var(--muted); font-weight: 500; }
+.grp-sec { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: 38px; padding: 0 18px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--card-2); font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.grp-sec:first-child { border-top: 0; }
+button.grp-sec:hover { background: var(--hover); color: var(--text); }
+button.grp-sec:focus-visible { outline-offset: -2px; }
+.grp-sec .n { font-weight: 500; color: var(--faint); }
+.grp-sec .ic { margin-left: auto; transition: transform .15s; }
+.grp-sec[aria-expanded="true"] .ic { transform: rotate(90deg); }
+.grp-more { width: 100%; height: 42px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--accent); }
+.seg .ic.whatsapp, .seg .ic.telegram { width: 14px; height: 14px; stroke: none; }
+.seg .ic.whatsapp { fill: #25d366; } .seg .ic.telegram { fill: #229ed9; }
+
+.card-head > .right:has(#g-app) { min-width: 0; max-width: 100%; } /* a busca encolhe antes de o Atualizar sair do card */
+
+/* gaveta de um grupo */
+.gd-head { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+.gd-head .dlg-title { margin: 0; }
+.gd-head .grp-sub { white-space: normal; overflow-wrap: anywhere; }
+.drawer .dlg-head.gd { align-items: center; }
+.gd-answer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.gd-answer .switch { margin: 0; }
+.gd-tools { display: flex; align-items: center; gap: 6px; position: sticky; top: -18px; z-index: 2; margin: 14px -20px 0; padding: 12px 20px; background: var(--card); }
+.gc { margin-top: 6px; }
+.gc + .gc { margin-top: 18px; }
+.gc-head { display: flex; align-items: center; gap: 9px; padding: 6px 0; border-bottom: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.gc-head .n { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gc-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 8px; margin-top: 6px; }
+.gc-item { display: flex; align-items: center; gap: 9px; padding: 5px 0; font: 13px var(--mono); color: var(--muted); cursor: pointer; min-width: 0; }
+.gc-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-item:hover, .gc-item:has(input:checked) { color: var(--text); }
+.gc-head input, .gc-item input, .gp input { flex: none; margin: 0; }
+.gp { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.gp:has(input:disabled) { cursor: default; }
+.gp:has(input:disabled) .grp-main { opacity: .55; }
+.gp b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--card-2); flex-wrap: wrap; }
+.gd-foot > .grow { flex: 1; }
+.gd-msg { flex-basis: 100%; font-size: 12.5px; color: var(--ok); }
+.gd-msg.err { color: var(--err); }

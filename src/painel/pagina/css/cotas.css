@@ -1,0 +1,9 @@
+/* Cotas e admins */
+.member { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+#owner .member { border-top: 0; padding-top: 2px; }
+.member-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.member-main b, .person b { font-weight: 600; }
+.add-row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.person { display: flex; align-items: center; gap: 10px; }
+.usage { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.usage .meter { width: 120px; flex: none; }

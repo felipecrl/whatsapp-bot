@@ -6,8 +6,9 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "start:forever": "bash scripts/run-forever.sh",
     "models": "node scripts/list-models.js",
-    "start:forever": "bash scripts/run-forever.sh"
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=18"

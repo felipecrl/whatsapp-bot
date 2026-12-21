@@ -295,10 +295,21 @@ src/services/            serviços de fora: ai.js (llama-swap), comfyuiClient.js
 src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme
 src/games/               jogos.js (os jogos em andamento em cada conversa) e impostor.js
 src/workflows/           os fluxos do ComfyUI (JSON) que src/media usa
-src/painel/              o painel: server.js (servidor HTTP e API) e pagina.html (a página)
+src/painel/              o servidor do painel: server.js (quem pode entrar e o caminho até a rota)
+  routes/                o que cada rota faz, um arquivo por assunto (agora.js, config.js, modelos.js…)
+  login.js               senha e sessão; http.js (leitura do pedido e cabeçalhos de segurança); page.js (entrega a página)
+  hardware.js            histórico da GPU e da memória; names.js (nomes de pessoas e grupos); validation.js (confere as opções)
+src/painel/pagina/       a página, sem framework nem etapa de build: mudou o arquivo, é só recarregar
+  index.html             os ícones, o menu e o esqueleto de cada aba
+  css/                   o visual: cores.css, as peças comuns e um arquivo por aba
+  js/principal.js        o começo: carrega as abas e mantém a tela em dia; js/abas/ (um arquivo por aba)
+  js/base.js, pecas.js   o que todas usam; api.js (pedidos ao bot), menu.js (abas), estado.js, config.js e pedidos.js
+test/                    os testes automáticos (veja abaixo)
 ```
 
-**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Para mandar mensagem fora do `replyMentioned`, use `deliver(msg, rótulo, fn)`: ele protege o envio no WhatsApp e funciona no Telegram. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample, persona })` e passe `prompts.system(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel. Com `persona: true`, a persona do bot entra antes dele, e o texto só precisa dizer a tarefa e o formato.
+**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Para mandar mensagem fora do `replyMentioned`, use `deliver(msg, rótulo, fn)`: ele protege o envio no WhatsApp e funciona no Telegram. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample, persona })` e passe `prompts.system(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel. Com `persona: true`, a persona do bot entra antes dele, e o texto só precisa dizer a tarefa e o formato. A descrição que aparece na aba Comandos fica em `src/painel/pagina/js/comandos-info.js` (sem ela, o comando cai em "Outros").
+
+**Criar uma aba no painel:** um arquivo em `src/painel/pagina/js/abas/` que chama `addTab(nome, { title, desc, load })`, o `import` dele em `principal.js`, e no `index.html` o link do menu e a `<section id="view-nome">`. Se ela pede dados novos ao bot, a rota vai em `src/painel/routes/`, com o nome do assunto em `SUBJECTS` (`src/painel/server.js`).
 
 ### Adicionar um serviço MCP
 
@@ -312,6 +323,25 @@ Três que funcionam sem chave (estão no próprio formulário): voos `https://mc
 - **Não funciona:** serviço que pede login na tela (OAuth, como Gmail e Notion) ou que roda como programa no computador (stdio).
 
 **Criar um conector no código:** faça um arquivo em `src/services/` com `connectors.define(id, { name, site, help, sends, usedBy, env, actions })` (`src/core/connectors.js`) e carregue-o no serviço que o usa. Cada ação recebe `(dados, { key })` e devolve `{ data, cost }`. Quem usa pergunta `connectors.available(id, conversa)` antes de `connectors.call(id, ação, dados)`. O cartão na aba Conectores (liga/desliga, chave, grupos, consumo e último erro) aparece sozinho. Em `sends`, escreva o que sai do bot: é o texto que o painel mostra antes de ligar.
+
+## Testes automáticos
+
+```
+npm test
+```
+
+Leva uns 20 segundos e pode rodar com o bot ligado: cada teste usa uma cópia temporária do projeto, com o Telegram, o WhatsApp, a IA, o ComfyUI, o Firecrawl e os serviços MCP de mentira. Nada lê o seu `.env`, escreve no seu `data/` ou usa a GPU. Para um assunto só: `node --test test/painel-pagina.test.js`.
+
+```
+test/comandos.test.js         o que o grupo manda e o que o bot responde, nos dois apps
+test/quedas.test.js           um app cai e o outro continua: reconexão, avisos, token inválido
+test/prompts.test.js          a persona e o prompt de cada comando
+test/precisao.test.js         o que o bot faz para não inventar (!Pesquisa e !Quiz)
+test/firecrawl.test.js        a busca na internet; mcp.test.js e mcp-cliente.test.js (serviços MCP)
+test/painel-servidor.test.js  o servidor do painel: senha, pedidos hostis e cada rota
+test/painel-pagina.test.js    as 13 abas num navegador de verdade e texto malicioso vindo dos grupos
+test/helpers/                 o bot de teste e os serviços de mentira
+```
 
 ## Licença
 

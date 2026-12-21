@@ -1,0 +1,12 @@
+/* Logs */
+.volume { padding: 12px 18px 10px; border-bottom: 1px solid var(--line); }
+.volume .legend { margin: 0; font-size: 11.5px; gap: 4px 12px; }
+.vol-bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 3px; height: 44px; align-items: end; border-bottom: 1px solid var(--line-2); }
+.vol-col { height: 100%; display: flex; flex-direction: column-reverse; gap: 1px; border-radius: 3px 3px 0 0; }
+.vol-col:hover { background: var(--hover); }
+.vol-col > span { display: block; width: 100%; flex: none; }
+.vol-col > span:last-child { border-radius: 2px 2px 0 0; }
+.vol-col .i { background: var(--c-other); }
+.vol-col .w { background: var(--warn-dot); }
+.vol-col .e { background: var(--err-dot); }
+.live.paused i { background: var(--faint); animation: none; }

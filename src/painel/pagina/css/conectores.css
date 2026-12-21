@@ -1,0 +1,24 @@
+/* Conectores */
+.cn-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+#cn-list .grp:first-child { border-top: 0; }
+#cn-list .grp-sub { white-space: normal; }
+#cn-list .grp-name { flex-wrap: wrap; }
+.cn-use { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cn-key { display: flex; gap: 8px; margin: 8px 0 6px; }
+.cn-key input { flex: 1; min-width: 0; }
+.cn-found { list-style: none; margin: 12px 0 0; padding: 0; }
+.cn-found li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.cn-found b { font-weight: 600; }
+.ad-form { display: contents; }
+.ad-form summary { cursor: pointer; color: var(--muted); }
+.cn-idea { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; padding: 10px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; }
+.cn-idea:first-child { margin-top: 8px; }
+.cn-idea b { display: block; font-weight: 600; }
+.cn-idea .grp-sub { display: block; font-weight: 400; }
+.cn-tool { align-items: flex-start; }
+.cn-tool input { margin-top: 3px; }
+.cn-tool .grp-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cn-tool.no { opacity: .55; cursor: default; }
+.cn-out { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--card-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.cn-end { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) { .cn-use { display: none; } }

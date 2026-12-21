@@ -1,0 +1,24 @@
+/* Prompts */
+.editor, .composer { border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: var(--card); }
+.editor:focus-within, .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.editor-bar, .editor-foot, .composer-bar { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 7px 12px; background: var(--card-2); font-size: 12px; color: var(--muted); }
+.editor-bar { border-bottom: 1px solid var(--line); }
+.editor-bar .meter { width: 90px; height: 4px; }
+.editor-foot, .composer-bar { border-top: 1px solid var(--line); }
+.editor-foot .ic { width: 14px; height: 14px; }
+.editor textarea, .composer textarea { border: 0 !important; border-radius: 0; box-shadow: none !important; padding: 12px 14px; }
+.editor textarea { min-height: 300px; }
+.composer-bar { padding: 8px 10px; }
+.composer-bar select { height: 30px; max-width: min(300px, 100%); }
+.composer-bar button.primary { margin-left: auto; height: 30px; }
+.kbd { font: 11px var(--mono); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--card); color: var(--muted); }
+.chat { display: flex; gap: 10px; margin-top: 14px; align-items: flex-start; }
+.chat .avatar { width: 28px; height: 28px; }
+.bubble { flex: 1; min-width: 0; background: var(--card-2); border: 1px solid var(--line); border-radius: 4px 14px 14px 14px; padding: 10px 14px; white-space: pre-wrap; word-break: break-word; font-size: 13.5px; }
+.bubble.mono { font: 12.5px/1.55 var(--mono); }
+.bubble.typing { flex: none; display: inline-flex; gap: 4px; padding: 13px 14px; }
+.bubble.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); animation: blink 1.2s infinite; }
+.bubble.typing i:nth-child(2) { animation-delay: .2s; }
+.bubble.typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .3; transform: none; } 40% { opacity: 1; transform: translateY(-2px); } }
+.pr-item .dot { width: 7px; height: 7px; border-radius: 50%; margin-left: auto; flex: none; }
