@@ -26,7 +26,7 @@ function translate(status, text, key) {
   if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(message))) return cloudError('key');
   if (status === 404 || /model_not_found/i.test(code)) return cloudError('model');
   // os filtros de conteúdo dos serviços de imagem respondem 400
-  if (/moderation|safety|content.?policy|prohibited/i.test(`${code} ${message}`)) return cloudError('refused');
+  if (/moderation|safety|content.?(policy|blocked)|prohibited|recitation|blocklist/i.test(`${code} ${message}`)) return cloudError('refused');
   if (status === 429) return cloudError('busy');
   if (status === 408 || status >= 500) return cloudError('down', `erro ${status}`);
   return cloudError('params', `o serviço respondeu erro ${status}${message ? `: ${shorten(message, key)}` : ''}`);

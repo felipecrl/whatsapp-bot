@@ -7,8 +7,8 @@
  * data/ia-servicos.json. Conectar não manda nada para o serviço: quem liga é a escolha do modelo
  * (AI_CLOUD_MODEL = "serviço/modelo"). Quem decide quando usar é o services/ai.js.
  *
- * Alguns serviços também desenham (media.image no driver): a escolha é o IMAGE_CLOUD_MODEL, e quem usa é o
- * media/cloudImage.js.
+ * Alguns serviços também desenham e compõem (media.image e media.music no driver): a escolha é o IMAGE_CLOUD_MODEL
+ * e o MUSIC_CLOUD_MODEL, e quem usa é o media/cloudImage.js e o media/cloudMusic.js.
  *
  * A chave vem do painel ou do .env e só sai daqui para o próprio serviço: list() nunca a devolve.
  */
@@ -144,7 +144,7 @@ function note(id, cost, error, kind = 'text') {
 
 // ===== Modelos =====
 const lists = new Map(); // id → { key, at, models, error }: a última lista de cada serviço
-const imageLists = new Map(); // o mesmo, dos modelos que desenham
+const mediaLists = new Map(); // "tipo:id" → o mesmo, dos modelos de imagem e de música
 
 const fetchModels = (def, key) => def.driver.listModels({ url: def.url, key, signal: AbortSignal.timeout(LIST_TIMEOUT_MS), timeoutMs: LIST_TIMEOUT_MS });
 const priceOf = (def, model) => model.price || (def.free ? [0, 0] : prices.lookup(def.id, model.id));
@@ -168,23 +168,34 @@ async function models(id) {
   return lists.get(id);
 }
 
-const draws = (def) => Boolean(def.driver.media && def.driver.media.image);
+// O que cada tipo de mídia é: o verbo e o nome para as mensagens, a opção do painel (field em config.ai) e quanto
+// esperar (há modelo que leva uns 2 min numa imagem caprichada, e mais numa música)
+const KINDS = {
+  image: { does: 'desenha', what: 'de imagem', label: 'Imagem', setting: 'IMAGE_CLOUD_MODEL', field: 'cloudImageModel', timeout: 180000 },
+  music: { does: 'compõe', what: 'de música', label: 'Música', setting: 'MUSIC_CLOUD_MODEL', field: 'cloudMusicModel', timeout: 300000 },
+};
+const makes = (def, kind) => Boolean(def.driver.media && def.driver.media[kind]);
+const forgetMedia = (id) => Object.keys(KINDS).forEach((kind) => mediaLists.delete(`${kind}:${id}`));
 
-/** Os modelos que desenham, de um serviço: { models, error }, com o preço por imagem (null: depende do uso). Nunca lança. */
-async function imageModels(id) {
+/**
+ * Os modelos de um tipo de mídia (kind: image, music) de um serviço: { models, error }, com o preço de cada
+ * (null: depende do uso). Se a busca falhar, vale a última lista. Nunca lança.
+ */
+async function mediaModels(kind, id) {
   const def = info(id);
   const key = keyOf(def);
-  if (!draws(def) || !connected(def)) return { models: [], error: null };
-  const old = imageLists.get(id);
+  if (!makes(def, kind) || !connected(def)) return { models: [], error: null };
+  const slot = `${kind}:${id}`;
+  const old = mediaLists.get(slot);
   const same = old && old.key === key;
   if (same && Date.now() - old.at < (old.error ? LIST_RETRY_MS : LIST_KEEP_MS)) return old;
   try {
-    const found = await def.driver.media.image.list({ url: def.url, key, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
-    imageLists.set(id, { key, at: Date.now(), models: found.map((m) => ({ ...m, price: def.free ? 0 : prices.imagePrice(id, m.id) })), error: null });
+    const found = await def.driver.media[kind].list({ url: def.url, key, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
+    mediaLists.set(slot, { key, at: Date.now(), models: found.map((m) => ({ ...m, price: def.free ? 0 : prices.mediaPrice(kind, id, m.id) })), error: null });
   } catch (err) {
-    imageLists.set(id, { key, at: Date.now(), models: same ? old.models : [], error: err.message });
+    mediaLists.set(slot, { key, at: Date.now(), models: same ? old.models : [], error: err.message });
   }
-  return imageLists.get(id);
+  return mediaLists.get(slot);
 }
 
 // ===== Conectar =====
@@ -209,9 +220,9 @@ async function connect(id, text) {
   const found = await tryKey(def, key);
   commit(patch(id, { key, last: null }));
   keep(def, key, found);
-  imageLists.delete(id);
+  forgetMedia(id);
   resume(id);
-  imageModels(id); // já para a aba Conectores dizer se ele desenha
+  for (const kind of Object.keys(KINDS)) mediaModels(kind, id); // já para a aba Conectores dizer o que mais ele faz
   return found.length;
 }
 
@@ -240,7 +251,7 @@ function disconnect(id) {
   if (!def.custom && !(old && old.key)) throw new Error(envKey(def) ? `a chave está no .env (${def.env}): apague lá` : 'esse serviço não está conectado');
   commit({ ...state, services: def.custom ? rest : { ...rest, [id]: { usage: old.usage } } });
   lists.delete(id);
-  imageLists.delete(id);
+  forgetMedia(id);
   resume(id);
   return def;
 }
@@ -249,14 +260,14 @@ function disconnect(id) {
 const paused = new Map(); // id → até quando os pedidos vão direto para a IA local
 const searchPaused = new Map(); // "serviço/modelo" → { until, why }: responde, mas sem a busca na internet
 const essentials = new Set(); // "serviço/modelo" que só aceita o pedido sem os campos opcionais
-const imagePaused = new Map(); // id → { until, why }: as imagens vão direto para a GPU
+const mediaPaused = new Map(); // "tipo:id" → { until, why }: aquele tipo de mídia vai direto para a GPU
 const keyBroken = new Map(); // id → até quando: a chave ou o saldo falharam, e isso vale para tudo o que o serviço faz
 const KEY_PAUSE = ['key', 'credits'];
 
 /** A chave mudou: tenta de novo tudo o que estava parado. */
 function resume(id) {
   paused.delete(id);
-  imagePaused.delete(id);
+  for (const kind of Object.keys(KINDS)) mediaPaused.delete(`${kind}:${id}`);
   keyBroken.delete(id);
   for (const ref of searchPaused.keys()) if (ref.startsWith(`${id}/`)) searchPaused.delete(ref);
 }
@@ -364,65 +375,73 @@ function list() {
       last: s.last || null,
       search: hasSearch(def),
       models: lists.has(def.id) ? lists.get(def.id).models.length : null,
-      images: !draws(def) ? 0 : imageLists.has(def.id) ? imageLists.get(def.id).models.length : null,
+      // quantos modelos de imagem e de música (null: a lista ainda não veio)
+      media: Object.fromEntries(Object.keys(KINDS).map((kind) => {
+        const seen = mediaLists.get(`${kind}:${def.id}`);
+        return [kind, !makes(def, kind) ? 0 : seen ? seen.models.length : null];
+      })),
     };
   });
 }
 
-// ===== Imagem =====
-const IMAGE_TIMEOUT_MS = 180000; // há modelo que leva uns 2 min numa imagem caprichada
-const stopped = (map, id) => { const p = map.get(id); return p && p.until > Date.now() ? p : null; };
+// ===== Mídia (imagem e música) =====
+const stopped = (map, slot) => { const p = map.get(slot); return p && p.until > Date.now() ? p : null; };
 
-/** Por que o modelo de imagem escolhido não pode desenhar agora, ou null. */
-function imageWhy(target) {
+/** Por que o modelo de mídia escolhido não pode trabalhar agora, ou null. */
+function mediaWhy(kind, target) {
   const def = info(target.service);
-  if (!draws(def)) return 'este serviço não desenha';
+  if (!makes(def, kind)) return `este serviço não ${KINDS[kind].does}`;
   if (!connected(def)) return 'o serviço está sem chave';
   if (overLimit()) return 'o limite de gasto do mês acabou';
-  const p = stopped(imagePaused, def.id);
+  const p = stopped(mediaPaused, `${kind}:${def.id}`);
   if (p) return p.why;
   const { last } = state.services[def.id] || {};
   return (keyBroken.get(def.id) || 0) > Date.now() ? (last && last.error) || 'o serviço falhou' : null;
 }
 
+/** O modelo escolhido para o tipo de mídia ("serviço/modelo"), ou '' (o ComfyUI faz). */
+const mediaRef = (kind) => config.ai[KINDS[kind].field] || '';
+
 /**
- * O modelo de imagem escolhido, se pode desenhar agora: { service, model, photo }, ou null (a GPU desenha).
+ * O modelo de mídia escolhido, se pode trabalhar agora: { service, model, photo }, ou null (a GPU faz).
  * photo: o modelo aceita uma foto para editar (sem a lista ainda, o bot tenta).
  */
-function imageReady(ref) {
+function mediaReady(kind, ref = mediaRef(kind)) {
   const target = parse(ref);
-  if (!target || imageWhy(target)) return null;
-  const seen = imageLists.get(target.service);
+  if (!target || mediaWhy(kind, target)) return null;
+  const seen = mediaLists.get(`${kind}:${target.service}`);
   const known = seen && seen.models.find((m) => m.id === target.model);
   return { ...target, photo: known ? known.photo : true };
 }
 
-/** Para o painel, como status(): o modelo de imagem escolhido e se é ele que está desenhando. */
-function imageStatus(ref) {
+/** Para o painel, como status(): o modelo de mídia escolhido e se é ele que está trabalhando. */
+function mediaStatus(kind, ref = mediaRef(kind)) {
   if (!ref) return null;
   const target = parse(ref);
   if (!target) return { name: '', model: ref, ready: false, why: 'o serviço não está mais conectado' };
-  const why = imageWhy(target);
+  const why = mediaWhy(kind, target);
   return { name: info(target.service).name, model: target.model, ready: !why, why };
 }
 
 /**
- * Desenha. request: { prompt, photo: { data, mime } | null, aspect: "1:1" | null }. Devolve { data (a imagem), cost, name }.
- * Falhou? Lança CloudError e, conforme o motivo, deixa as imagens do serviço em pausa (a chave e o saldo, o texto também).
+ * Faz a mídia. request: o que o driver pede (imagem: { prompt, photo, aspect }; música: { prompt }).
+ * Devolve { data, mime, cost, name }. Falhou? Lança CloudError e, conforme o motivo, deixa aquele tipo de mídia do
+ * serviço em pausa (a chave e o saldo valem para tudo, o texto também).
  */
-async function makeImage({ service, model }, request) {
+async function makeMedia(kind, { service, model }, request) {
   const def = info(service);
   const key = keyOf(def);
+  const slot = `${kind}:${service}`;
   try {
-    const answer = await def.driver.media.image.make({ url: def.url, key, model, ...request, signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
-    const cost = typeof answer.cost === 'number' ? answer.cost : def.free ? 0 : prices.imageCost(service, model, answer.usage);
-    note(service, cost, null, 'image');
-    imagePaused.delete(service);
-    return { data: answer.data, cost, name: def.name };
+    const answer = await def.driver.media[kind].make({ url: def.url, key, model, ...request, signal: AbortSignal.timeout(KINDS[kind].timeout) });
+    const cost = typeof answer.cost === 'number' ? answer.cost : def.free ? 0 : prices.mediaCost(kind, service, model, answer.usage);
+    note(service, cost, null, kind);
+    mediaPaused.delete(slot);
+    return { data: answer.data, mime: answer.mime || null, cost, name: def.name };
   } catch (err) {
     const why = err instanceof CloudError ? err : cloudError('params', err.message);
-    note(service, 0, why.message, 'image');
-    if (PAUSE_MS[why.kind]) imagePaused.set(service, { until: Date.now() + PAUSE_MS[why.kind], why: why.message });
+    note(service, 0, why.message, kind);
+    if (PAUSE_MS[why.kind]) mediaPaused.set(slot, { until: Date.now() + PAUSE_MS[why.kind], why: why.message });
     if (KEY_PAUSE.includes(why.kind)) {
       paused.set(service, Date.now() + PAUSE_MS[why.kind]);
       keyBroken.set(service, Date.now() + PAUSE_MS[why.kind]);
@@ -431,17 +450,19 @@ async function makeImage({ service, model }, request) {
   }
 }
 
-/** Confere um modelo de imagem antes de o bot passar a usá-lo. Desenhar custa: só olha se ele está na lista do serviço. */
-async function checkImage(ref) {
+/** Confere um modelo de mídia antes de o bot passar a usá-lo. Fazer custa: só olha se ele está na lista do serviço. */
+async function checkMedia(kind, ref) {
   const target = parse(ref);
   if (!target) throw new Error('escolha um modelo da lista');
   const def = info(target.service);
   if (!connected(def)) throw new Error(`conecte o ${def.name} antes, na aba Conectores`);
-  const { models: found, error } = await imageModels(target.service);
-  if (!found.some((m) => m.id === target.model)) throw new Error(error ? `não consegui ler os modelos de imagem do ${def.name} (${error})` : 'esse modelo de imagem não está na lista do serviço');
+  const { models: found, error } = await mediaModels(kind, target.service);
+  if (!found.some((m) => m.id === target.model)) {
+    throw new Error(error ? `não consegui ler os modelos ${KINDS[kind].what} do ${def.name} (${error})` : `esse modelo ${KINDS[kind].what} não está na lista do serviço`);
+  }
 }
 
 module.exports = {
-  add, ask, check, checkImage, connect, connected: (id) => connected(info(id)), disconnect, imageModels, imageReady, imageStatus, info, list,
-  makeImage, models, overLimit, parse, ready, searchOf, spent, spentByKind, status,
+  MEDIA_KINDS: KINDS, add, ask, check, checkMedia, connect, connected: (id) => connected(info(id)), disconnect, info, list, makeMedia,
+  mediaModels, mediaReady, mediaRef, mediaStatus, models, overLimit, parse, ready, searchOf, spent, spentByKind, status,
 };

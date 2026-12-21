@@ -50,38 +50,71 @@ async function ask(options) {
   };
 }
 
-// ===== Imagem =====
-// As imagens saem da Interactions API, no formato próprio do Google. A lista de modelos não diz o que cada um faz: vale o nome.
-const IMAGE_MODEL = /nano-banana|-image($|-)/i;
+// ===== Imagem e música =====
+// Saem da Interactions API, no formato próprio do Google. A lista de modelos não diz o que cada um faz (vale o nome) e
+// nem sempre mostra os de imagem e música: os documentados entram sempre, na ordem de recomendação (21/12/2026).
 const API_REVISION = '2026-05-20';
 const base = (url) => url.replace(/\/openai$/, '');
+const KINDS = {
+  image: { pattern: /nano-banana|-image($|-)/i, known: ['gemini-nano-banana-3', 'gemini-nano-banana-2.1', 'gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image'] },
+  music: { pattern: /^lyria-(?!realtime)/i, known: ['lyria-4', 'lyria-3.5', 'lyria-3-clip-preview'] }, // o Lyria RealTime foi desligado
+};
+// a duração que cada Lyria faz (o tempo vai pedido no texto, e o modelo fica nesses limites)
+const NOTES = { 'lyria-4': 'de 45 s a 5 min', 'lyria-3.5': 'até uns 3 min', 'lyria-3-clip-preview': 'sempre 30 s' };
 
-async function listImages({ url, key, signal }) {
+async function listOf(kind, { url, key, signal }) {
+  const { pattern, known } = KINDS[kind];
   const body = await request(`${url}/models`, { key, signal });
   const data = Array.isArray(body) ? body : body.data || body.models;
-  return (Array.isArray(data) ? data : [])
-    .map((m) => String((m && (m.id || m.name)) || '').replace(/^models\//, ''))
-    .filter((id) => IMAGE_MODEL.test(id))
-    .map((id) => ({ id, name: id, photo: true, created: 0 }));
+  const listed = (Array.isArray(data) ? data : []).map((m) => String((m && (m.id || m.name)) || '').replace(/^models\//, '')).filter((id) => pattern.test(id));
+  return [...new Set([...known, ...listed])].map((id) => ({ id, name: id, photo: kind === 'image', note: NOTES[id] || null, created: known.includes(id) ? known.length - known.indexOf(id) : 0 }));
 }
 
-/** Desenha (ou edita a foto). store: false pede que o Google não guarde o pedido. */
+const noStore = new Set(); // modelos que não aceitaram o "store": false
+
+/**
+ * Um pedido à Interactions API. store: false pede que o Google não guarde o pedido; se o modelo recusar o campo, vai de
+ * novo sem ele (pedido recusado não é cobrado).
+ */
+async function interact({ url, key, model, body, signal }) {
+  const send = (extra) => request(`${base(url)}/interactions`, { headers: { 'x-goog-api-key': key, 'Api-Revision': API_REVISION }, key, signal, body: { model, ...body, ...extra } });
+  if (noStore.has(model)) return send({});
+  try {
+    return await send({ store: false });
+  } catch (err) {
+    if (err.kind !== 'params') throw err;
+    const res = await send({});
+    noStore.add(model);
+    return res;
+  }
+}
+
+/** O que o modelo devolveu: as partes da saída (texto, imagem, áudio). */
+const outputOf = (res) => (Array.isArray(res.steps) ? res.steps : []).filter((s) => s && s.type === 'model_output').flatMap((s) => s.content || []);
+
+/** Desenha (ou edita a foto). aspect: "1:1", "3:4"… ou null (segue a foto). */
 async function image({ url, key, model, prompt, photo, aspect, signal }) {
-  const res = await request(`${base(url)}/interactions`, {
-    headers: { 'x-goog-api-key': key, 'Api-Revision': API_REVISION },
-    key,
-    signal,
+  const res = await interact({
+    url, key, model, signal,
     body: {
-      model,
       input: photo ? [{ type: 'image', mime_type: photo.mime, data: photo.data.toString('base64') }, { type: 'text', text: prompt }] : prompt,
       response_format: { type: 'image', mime_type: 'image/png', ...(aspect ? { aspect_ratio: aspect } : {}) },
-      store: false,
     },
   });
-  const parts = (Array.isArray(res.steps) ? res.steps : []).filter((s) => s && s.type === 'model_output').flatMap((s) => s.content || []);
-  const found = parts.find((p) => p && p.type === 'image' && p.data);
+  const found = outputOf(res).find((p) => p && p.type === 'image' && p.data);
   if (!found) throw cloudError('refused');
   return { data: Buffer.from(found.data, 'base64') };
 }
 
-module.exports = { ask, listModels: chat.listModels, canSearch: () => true, media: { image: { list: listImages, make: image } } };
+/** Compõe e canta. prompt: o estilo, a duração e a letra, em texto; o Lyria devolve um MP3. */
+async function music({ url, key, model, prompt, signal }) {
+  const res = await interact({ url, key, model, signal, body: { input: prompt } });
+  const found = outputOf(res).find((p) => p && p.type === 'audio' && p.data);
+  if (!found) throw cloudError('refused');
+  return { data: Buffer.from(found.data, 'base64'), mime: found.mime_type || 'audio/mpeg' };
+}
+
+module.exports = {
+  ask, listModels: chat.listModels, canSearch: () => true,
+  media: { image: { list: (o) => listOf('image', o), make: image }, music: { list: (o) => listOf('music', o), make: music } },
+};

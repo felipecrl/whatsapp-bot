@@ -262,6 +262,7 @@ module.exports = {
     cloudGroupMessages: settings.build('AI_CLOUD_GROUP_MESSAGES'),
     cloudSearch: settings.build('AI_CLOUD_SEARCH'),
     cloudImageModel: settings.build('IMAGE_CLOUD_MODEL'),
+    cloudMusicModel: settings.build('MUSIC_CLOUD_MODEL'),
     cloudPhotos: settings.build('AI_CLOUD_PHOTOS'),
   },
 

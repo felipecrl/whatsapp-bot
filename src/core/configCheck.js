@@ -36,7 +36,9 @@ function checkConfig() {
   checkUrl('AI_BASE_URL', config.ai.baseUrl, errors);
   checkUrl('COMFYUI_BASE_URL', config.comfyui.baseUrl, errors);
   if (!config.ai.model) warnings.push('AI_MODEL vazio: os comandos de IA vão falhar até você definir o modelo.');
-  if (config.ai.cloudImageModel && !config.ai.cloudImageModel.includes('/')) warnings.push(`IMAGE_CLOUD_MODEL: "${config.ai.cloudImageModel}" não é um modelo da internet. Use serviço/modelo (ex.: gemini/gemini-nano-banana-3) ou escolha no painel.`);
+  for (const [setting, value, example] of [['IMAGE_CLOUD_MODEL', config.ai.cloudImageModel, 'gemini/gemini-nano-banana-3'], ['MUSIC_CLOUD_MODEL', config.ai.cloudMusicModel, 'gemini/lyria-4']]) {
+    if (value && !value.includes('/')) warnings.push(`${setting}: "${value}" não é um modelo da internet. Use serviço/modelo (ex.: ${example}) ou escolha no painel.`);
+  }
   if (config.ai.cloudModel && !config.ai.cloudModel.includes('/')) warnings.push(`AI_CLOUD_MODEL: "${config.ai.cloudModel}" não é um modelo da internet. Use serviço/modelo (ex.: anthropic/claude-opus-5-5) ou escolha no painel.`);
   if (!config.ai.apiKey) warnings.push('AI_API_KEY vazio: o llama-swap exige a chave, e os pedidos de IA vão voltar com erro 401.');
 

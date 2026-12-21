@@ -25,7 +25,7 @@ const usd = (n) => `US$ ${n.toFixed(n < 0.1 ? 3 : 2).replace('.', ',')}`;
  */
 function target({ photo = false, model = null } = {}) {
   if (model) return null;
-  const found = aiServices.imageReady(config.ai.cloudImageModel);
+  const found = aiServices.mediaReady('image');
   if (!found || (photo && (!config.ai.cloudPhotos || !found.photo))) return null;
   return found;
 }
@@ -49,7 +49,7 @@ async function viaService(found, { prompt, outputPath, photoPath, square }) {
   const { name } = aiServices.info(found.service);
   const startedAt = Date.now();
   tasks.stage(`${name} desenhando (${found.model})`);
-  const answer = await aiServices.makeImage(found, {
+  const answer = await aiServices.makeMedia('image', found, {
     prompt: photoPath ? withIdentityLock(prompt) : prompt,
     photo: photoPath ? await photoOf(photoPath) : null,
     aspect: aspectOf({ square, photo: Boolean(photoPath) }),

@@ -166,10 +166,12 @@ function createBot() {
     serversReported = true;
     const cloud = aiServices.status(config.ai.cloudModel);
     if (cloud) console.log(cloud.ready ? `☁️  IA de texto na internet: ${cloud.model} (${cloud.name}), ${cloud.search.ready ? 'com busca na internet' : `sem busca na internet: ${cloud.search.why}`}. A IA local é a reserva.` : `⚠️  IA de texto na internet (${cloud.model}): ${cloud.why}. A IA local responde.`);
-    const drawing = aiServices.imageStatus(config.ai.cloudImageModel);
-    const drawTarget = aiServices.parse(config.ai.cloudImageModel);
-    if (drawTarget) aiServices.imageModels(drawTarget.service); // já fica sabendo se o modelo edita foto
-    if (drawing) console.log(drawing.ready ? `🎨 Imagem na internet: ${drawing.model} (${drawing.name}). O ComfyUI é a reserva.` : `⚠️  Imagem na internet (${drawing.model}): ${drawing.why}. O ComfyUI desenha.`);
+    for (const [kind, { label }] of Object.entries(aiServices.MEDIA_KINDS)) {
+      const media = aiServices.mediaStatus(kind);
+      const target = aiServices.parse(aiServices.mediaRef(kind));
+      if (target) aiServices.mediaModels(kind, target.service); // já fica sabendo se o modelo edita foto
+      if (media) console.log(media.ready ? `☁️  ${label} na internet: ${media.model} (${media.name}). O ComfyUI é a reserva.` : `⚠️  ${label} na internet (${media.model}): ${media.why}. O ComfyUI faz no lugar.`);
+    }
     const text = await ai.checkServer();
     if (!text.ok) console.warn(`⚠️  IA de texto (${config.ai.baseUrl}): ${text.error}`);
     else if (!text.models.includes(config.ai.model)) {

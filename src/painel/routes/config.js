@@ -54,7 +54,7 @@ async function saveOptions(changes) {
   }
   // o bot só passa a usar um modelo da internet depois de ele responder uma vez
   if (changes.AI_CLOUD_MODEL) await aiServices.check(String(changes.AI_CLOUD_MODEL).trim());
-  if (changes.IMAGE_CLOUD_MODEL) await aiServices.checkImage(String(changes.IMAGE_CLOUD_MODEL).trim());
+  for (const [kind, { setting }] of Object.entries(aiServices.MEDIA_KINDS)) if (changes[setting]) await aiServices.checkMedia(kind, String(changes[setting]).trim());
   const inGpu = () => (ai.cloudFor() ? '' : config.ai.model); // o modelo que a GPU precisa ter aberto
   const before = inGpu();
   if (Object.keys(changes).some((k) => COMMAND_KEYS.has(k))) checkCommandNames(changes);

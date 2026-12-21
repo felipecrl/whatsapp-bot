@@ -1146,4 +1146,5 @@ module.exports = {
   findLyricIssues,
   generateSongAudio,
   cleanOldMusicas,
+  safeFileSlug,
 };
