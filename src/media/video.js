@@ -16,6 +16,10 @@ const { unloadModel } = require('../services/ai');
  *   - Wan 2.2 I2V 14B (wan2_2_14b_i2v.json): ≈ 832x480, rápido 4 passos (~47s) | hq 20 passos (~5,6 min)
  *   - Wan 2.2 TI2V 5B (wan2_2_5b_ti2v.json): rápido ≈ 832x480 (~1 min) | hq ≈ 1280x704 (~3 min)
  *
+ * Acima de 5s: dois trechos iguais emendados (8s = 4+4, 10s = 5+5). O segundo é foto → vídeo
+ * (I2V 14B) a partir dos últimos quadros do primeiro. O Wan 2.2 foi treinado com clipes de 5s:
+ * 8s num clipe só leva o mesmo tempo, mas a cena volta para o começo e o 1º quadro sai estourado.
+ *
  * Atenção à RAM (32 GB no PC da IA): usa dois modelos de ~13 GB, portanto
  * sempre descarregamos a IA de texto antes e liberamos o ComfyUI (/api/free) no finally.
  */
@@ -25,6 +29,10 @@ const PRESET_DIMENSIONS = {
   horizontal: { width: 832, height: 480, label: '832x480' },
   vertical: { width: 480, height: 832, label: '480x832' },
 };
+
+const LONG_SEC = 10; // atalho "10s"
+const MAX_SINGLE_SEC = 5; // o que o Wan 2.2 faz bem num clipe só: acima disso, dois trechos emendados
+const OVERLAP_FRAMES = 5; // quadros do fim do 1º trecho que o 2º recebe, para continuar o movimento
 
 /** Garante múltiplo de 16 conforme exigido pelo Wan 2.2. */
 function alignTo16(n) {
@@ -39,6 +47,7 @@ function alignTo16(n) {
  *   horizontal | landscape | 16:9 -> 832x480
  *   vertical | retrato | 9:16     -> 480x832
  *   quadrado | square | 1:1       -> 640x640
+ *   10s                           -> 10 segundos (~2 min no rápido)
  */
 function parseVideoOptions(rawArg) {
   let rest = String(rawArg || '').trim();
@@ -46,6 +55,7 @@ function parseVideoOptions(rawArg) {
   let width = alignTo16(config.video.width);
   let height = alignTo16(config.video.height);
   let orientation = 'quadrado';
+  let durationSec = config.video.durationSec;
 
   while (rest) {
     const spaceIdx = rest.search(/\s/);
@@ -68,6 +78,8 @@ function parseVideoOptions(rawArg) {
       width = PRESET_DIMENSIONS.square.width;
       height = PRESET_DIMENSIONS.square.height;
       orientation = 'quadrado';
+    } else if (token === `${LONG_SEC}s` || token === `${LONG_SEC}seg`) {
+      durationSec = LONG_SEC;
     } else {
       matched = false;
     }
@@ -76,7 +88,7 @@ function parseVideoOptions(rawArg) {
     rest = spaceIdx === -1 ? '' : rest.slice(spaceIdx).trim();
   }
 
-  return { fastMode, width, height, orientation, prompt: rest };
+  return { fastMode, width, height, orientation, durationSec, prompt: rest };
 }
 
 function buildWan22Workflow({ prompt, fastMode, width, height, durationSec, fps, seed }) {
@@ -176,6 +188,34 @@ function buildWan22I2V14BWorkflow({ prompt, imageName, fastMode, width, height, 
   return wf;
 }
 
+/**
+ * 2º trecho do vídeo longo: o I2V 14B começa nos últimos quadros do 1º (`videoName`, já no
+ * ComfyUI) e o MP4 sai com os dois trechos juntos, sem repetir os quadros em comum.
+ */
+function buildContinuationWorkflow({ videoName, durationSec, fps, ...args }) {
+  // os quadros em comum somem na emenda: o trecho nasce maior para a soma dar a duração pedida
+  const wf = buildWan22I2V14BWorkflow({ ...args, imageName: '', durationSec, fps });
+  wf['128:98'].inputs.length = Math.round(durationSec * fps) + OVERLAP_FRAMES;
+  wf.anterior = { class_type: 'LoadVideo', inputs: { file: videoName } };
+  wf.quadros = { class_type: 'GetVideoComponents', inputs: { video: ['anterior', 0] } };
+  wf['97'] = { class_type: 'ImageFromBatch', inputs: { image: ['quadros', 0], batch_index: -OVERLAP_FRAMES, length: OVERLAP_FRAMES } };
+  wf.novos = { class_type: 'ImageFromBatch', inputs: { image: ['128:87', 0], batch_index: OVERLAP_FRAMES, length: 4096 } };
+  wf.emenda = { class_type: 'ImageBatch', inputs: { image1: ['quadros', 0], image2: ['novos', 0] } };
+  wf['128:88'].inputs.images = ['emenda', 0];
+  wf['80'].inputs.filename_prefix = 'botvideo_longo';
+  return wf;
+}
+
+/** Vídeo acima de 5s: precisa do I2V 14B, que continua o primeiro trecho (com foto, o 5B forçado não serve). */
+async function canExtend({ fromPhoto = false } = {}) {
+  if (fromPhoto && config.video.photoModel === '5b') return false;
+  try {
+    return await installedOnComfy(PHOTO_MODELS['14b'].files);
+  } catch {
+    return false;
+  }
+}
+
 function buildWan22I2V5BWorkflow({ prompt, imageName, width, height, durationSec, seed }) {
   const wf = comfy.loadWorkflow('wan2_2_5b_ti2v.json');
   wf['6'].inputs.text = prompt;
@@ -222,9 +262,12 @@ async function editPhotoForVideo(imagePath, editPrompt, outDir) {
  *  - com imagePath: foto → vídeo, Wan 2.2 I2V 14B ou TI2V 5B (ver resolvePhotoModel);
  *    o tamanho segue a proporção da foto
  *  - com imagePath + editPrompt: antes de animar, edita a foto (editPhotoForVideo)
+ *  - com durationSec acima de MAX_SINGLE_SEC: dois trechos iguais emendados; `nextPrompt` é o
+ *    que acontece no segundo
  */
 async function generateVideo({
   prompt,
+  nextPrompt = '',
   imagePath = null,
   editPrompt = '', // instrução em inglês para editar a foto antes de animar ('' = sem edição)
   photoModel = null, // '14b' | '5b' (null = resolvePhotoModel())
@@ -245,6 +288,10 @@ async function generateVideo({
 
   const editedPath = imagePath && editPrompt ? await editPhotoForVideo(imagePath, editPrompt, cleanDir) : null;
   if (editedPath) imagePath = editedPath;
+  const long = durationSec > MAX_SINGLE_SEC;
+  const partSec = long ? durationSec / 2 : durationSec;
+  const firstPath = long ? path.join(cleanDir, `video-parte1-${Date.now()}.mp4`) : targetPath;
+  if (long && imagePath) photoModel = '14b'; // o mesmo modelo nos dois trechos
 
   try {
     let workflow;
@@ -256,7 +303,7 @@ async function generateVideo({
       photoModel = photoModel || (await resolvePhotoModel());
       ({ width: safeW, height: safeH } = await i2vDimensions(imagePath, fastMode, photoModel));
       const imageName = await comfy.uploadImage(imagePath);
-      const args = { prompt, imageName, fastMode, width: safeW, height: safeH, durationSec, fps, seed };
+      const args = { prompt, imageName, fastMode, width: safeW, height: safeH, durationSec: partSec, fps, seed };
       if (photoModel === '14b') {
         workflow = buildWan22I2V14BWorkflow(args);
         outputNodeId = '80';
@@ -269,7 +316,7 @@ async function generateVideo({
       photoModel = null;
       safeW = alignTo16(width);
       safeH = alignTo16(height);
-      workflow = buildWan22Workflow({ prompt, fastMode, width: safeW, height: safeH, durationSec, fps, seed });
+      workflow = buildWan22Workflow({ prompt, fastMode, width: safeW, height: safeH, durationSec: partSec, fps, seed });
       modeLabel = fastMode ? 'wan2.2-14b-rapido' : 'wan2.2-14b-hq';
       outputNodeId = '80';
     }
@@ -277,18 +324,40 @@ async function generateVideo({
     // Garante VRAM e RAM livres da IA de texto antes dos dois modelos de 13 GB do Wan 2.2 14B
     await unloadModel(`ComfyUI/${modeLabel}`);
 
+    // o prazo conta do início da geração: rápido ~1 min, hq ~6 min (14B) — o rápido não precisa de 15 min
+    const timeoutMs = fastMode ? Math.min(config.video.timeoutMs, 6 * 60 * 1000) : config.video.timeoutMs;
     try {
-      const saved = await comfy.runWorkflowAndDownload({
+      let saved = await comfy.runWorkflowAndDownload({
         workflow,
         outputField: 'images',
         outputNodeId,
-        outputPath: targetPath,
-        // o prazo conta do início da geração: rápido ~1 min, hq ~6 min (14B) — o rápido não precisa de 15 min
-        timeoutMs: fastMode ? Math.min(config.video.timeoutMs, 6 * 60 * 1000) : config.video.timeoutMs,
-        modelLabel: modeLabel,
+        outputPath: firstPath,
+        timeoutMs,
+        modelLabel: long ? `${modeLabel}, parte 1 de 2` : modeLabel,
       });
+      if (long) {
+        // texto → foto troca os dois modelos de 13 GB: sem liberar antes, os quatro não cabem na RAM
+        if (!imagePath) await comfy.freeMemory('parte 1');
+        saved = await comfy.runWorkflowAndDownload({
+          workflow: buildContinuationWorkflow({
+            prompt: nextPrompt || prompt,
+            videoName: await comfy.uploadImage(firstPath),
+            fastMode,
+            width: safeW,
+            height: safeH,
+            durationSec: partSec,
+            fps,
+            seed: seed + 1,
+          }),
+          outputField: 'images',
+          outputNodeId: '80',
+          outputPath: targetPath,
+          timeoutMs,
+          modelLabel: `${modeLabel}, parte 2 de 2`,
+        });
+      }
       const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
-      console.log(`🎬 !Video: MP4 gerado (ComfyUI/${modeLabel}, ${safeW}x${safeH}, ${elapsedSec}s)`);
+      console.log(`🎬 !Video: MP4 gerado (ComfyUI/${modeLabel}, ${durationSec}s, ${safeW}x${safeH}, em ${elapsedSec}s)`);
       return {
         videoPath: saved,
         elapsedSec,
@@ -305,6 +374,7 @@ async function generateVideo({
     }
   } finally {
     if (editedPath) fs.rmSync(editedPath, { force: true });
+    if (long) fs.rmSync(firstPath, { force: true });
   }
 }
 
@@ -317,6 +387,8 @@ module.exports = {
   generateVideo,
   parseVideoOptions,
   resolvePhotoModel,
+  canExtend,
+  MAX_SINGLE_SEC,
   i2vDimensions,
   cleanOldVideos,
 };

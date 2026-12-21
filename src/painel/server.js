@@ -534,8 +534,8 @@ const MEDIA_CHOICES = {
   ],
   VIDEO_PHOTO_MODEL: [
     { value: 'auto', label: 'Automático', help: 'Wan 2.2 I2V 14B se estiver instalado no ComfyUI, senão o TI2V 5B' },
-    { value: '14b', label: 'Wan 2.2 I2V 14B', help: 'melhor; ~6 min em qualidade' },
-    { value: '5b', label: 'Wan 2.2 TI2V 5B', help: 'mais leve; ~3 min em qualidade' },
+    { value: '14b', label: 'Wan 2.2 I2V 14B', help: 'melhor; ~6 min em qualidade a cada 5 s' },
+    { value: '5b', label: 'Wan 2.2 TI2V 5B', help: 'mais leve; ~3 min em qualidade, só até 5 s' },
   ],
 };
 

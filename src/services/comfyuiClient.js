@@ -156,6 +156,7 @@ async function uploadImage(localPath) {
     '.webp': 'image/webp',
     '.gif': 'image/gif',
     '.png': 'image/png',
+    '.mp4': 'video/mp4', // 1º trecho do !Video acima de 5s
   };
   const mime = mimeTypes[ext] || 'image/png';
   const form = new FormData();

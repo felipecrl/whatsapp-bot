@@ -523,7 +523,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
 const VIDEO_SYSTEM_PROMPT =
   'You are an expert prompt engineer for Wan 2.2 text-to-video generation. ' +
   'Convert the user request (which may be in Portuguese) into ONE concise, vivid English video prompt (max 60 words). ' +
-  'Describe the main subject, clear action/motion over 5 seconds, camera movement (e.g., slow tracking shot, handheld pan), lighting, and cinematic style. ' +
+  'Describe the main subject, clear action/motion that fits the video duration given in the request, camera movement (e.g., slow tracking shot, handheld pan), lighting, and cinematic style. ' +
   'Output ONLY the English prompt text, no quotes, no markdown, no explanations.';
 
 // 📸 !Video com foto: o vídeo COMEÇA na foto (Wan 2.2 TI2V 5B). A IA não vê a foto,
@@ -532,7 +532,7 @@ const VIDEO_SYSTEM_PROMPT =
 // Foto → vídeo em 2 etapas: (1) "edit" muda a foto com FLUX 3 Klein (roupa, objetos, cenário),
 // (2) "motion" é o prompt do Wan 2.2, que só anima o que JÁ está na foto.
 const VIDEO_FROM_PHOTO_SYSTEM_PROMPT =
-  'You plan a 2-step pipeline that turns a photo sent by the user into a 5-second video. ' +
+  'You plan a 2-step pipeline that turns a photo sent by the user into a short video. ' +
   'You cannot see the photo. The user request may be in Portuguese.\n' +
   'STEP 1 "edit": an English image-editing instruction applied to the photo BEFORE animating. ' +
   'The video model can only animate what is already in the photo, so EVERY visual change asked by the user goes here: ' +
@@ -546,11 +546,28 @@ const VIDEO_FROM_PHOTO_SYSTEM_PROMPT =
   'End it with "Keep the faces, identity, body shape and pose of the people exactly the same." ' +
   'If the request asks ONLY for actions or motion, use "". ' +
   'Never write an edit that removes clothes, adds nudity or sexual content, or shows injuries; use "" instead.\n' +
-  'STEP 2 "motion": ONE concise English prompt (max 50 words) for the video model describing the action and motion over 5 seconds, ' +
+  'STEP 2 "motion": ONE concise English prompt (max 50 words) for the video model describing the action and motion that fit the video duration given in the request, ' +
   'plus a simple camera movement. Refer to people generically (e.g., "the man", "the two people") and you may mention what the edit added ' +
   '(e.g., "the man in the striped jersey"). Do NOT add new characters. End with "keeping their exact faces and appearance". ' +
   'If the request is sexual or asks to undress someone, answer {"edit": "", "motion": ""}.\n' +
   'Output ONLY a JSON object, no markdown: {"edit": "...", "motion": "..."}';
+
+// ⏱️ Vídeo acima de 5s: dois trechos emendados (media/video.js), cada um com o seu prompt. Entra
+// depois do prompt em vigor e fica fora do painel, porque o código lê este formato.
+const LONG_VIDEO_RULES =
+  '\n\nThis video is one continuous shot made of TWO consecutive parts of equal length, generated one after the other. ' +
+  'Split the requested action in time order. The second part continues exactly where the first one ended and never repeats or restarts it; ' +
+  'if the request has a single action, the second part shows how it develops or ends. ' +
+  'Each prompt is read alone, so the second one describes again the same subject, place, light, style and camera. ';
+const LONG_VIDEO_TEXT = 'Output the prompt of the first part, then a line with only ---, then the prompt of the second part, and nothing else.';
+const LONG_VIDEO_JSON = 'Output the same JSON with one more field: "motion" is the first part and "next" is the motion of the second part (same rules as "motion").';
+
+/** "parte 1 --- parte 2" → [parte 1, parte 2]; sem a divisão, a parte 2 fica vazia. */
+function splitVideoParts(raw) {
+  const clean = (s) => String(s || '').replace(/^["'\s]+|["'\s]+$/g, '').trim();
+  const [first, ...rest] = String(raw || '').split(/^\s*-{3,}\s*$/m).map(clean).filter(Boolean);
+  return [first || '', rest[0] || ''];
+}
 
 /** Lê o JSON {edit, motion} da IA; se ela responder fora do formato, usa o texto todo como movimento. */
 function parsePhotoVideoPlan(raw) {
@@ -562,12 +579,13 @@ function parsePhotoVideoPlan(raw) {
       return {
         edit: String(plan.edit || '').trim(),
         motion: String(plan.motion || '').trim(),
+        next: String(plan.next || '').trim(), // só no vídeo de dois trechos
       };
     } catch {
       /* cai no texto puro abaixo */
     }
   }
-  return { edit: '', motion: text.replace(/^["'\s]+|["'\s]+$/g, '') };
+  return { edit: '', motion: text.replace(/^["'\s]+|["'\s]+$/g, ''), next: '' };
 }
 
 // ===== Os prompts acima são os padrões: o painel edita, e os comandos leem o texto em vigor =====
@@ -617,7 +635,7 @@ prompts.define('video', {
   label: '!Video',
   group: 'Mídia',
   help: 'Sem foto. Transforma o pedido num prompt em inglês para o Wan 2.2; a resposta é só esse texto.',
-  sample: 'Cena pedida: "um gato de óculos escuros surfando uma onda gigante"',
+  sample: 'Cena pedida: "um gato de óculos escuros surfando uma onda gigante"\nDuração do vídeo: 5 segundos',
   ask: { reasoningEffort: 'low', maxTokens: 600 },
   text: VIDEO_SYSTEM_PROMPT,
 });
@@ -626,7 +644,7 @@ prompts.define('video-foto', {
   group: 'Mídia',
   help: '"edit" muda a foto antes de animar (roupa, cenário) e "motion" é o movimento do vídeo, os dois em inglês.',
   json: ['edit', 'motion'],
-  sample: 'Pedido: "coloca ele com a camisa do Flamengo comemorando um gol no Maracanã"',
+  sample: 'Pedido: "coloca ele com a camisa do Flamengo comemorando um gol no Maracanã"\nDuração do vídeo: 5 segundos',
   ask: { reasoningEffort: 'low', maxTokens: 800 },
   text: VIDEO_FROM_PHOTO_SYSTEM_PROMPT,
 });
@@ -636,13 +654,14 @@ const PHOTO_VIDEO_DEFAULT_PROMPT =
   'gentle slow camera push-in, keeping their exact faces and appearance';
 
 /**
- * 🎬 !Video [hq|rapido] [horizontal|vertical] <cena>  (+ foto opcional, anexada ou respondida)
+ * 🎬 !Video [10s] [hq|rapido] [horizontal|vertical] <cena>  (+ foto opcional, anexada ou respondida)
  * Sem foto: texto → vídeo, Wan 2.2 14B (Lightning 4 passos ~1m, ou 20 passos ~7m).
  * Com foto: o vídeo começa na foto — Wan 2.2 I2V 14B se instalado (rápido 4 passos / hq 20),
  * senão TI2V 5B (~1m rápido / ~3m hq); tamanho segue a proporção da foto.
  * Pedido que muda a foto (roupa, cenário...): a IA gera {edit, motion}; o FLUX 3 Klein edita antes de animar.
+ * Acima de 5s: dois trechos emendados, com um prompt para cada um; leva o dobro do tempo.
  */
-async function handleVideo(msg, userName, chat, { prompt, fastMode, width, height, photoPath = null }) {
+async function handleVideo(msg, userName, chat, { prompt, fastMode, width, height, durationSec, photoPath = null }) {
   if (photoPath && isIntimateRequest(prompt)) {
     console.log(`🙅 !Video com foto recusado para ${userName}: pedido íntimo`);
     tasks.refuse('pedido íntimo com foto');
@@ -651,16 +670,23 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
   }
   if (await refuseNoQuota(msg, userName)) return;
 
+  let long = durationSec > video.MAX_SINGLE_SEC;
+  if (long && !(await video.canExtend({ fromPhoto: !!photoPath }))) {
+    console.warn(`⚠️  !Video de ${durationSec}s precisa do Wan 2.2 I2V 14B: gerando ${video.MAX_SINGLE_SEC}s`);
+    long = false;
+    durationSec = video.MAX_SINGLE_SEC;
+  }
   // Foto: 14B se instalado no ComfyUI, senão 5B (VIDEO_PHOTO_MODEL)
-  const photoModel = photoPath ? await video.resolvePhotoModel() : null;
-  // Tempos na RTX 4090: foto 5B ~1 min (rápido) / ~3 min (hq);
-  // texto 14B ~1 min / ~7 min; foto 14B ~47s (rápido) / ~5,6 min (hq) — todos medidos
-  const photoHqEta = photoModel === '14b' ? '~6 min' : '~3 min';
-  const etaText = photoPath
-    ? fastMode ? 'animando sua foto, ~1 min' : `animando sua foto em qualidade, ${photoHqEta}`
-    : `${fastMode ? 'modo rápido ~1 min' : 'modo qualidade ~7 min'}, ${width}x${height}`;
+  const photoModel = photoPath ? (long ? '14b' : await video.resolvePhotoModel()) : null;
+  // Tempos medidos na RTX 4090 para 5s: rápido ~1 min; hq: texto 14B ~7, foto 14B ~6, foto 5B ~3.
+  // O tempo cresce com a duração (medido no rápido: 8s em 80s e 10s em 104s)
+  const baseMin = fastMode ? 1 : !photoPath ? 7 : photoModel === '14b' ? 6 : 3;
+  const etaMin = Math.ceil((baseMin * durationSec) / 5);
+  const modeText = photoPath
+    ? `animando sua foto${fastMode ? '' : ' em qualidade'}`
+    : `modo ${fastMode ? 'rápido' : 'qualidade'}, ${width}x${height}`;
   await deliver(msg, 'responder', () =>
-    msg.reply(`🎬 ${userName}, gerando vídeo (${etaText})... segura a ansiedade que já mando!`)
+    msg.reply(`🎬 ${userName}, gerando vídeo de ${durationSec}s (${modeText}, ~${etaMin} min)... segura a ansiedade que já mando!`)
   );
   await chat.sendStateTyping().catch(() => {});
 
@@ -668,21 +694,24 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
     try {
       await comfyClient.assertAvailable();
       let videoPrompt;
+      let nextPrompt = ''; // o que acontece no 2º trecho
       let editPrompt = '';
+      const durationText = `Duração do vídeo: ${durationSec} segundos`;
       if (photoPath && !prompt) {
         // Foto sem texto: só dá vida à foto, sem inventar ação
         videoPrompt = PHOTO_VIDEO_DEFAULT_PROMPT;
       } else if (photoPath) {
         const plan = parsePhotoVideoPlan(
-          await askAI(`Pedido: "${prompt}"`, {
-            systemPrompt: prompts.get('video-foto'),
+          await askAI(`Pedido: "${prompt}"\n${durationText}`, {
+            systemPrompt: prompts.get('video-foto') + (long ? LONG_VIDEO_RULES + LONG_VIDEO_JSON : ''),
             reasoningEffort: 'low',
-            maxTokens: 800,
+            maxTokens: long ? 1200 : 800,
           })
         );
         editPrompt = plan.edit;
         videoPrompt = plan.motion;
-        if (isIntimatePrompt(editPrompt) || isIntimatePrompt(videoPrompt)) {
+        nextPrompt = long ? plan.next : '';
+        if ([editPrompt, videoPrompt, nextPrompt].some(isIntimatePrompt)) {
           console.log(`🙅 !Video com foto recusado para ${userName}: a IA escreveu uma edição íntima`);
           tasks.refuse('edição íntima de foto');
           return { refused: true };
@@ -690,22 +719,27 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
         if (!videoPrompt || videoPrompt.length < 10) {
           // IA recusou (pedido sexual) ou respondeu fora do formato: só dá vida à foto
           editPrompt = '';
+          nextPrompt = '';
           videoPrompt = PHOTO_VIDEO_DEFAULT_PROMPT;
         }
-        console.log(`🎬 !Video com foto | edição: ${editPrompt || '(nenhuma)'} | movimento: ${videoPrompt}`);
+        console.log(`🎬 !Video com foto | edição: ${editPrompt || '(nenhuma)'} | movimento: ${videoPrompt}${nextPrompt ? ` | depois: ${nextPrompt}` : ''}`);
       } else {
-        videoPrompt = await askAI(`Cena pedida: "${prompt}"`, {
-          systemPrompt: prompts.get('video'),
+        const answer = await askAI(`Cena pedida: "${prompt}"\n${durationText}`, {
+          systemPrompt: prompts.get('video') + (long ? LONG_VIDEO_RULES + LONG_VIDEO_TEXT : ''),
           reasoningEffort: 'low',
-          maxTokens: 600,
+          maxTokens: long ? 1000 : 600,
         });
-        videoPrompt = String(videoPrompt || '').replace(/^["'\s]+|["'\s]+$/g, '').trim();
+        if (long) [videoPrompt, nextPrompt] = splitVideoParts(answer);
+        else videoPrompt = String(answer || '').replace(/^["'\s]+|["'\s]+$/g, '').trim();
         if (!videoPrompt || videoPrompt.length < 10) {
           videoPrompt = `cinematic dynamic motion scene: ${prompt}, smooth camera movement, natural lighting, high detail`;
         }
+        console.log(`🎬 !Video | cena: ${videoPrompt}${nextPrompt ? ` | depois: ${nextPrompt}` : ''}`);
       }
       const out = await video.generateVideo({
         prompt: videoPrompt,
+        nextPrompt,
+        durationSec,
         fastMode,
         width,
         height,
@@ -871,7 +905,7 @@ const commands = [
           msg,
           `🎬 ${userName}, descreva a cena pro vídeo: *${config.videoCommand} <cena>*\n` +
             `📸 Ou mande uma *foto* com *${config.videoCommand} <o que acontece>* na legenda (ou responda a uma foto) — o vídeo começa na foto\n` +
-            `Atalhos opcionais: *hq* (mais qualidade, mais demorado), *horizontal*, *vertical*\n` +
+            `Atalhos opcionais: *10s* (vídeo mais longo), *hq* (mais qualidade, mais demorado), *horizontal*, *vertical*\n` +
             `Ex.: ${config.videoCommand} um cachorro de terno bebendo café num escritório`
         );
         return;
