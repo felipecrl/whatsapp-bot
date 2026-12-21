@@ -298,7 +298,22 @@ src/workflows/           os fluxos do ComfyUI (JSON) que src/media usa
 src/painel/              o painel: server.js (servidor HTTP e API) e pagina.html (a página)
 ```
 
-## Testes
+**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Para mandar mensagem fora do `replyMentioned`, use `deliver(msg, rótulo, fn)`: ele protege o envio no WhatsApp e funciona no Telegram. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample, persona })` e passe `prompts.system(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel. Com `persona: true`, a persona do bot entra antes dele, e o texto só precisa dizer a tarefa e o formato.
+
+### Adicionar um serviço MCP
+
+MCP é o padrão que os conectores do Claude usam: o serviço publica uma lista de ferramentas ("buscar voos", "previsão por hora") e a IA escolhe qual usar. No painel, em **Conectores → Adicionar serviço**, cole o endereço e, se o serviço pedir, a chave. O bot se conecta, lê as ferramentas e guarda o serviço **desligado**; confira o que está marcado, ligue e salve. O teste da gaveta mostra que ferramenta a IA escolheu, o que ela enviou e o que voltou.
+
+Três que funcionam sem chave (estão no próprio formulário): voos `https://mcp.kiwi.com`, hotéis `https://mcp.trivago.com/mcp` e previsão do tempo `https://demo-weather.sidetrip.ai/mcp`. Mais endereços no [registro oficial](https://registry.modelcontextprotocol.io/).
+
+- **Só consulta:** ferramenta que o serviço marca como "altera alguma coisa" não pode ser ligada. As que não informam vêm desmarcadas.
+- **O que sai do bot:** só os campos que a IA tira da pergunta (cidade, data, termos), sem o nome de quem perguntou, sem o grupo e sem menções, telefones ou e-mails. A resposta do serviço entra só como dado: a IA é orientada a ignorar ordens escritas nela, e quem escreve a resposta final não tem acesso às ferramentas.
+- **Limites:** 30 ferramentas ligadas ao mesmo tempo, somando os serviços (com mais, a IA local erra a escolha), e 4 consultas por pergunta.
+- **Não funciona:** serviço que pede login na tela (OAuth, como Gmail e Notion) ou que roda como programa no computador (stdio).
+
+**Criar um conector no código:** faça um arquivo em `src/services/` com `connectors.define(id, { name, site, help, sends, usedBy, env, actions })` (`src/core/connectors.js`) e carregue-o no serviço que o usa. Cada ação recebe `(dados, { key })` e devolve `{ data, cost }`. Quem usa pergunta `connectors.available(id, conversa)` antes de `connectors.call(id, ação, dados)`. O cartão na aba Conectores (liga/desliga, chave, grupos, consumo e último erro) aparece sozinho. Em `sends`, escreva o que sai do bot: é o texto que o painel mostra antes de ligar.
+
+## Testes automáticos
 
 ```
 npm test
@@ -316,21 +331,6 @@ test/painel-servidor.test.js  o servidor do painel: senha, pedidos hostis e cada
 test/painel-pagina.test.js    as 13 abas num navegador de verdade e texto malicioso vindo dos grupos
 test/helpers/                 o bot de teste e os serviços de mentira
 ```
-
-**Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Para mandar mensagem fora do `replyMentioned`, use `deliver(msg, rótulo, fn)`: ele protege o envio no WhatsApp e funciona no Telegram. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample, persona })` e passe `prompts.system(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel. Com `persona: true`, a persona do bot entra antes dele, e o texto só precisa dizer a tarefa e o formato.
-
-### Adicionar um serviço MCP
-
-MCP é o padrão que os conectores do Claude usam: o serviço publica uma lista de ferramentas ("buscar voos", "previsão por hora") e a IA escolhe qual usar. No painel, em **Conectores → Adicionar serviço**, cole o endereço e, se o serviço pedir, a chave. O bot se conecta, lê as ferramentas e guarda o serviço **desligado**; confira o que está marcado, ligue e salve. O teste da gaveta mostra que ferramenta a IA escolheu, o que ela enviou e o que voltou.
-
-Três que funcionam sem chave (estão no próprio formulário): voos `https://mcp.kiwi.com`, hotéis `https://mcp.trivago.com/mcp` e previsão do tempo `https://demo-weather.sidetrip.ai/mcp`. Mais endereços no [registro oficial](https://registry.modelcontextprotocol.io/).
-
-- **Só consulta:** ferramenta que o serviço marca como "altera alguma coisa" não pode ser ligada. As que não informam vêm desmarcadas.
-- **O que sai do bot:** só os campos que a IA tira da pergunta (cidade, data, termos), sem o nome de quem perguntou, sem o grupo e sem menções, telefones ou e-mails. A resposta do serviço entra só como dado: a IA é orientada a ignorar ordens escritas nela, e quem escreve a resposta final não tem acesso às ferramentas.
-- **Limites:** 30 ferramentas ligadas ao mesmo tempo, somando os serviços (com mais, a IA local erra a escolha), e 4 consultas por pergunta.
-- **Não funciona:** serviço que pede login na tela (OAuth, como Gmail e Notion) ou que roda como programa no computador (stdio).
-
-**Criar um conector no código:** faça um arquivo em `src/services/` com `connectors.define(id, { name, site, help, sends, usedBy, env, actions })` (`src/core/connectors.js`) e carregue-o no serviço que o usa. Cada ação recebe `(dados, { key })` e devolve `{ data, cost }`. Quem usa pergunta `connectors.available(id, conversa)` antes de `connectors.call(id, ação, dados)`. O cartão na aba Conectores (liga/desliga, chave, grupos, consumo e último erro) aparece sozinho. Em `sends`, escreva o que sai do bot: é o texto que o painel mostra antes de ligar.
 
 ## Licença
 

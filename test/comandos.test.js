@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { ADMIN, ANA, BIA, GROUP, OTHER_GROUP, WA_GROUP, openBot, withBot } = require('./helpers/bot');
+const { ADMIN, BIA, GROUP, OTHER_GROUP, WA_GROUP, openBot, withBot } = require('./helpers/bot');
 const { ME, TOKEN } = require('./helpers/fake-telegram');
 const { sleep, suite, waitFor } = require('./helpers/suite');
 
