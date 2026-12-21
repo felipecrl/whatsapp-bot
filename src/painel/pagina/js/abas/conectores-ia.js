@@ -50,12 +50,12 @@ function renderServiceDlg() {
   setHTML($('id-head'), `<span class="cn-ic">${icon('sparkles')}</span><div class="grp-main"><div class="dlg-title" id="id-title">${esc(s.name)}</div><div class="grp-sub">${esc(s.help)}</div></div>`);
   $('id-body').innerHTML =
     (s.connected && s.last && s.last.error ? `<div class="notice err">Na última vez não deu: ${esc(s.last.error)}. A IA local respondeu no lugar.</div>` : '') +
-    (s.connected ? `<div class="ia-next"><span>${s.models === null ? 'Conectado' : plural(s.models, 'modelo disponível', 'modelos disponíveis')}${s.media && s.media.image ? ` · ${s.media.image} de imagem` : ''}${s.media && s.media.music ? ` · ${s.media.music} de música` : ''}</span><a href="#modelos" data-act="models">Escolher na aba Modelos</a></div>` : '') +
+    (s.connected ? `<div class="ia-next"><span>${s.models === null ? 'Conectado' : plural(s.models, 'modelo disponível', 'modelos disponíveis')}${s.media && s.media.image ? ` · ${s.media.image} de imagem` : ''}${s.media && s.media.music ? ` · ${s.media.music} de música` : ''}${s.media && s.media.video ? ` · ${s.media.video} de vídeo` : ''}</span><a href="#modelos" data-act="models">Escolher na aba Modelos</a></div>` : '') +
     `<div class="${s.connected ? 'dlg-section' : ''}"><label for="id-key"><b>Chave de acesso</b></label>` +
       `<div class="cn-key"><input type="password" id="id-key" autocomplete="off" spellcheck="false" placeholder="${s.key ? 'Cole aqui para trocar' : 'Cole a chave aqui'}"></div>` +
       `<div class="muted small">${s.key ? `${IA_KEY_FROM[s.key]} ${s.key === 'painel' && !s.custom ? '<button type="button" class="link small danger" data-act="forget">Apagar</button>' : ''}` : esc(s.keyOptional ? 'Só se o serviço pedir uma.' : s.keyHelp)} ` +
       `<a href="${esc(s.site)}" target="_blank" rel="noopener noreferrer">${s.custom ? 'Abrir o site' : 'Abrir a página das chaves'}</a></div></div>` +
-    `<div class="dlg-section muted small"><b>O que sai do bot:</b> o que a pessoa escreveu no comando e as instruções dele, sem dizer quem pediu nem de que grupo. O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema mandam também as mensagens de hoje do grupo, com os nomes. Se ele fizer as imagens, vai também a foto do !Meme com foto; se fizer as músicas, vai a letra. A conversa e a foto dá para deixar fora na aba Modelos.</div>` +
+    `<div class="dlg-section muted small"><b>O que sai do bot:</b> o que a pessoa escreveu no comando e as instruções dele, sem dizer quem pediu nem de que grupo. O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema mandam também as mensagens de hoje do grupo, com os nomes. Se ele fizer as imagens, vai também a foto do !Meme com foto; se fizer as músicas, a letra; se fizer o vídeo com foto, a foto. A conversa e a foto do !Meme dá para deixar fora na aba Modelos.</div>` +
     (s.connected ? `<div class="dlg-section"><div class="section-label"><span>Uso neste mês: ${plural(s.usage.calls, 'pedido', 'pedidos')}</span><span>${s.free ? 'sem custo' : `${usd(s.usage.cost)} (estimativa)`}</span></div></div>` : '') +
     (s.custom ? `<div class="dlg-section cn-end"><button type="button" class="danger" data-act="forget">Remover serviço</button></div>` : '');
   syncServiceDlg();
@@ -82,7 +82,7 @@ async function connectService() {
 
 async function forgetService() {
   const s = iaOf(iaOpen.id);
-  const back = (ias.inUse === s.id ? ' O bot volta a responder com a IA local.' : '') + (usesMedia(s.id) ? ' O ComfyUI volta a fazer a imagem e a música.' : '');
+  const back = (ias.inUse === s.id ? ' O bot volta a responder com a IA local.' : '') + (usesMedia(s.id) ? ' O ComfyUI volta a fazer a imagem, a música e o vídeo.' : '');
   const go = await confirmDlg(s.custom ? { title: `Remover ${s.name}?`, text: `O serviço sai do bot, com a chave dele.${back}`, ok: 'Remover', danger: true }
     : { title: 'Apagar a chave?', text: `O bot deixa de usar esta chave agora. No site do serviço ela continua existindo.${back}`, ok: 'Apagar', danger: true });
   if (!go) return;

@@ -10,7 +10,7 @@ const tasks = require('../../core/tasks');
 const { cached, hostOf } = require('../util');
 
 const MODEL_KEYS = [
-  'AI_MODEL', 'AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES', 'AI_CLOUD_SEARCH', 'IMAGE_CLOUD_MODEL', 'MUSIC_CLOUD_MODEL', 'AI_CLOUD_PHOTOS',
+  'AI_MODEL', 'AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES', 'AI_CLOUD_SEARCH', 'IMAGE_CLOUD_MODEL', 'MUSIC_CLOUD_MODEL', 'VIDEO_CLOUD_MODEL', 'VIDEO_PHOTO_CLOUD_MODEL', 'AI_CLOUD_PHOTOS',
   'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA',
   'IMAGE_MODEL', 'IMAGE_ASPECT_RATIO', 'MUSIC_MODEL', 'MUSICA_DURATION_SEC',
   'VIDEO_FAST_MODE', 'VIDEO_FORMAT', 'VIDEO_DURATION_SEC', 'VIDEO_PHOTO_MODEL',
@@ -67,6 +67,8 @@ function modelValues() {
     AI_CLOUD_SEARCH: String(config.ai.cloudSearch),
     IMAGE_CLOUD_MODEL: config.ai.cloudImageModel,
     MUSIC_CLOUD_MODEL: config.ai.cloudMusicModel,
+    VIDEO_CLOUD_MODEL: config.ai.cloudVideoModel,
+    VIDEO_PHOTO_CLOUD_MODEL: config.ai.cloudVideoPhotoModel,
     AI_CLOUD_PHOTOS: String(config.ai.cloudPhotos),
     AI_TEMPERATURE: String(config.ai.temperature),
     AI_REASONING: String(config.ai.reasoning),

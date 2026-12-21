@@ -89,8 +89,8 @@ async function image({ key, model, prompt, photo, aspect, signal }) {
     const form = new FormData();
     for (const [name, value] of Object.entries(fields)) form.append(name, String(value));
     form.append('image[]', new Blob([photo.data], { type: photo.mime }), 'foto.jpg');
-    res = await request(`${URL}/images/edits`, { key, form, signal });
-  } else res = await request(`${URL}/images/generations`, { key, body: fields, signal });
+    res = await request(`${URL}/images/edits`, { key, form, signal, paid: true });
+  } else res = await request(`${URL}/images/generations`, { key, body: fields, signal, paid: true });
   const [first = {}] = Array.isArray(res.data) ? res.data : [];
   if (!first.b64_json) throw cloudError('refused');
   const usage = res.usage || {};

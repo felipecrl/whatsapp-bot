@@ -8,6 +8,7 @@ const comfyClient = require('../services/comfyuiClient');
 const config = require('../config');
 const cloudImage = require('../media/cloudImage');
 const cloudMusic = require('../media/cloudMusic');
+const cloudVideo = require('../media/cloudVideo');
 const memeCaption = require('../media/memeCaption');
 const musica = require('../media/musica');
 const sticker = require('../media/sticker');
@@ -15,7 +16,8 @@ const video = require('../media/video');
 const { readGroupToday } = require('../core/history');
 const { IMAGE_SHORTCUTS, MUSIC_SHORTCUTS, downloadCommandImage, extractModelPrefix, trackTempFile } = require('../core/media');
 const { refuseBlocked } = require('../core/permissions');
-const { enqueue, enqueueMedia } = require('../core/queue');
+const { enqueueMedia } = require('../core/queue');
+const aiServices = require('../core/aiServices');
 const tasks = require('../core/tasks');
 const gallery = require('../core/gallery');
 const { consumeQuota, quotaStatusText, refuseNoQuota } = require('../core/quota');
@@ -676,7 +678,7 @@ const PHOTO_VIDEO_DEFAULT_PROMPT =
  * Pedido que muda a foto (roupa, cenário...): a IA gera {edit, motion}; o FLUX 3 Klein edita antes de animar.
  * Acima de 5s: dois trechos emendados, com um prompt para cada um; leva o dobro do tempo.
  */
-async function handleVideo(msg, userName, chat, { prompt, fastMode, width, height, durationSec, photoPath = null }) {
+async function handleVideo(msg, userName, chat, { prompt, fastMode, width, height, orientation, durationSec, chosen = false, photoPath = null }) {
   if (photoPath && isIntimateRequest(prompt)) {
     console.log(`🙅 !Video com foto recusado para ${userName}: pedido íntimo`);
     tasks.refuse('pedido íntimo com foto');
@@ -685,19 +687,23 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
   }
   if (await refuseNoQuota(msg, userName)) return;
 
-  let long = durationSec > video.MAX_SINGLE_SEC;
+  // feito na internet: um clipe só, da duração pedida, sem esperar a fila da GPU
+  const found = cloudVideo.target({ photo: Boolean(photoPath), chosen });
+  let long = !found && durationSec > video.MAX_SINGLE_SEC;
   if (long && !(await video.canExtend({ fromPhoto: !!photoPath }))) {
     console.warn(`⚠️  !Video de ${durationSec}s precisa do Wan 2.2 I2V 14B: gerando ${video.MAX_SINGLE_SEC}s`);
     long = false;
     durationSec = video.MAX_SINGLE_SEC;
   }
   // Foto: 14B se instalado no ComfyUI, senão 5B (VIDEO_PHOTO_MODEL)
-  const photoModel = photoPath ? (long ? '14b' : await video.resolvePhotoModel()) : null;
+  const photoModel = photoPath && !found ? (long ? '14b' : await video.resolvePhotoModel()) : null;
   // Tempos medidos na RTX 4090 para 5s: rápido ~1 min; hq: texto 14B ~7, foto 14B ~6, foto 5B ~3.
   // O tempo cresce com a duração (medido no rápido: 8s em 80s e 10s em 104s)
   const baseMin = fastMode ? 1 : !photoPath ? 7 : photoModel === '14b' ? 6 : 3;
-  const etaMin = Math.ceil((baseMin * durationSec) / 5);
-  const modeText = photoPath
+  const etaMin = found ? 2 : Math.ceil((baseMin * durationSec) / 5);
+  const modeText = found
+    ? `${photoPath ? 'animando sua foto ' : ''}pelo ${aiServices.info(found.service).name}`
+    : photoPath
     ? `animando sua foto${fastMode ? '' : ' em qualidade'}`
     : `modo ${fastMode ? 'rápido' : 'qualidade'}, ${width}x${height}`;
   await deliver(msg, 'responder', () =>
@@ -705,9 +711,9 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
   );
   await chat.sendStateTyping().catch(() => {});
 
-  const result = await enqueue(async () => {
+  const result = await enqueueMedia(async () => {
     try {
-      await comfyClient.assertAvailable();
+      if (!found) await comfyClient.assertAvailable();
       let videoPrompt;
       let nextPrompt = ''; // o que acontece no 2º trecho
       let editPrompt = '';
@@ -751,28 +757,22 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
         }
         console.log(`🎬 !Video | cena: ${videoPrompt}${nextPrompt ? ` | depois: ${nextPrompt}` : ''}`);
       }
-      const out = await video.generateVideo({
-        prompt: videoPrompt,
-        nextPrompt,
-        durationSec,
-        fastMode,
-        width,
-        height,
-        imagePath: photoPath,
-        editPrompt,
-        photoModel,
+      const out = await cloudVideo.make({
+        found,
+        orientation,
+        local: { prompt: videoPrompt, nextPrompt, durationSec, fastMode, width, height, imagePath: photoPath, editPrompt, photoModel },
       });
       trackTempFile(msg, out.videoPath);
       consumeQuota(msg);
       console.log(
-        `✅ Vídeo${photoPath ? ` da foto [${out.photoModel}${out.edited ? ', editada' : ''}]` : ''} (${fastMode ? 'rapido' : 'hq'}, ${out.elapsedSec}s) pronto para ${userName} (${quotaStatusText(msg)})`
+        `✅ Vídeo${photoPath ? ` da foto [${out.model || out.photoModel}${out.edited ? ', editada' : ''}]` : ''} (${out.service ? out.model : fastMode ? 'rapido' : 'hq'}, ${out.elapsedSec}s) pronto para ${userName} (${quotaStatusText(msg)})`
       );
       return out;
     } catch (err) {
       console.error(`❌ Falha no !Video para ${userName}: ${err.message}`);
       return err.code === 'COMFY_OFFLINE' ? { offline: true } : null;
     }
-  });
+  }, { cloud: Boolean(found) });
 
   if (result && result.refused) {
     tasks.refuse('pedido íntimo com foto');
@@ -792,7 +792,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
   }
 
   const photoTag = result.edited ? 'foto editada, ' : result.fromPhoto ? 'da foto, ' : '';
-  const modeTag = `${photoTag}${result.fastMode ? 'rápido' : 'hq'}`;
+  const modeTag = `${photoTag}${result.service || (result.fastMode ? 'rápido' : 'hq')}`;
   const caption = `🎬 *${userName}*: ${prompt || 'foto animada'} _(${modeTag}, ${result.elapsedSec}s)_`;
   const media = MessageMedia.fromFilePath(result.videoPath);
 

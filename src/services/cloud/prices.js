@@ -70,8 +70,9 @@ const SEARCH = { anthropic: 0.01, openai: 0.01, gemini: 0.014 }; // cada busca n
 
 const costOf = (price, usage) => ((usage.in || 0) * price[0] + (usage.out || 0) * price[1]) / 1e6;
 
-// ===== Mídia: imagem e música =====
-// dólares por imagem (no tamanho padrão, 1K) e por música. Conferido em 21/12/2026 na página de preços do Gemini
+// ===== Mídia: imagem, música e vídeo =====
+// dólares por imagem (no tamanho padrão, 1K), por música e por segundo de vídeo (em 720p). Conferido em 21/12/2026 nas
+// páginas de preços do Gemini e do Grok. '*': vale para qualquer serviço (o Grok entra pelo "Adicionar outra").
 const MEDIA = {
   image: {
     gemini: {
@@ -86,27 +87,38 @@ const MEDIA = {
   music: {
     gemini: { 'lyria-4': 0.1, 'lyria-3.5': 0.08, 'lyria-3-pro-preview': 0.08, 'lyria-3-clip-preview': 0.04 },
   },
+  video: {
+    gemini: { 'gemini-omni-1.2-flash': 0.0695, 'gemini-omni-1.1-flash': 0.0695 },
+    '*': { 'grok-imagine-video-1.5-lite': 0.02, 'grok-imagine-video-1.5': 0.08, 'grok-imagine-video': 0.05 },
+  },
 };
+const PER_SECOND = ['video']; // o preço é por segundo de vídeo
 // a OpenAI cobra a imagem por token: [texto do pedido, foto mandada, imagem feita], em dólares por milhão
 const MEDIA_TOKENS = { image: { openai: [5, 8, 30] } };
 // sem preço conhecido, conta como caro: o limite do mês para antes, nunca depois
-const UNKNOWN_MEDIA = { image: 0.25, music: 0.5 };
+const UNKNOWN_MEDIA = { image: 0.25, music: 0.5, video: 0.25 };
 
-/** Dólares por imagem ou por música (kind), ou null quando o preço depende do uso (OpenAI) ou não sabemos. */
+/**
+ * Dólares por imagem, por música ou por segundo de vídeo (kind), ou null quando o preço depende do uso (OpenAI) ou não
+ * sabemos.
+ */
 function mediaPrice(kind, service, model) {
-  const table = (MEDIA[kind] || {})[service] || {};
-  const name = Object.keys(table)
-    .filter((known) => model.startsWith(known) && VERSION.test(model.slice(known.length)))
-    .sort((a, b) => b.length - a.length)[0];
-  return name ? table[name] : null;
+  for (const table of [(MEDIA[kind] || {})[service] || {}, (MEDIA[kind] || {})['*'] || {}]) {
+    const name = Object.keys(table)
+      .filter((known) => model.startsWith(known) && VERSION.test(model.slice(known.length)))
+      .sort((a, b) => b.length - a.length)[0];
+    if (name) return table[name];
+  }
+  return null;
 }
 
-/** Quanto custou. usage (imagem da OpenAI): { text, photo, out } em tokens. */
+/** Quanto custou. usage: { text, photo, out } em tokens (imagem da OpenAI), ou { seconds } (vídeo). */
 function mediaCost(kind, service, model, usage) {
   const rate = (MEDIA_TOKENS[kind] || {})[service];
   if (rate && usage) return ((usage.text || 0) * rate[0] + (usage.photo || 0) * rate[1] + (usage.out || 0) * rate[2]) / 1e6;
   const price = mediaPrice(kind, service, model);
-  return price === null ? UNKNOWN_MEDIA[kind] : price;
+  const unit = price === null ? UNKNOWN_MEDIA[kind] : price;
+  return PER_SECOND.includes(kind) ? unit * ((usage && usage.seconds) || 10) : unit;
 }
 
-module.exports = { SEARCH, UNKNOWN, UNKNOWN_MEDIA, costOf, lookup, mediaCost, mediaPrice };
+module.exports = { PER_SECOND, SEARCH, UNKNOWN, UNKNOWN_MEDIA, costOf, lookup, mediaCost, mediaPrice };

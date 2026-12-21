@@ -263,6 +263,8 @@ module.exports = {
     cloudSearch: settings.build('AI_CLOUD_SEARCH'),
     cloudImageModel: settings.build('IMAGE_CLOUD_MODEL'),
     cloudMusicModel: settings.build('MUSIC_CLOUD_MODEL'),
+    cloudVideoModel: settings.build('VIDEO_CLOUD_MODEL'),
+    cloudVideoPhotoModel: settings.build('VIDEO_PHOTO_CLOUD_MODEL'),
     cloudPhotos: settings.build('AI_CLOUD_PHOTOS'),
   },
 

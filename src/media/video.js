@@ -58,6 +58,7 @@ function parseVideoOptions(rawArg) {
     height: alignTo16(config.video.height),
   };
   let durationSec = config.video.durationSec;
+  let chosen = false; // quem pediu escolheu o modo do ComfyUI (hq, rapido)
 
   while (rest) {
     const spaceIdx = rest.search(/\s/);
@@ -66,8 +67,10 @@ function parseVideoOptions(rawArg) {
 
     if (token === 'hq' || token === 'qualidade') {
       fastMode = false;
+      chosen = true;
     } else if (token === 'rapido' || token === 'rápido' || token === 'fast') {
       fastMode = true;
+      chosen = true;
     } else if (token === 'horizontal' || token === 'landscape' || token === '16:9') {
       width = PRESET_DIMENSIONS.horizontal.width;
       height = PRESET_DIMENSIONS.horizontal.height;
@@ -90,7 +93,7 @@ function parseVideoOptions(rawArg) {
     rest = spaceIdx === -1 ? '' : rest.slice(spaceIdx).trim();
   }
 
-  return { fastMode, width, height, orientation, durationSec, prompt: rest };
+  return { fastMode, width, height, orientation, durationSec, chosen, prompt: rest };
 }
 
 function buildWan22Workflow({ prompt, fastMode, width, height, durationSec, fps, seed }) {

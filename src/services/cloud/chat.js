@@ -5,9 +5,9 @@
  */
 const { parseArgs } = require('./openai');
 const { cloudError } = require('./errors');
-const { request } = require('./http');
+const { download, poll, request } = require('./http');
 
-const OTHER_USE = /embed|rerank|whisper|transcri|moderation|imagen|image|nano-banana|veo-|lyria|audio|realtime|robotics|computer-use|deep-research|native|live|guard|(^|[-_./:])(tts|stt|aqa|ocr|bge|clip|omni)([-_./:\d]|$)/i;
+const OTHER_USE = /embed|rerank|whisper|transcri|moderation|imagen|image|imagine|video|nano-banana|veo-|lyria|audio|realtime|robotics|computer-use|deep-research|native|live|guard|(^|[-_./:])(tts|stt|aqa|ocr|bge|clip|omni)([-_./:\d]|$)/i;
 
 /** Preço por milhão de tokens, quando a lista do serviço traz (a do OpenRouter traz, por token). */
 function priceOf(m) {
@@ -97,20 +97,11 @@ async function listImages({ url, key, signal }) {
     .map((m) => ({ id: String(m.id), name: String(m.name || m.id), photo: modalities(m, 'input_modalities').includes('image'), created: (Number(m.created) || 0) * 1000 }));
 }
 
-/** A imagem que veio por endereço (o OpenRouter guarda por 24 h). */
-async function download(address, signal) {
-  if (!URL.canParse(address) || new URL(address).protocol !== 'https:') throw cloudError('params', 'o serviço mandou um endereço estranho para a imagem');
-  const res = await fetch(address, { signal });
-  if (!res.ok) throw cloudError('down', `não consegui baixar a imagem (erro ${res.status})`);
-  const data = Buffer.from(await res.arrayBuffer());
-  if (data.length > MAX_IMAGE_BYTES) throw cloudError('params', 'a imagem veio grande demais');
-  return data;
-}
-
 async function image({ url, key, model, prompt, photo, aspect, signal }) {
   const res = await request(`${url}/images`, {
     key,
     signal,
+    paid: true,
     body: {
       model,
       prompt,
@@ -121,10 +112,69 @@ async function image({ url, key, model, prompt, photo, aspect, signal }) {
     },
   });
   const [first = {}] = Array.isArray(res.data) ? res.data : [];
-  const data = first.b64_json ? Buffer.from(first.b64_json, 'base64') : first.url ? await download(first.url, signal) : null;
+  // a imagem que veio por endereço (o OpenRouter guarda por 24 h)
+  const data = first.b64_json ? Buffer.from(first.b64_json, 'base64') : first.url ? await download(first.url, { signal, from: url, max: MAX_IMAGE_BYTES, what: 'a imagem' }) : null;
   if (!data) throw cloudError('refused');
   const cost = res.usage && res.usage.cost;
   return { data, cost: typeof cost === 'number' && cost >= 0 ? cost : null };
 }
 
-module.exports = { ask, listModels, canSearch, media: { image: { list: listImages, make: image } } };
+// ===== Vídeo =====
+// O formato do Grok (xAI): uma lista só de vídeo, o pedido devolve um número, e o vídeo fica pronto depois.
+// Os outros serviços não têm a lista: ela vem vazia.
+const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+const DOLLAR_TICKS = 1e10; // o xAI conta o custo em "ticks"
+const VIDEO_ASPECTS = ['1:1', '16:9', '9:16', '4:3', '3:4', '3:2', '2:3'];
+
+async function listVideos({ url, key, signal }) {
+  let body;
+  try {
+    body = await request(`${url}/video-generation-models`, { key, signal });
+  } catch (err) {
+    if (['model', 'params', 'key'].includes(err.kind)) return []; // o serviço não tem esse endereço
+    throw err;
+  }
+  const data = Array.isArray(body) ? body : body && (body.models || body.data);
+  const sides = (m, side) => (Array.isArray(m[side]) ? m[side] : modalities(m, side));
+  return (Array.isArray(data) ? data : [])
+    .filter((m) => m && m.id && (sides(m, 'output_modalities').length === 0 || sides(m, 'output_modalities').includes('video')))
+    .map((m) => ({ id: String(m.id), name: String(m.name || m.id), photo: sides(m, 'input_modalities').includes('image'), created: (Number(m.created) || 0) * 1000 }));
+}
+
+/** O erro de um vídeo que falhou no meio: o filtro de conteúdo vem como invalid_argument. */
+function videoError(error = {}) {
+  const text = `${error.code || ''} ${error.message || ''}`;
+  if (/moderat|safety|content|policy|prohibited|violat/i.test(text)) return cloudError('refused');
+  if (/service_unavailable|internal_error/i.test(text)) return cloudError('down', 'o vídeo falhou no serviço');
+  return cloudError('params', `o vídeo falhou${error.message ? `: ${String(error.message).slice(0, 200)}` : ''}`);
+}
+
+/** Faz o vídeo (ou anima a foto). aspect: "1:1", "9:16"… (com foto, o vídeo segue a foto). seconds: a duração. */
+async function video({ url, key, model, prompt, photo, aspect, seconds, signal }) {
+  const start = await request(`${url}/videos/generations`, {
+    key,
+    signal,
+    paid: true,
+    body: {
+      model,
+      prompt,
+      duration: seconds,
+      resolution: '720p',
+      ...(photo ? { image: { url: `data:${photo.mime};base64,${photo.data.toString('base64')}` } } : VIDEO_ASPECTS.includes(aspect) ? { aspect_ratio: aspect } : {}),
+    },
+  });
+  if (!start || !start.request_id) throw cloudError('params', 'o serviço não devolveu o número do pedido');
+  const done = await poll(async () => {
+    const res = await request(`${url}/videos/${encodeURIComponent(start.request_id)}`, { key, signal });
+    if (res.status === 'failed') throw videoError(res.error);
+    if (res.status === 'expired') throw cloudError('params', 'o pedido do vídeo expirou');
+    return res.status === 'done' ? res : null;
+  }, signal);
+  const out = done.video || {};
+  if (out.respect_moderation === false || !out.url) throw cloudError('refused');
+  const data = await download(out.url, { signal, from: url, max: MAX_VIDEO_BYTES, what: 'o vídeo' });
+  const ticks = done.usage && Number(done.usage.cost_in_usd_ticks);
+  return { data, mime: 'video/mp4', usage: { seconds }, cost: ticks > 0 ? ticks / DOLLAR_TICKS : null };
+}
+
+module.exports = { ask, listModels, canSearch, media: { image: { list: listImages, make: image }, video: { list: listVideos, make: video } } };
