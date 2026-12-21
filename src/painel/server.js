@@ -64,6 +64,14 @@ function hostOf(url) {
   }
 }
 
+function parseUrl(path) {
+  try {
+    return new URL(path, 'http://painel');
+  } catch {
+    return null; // ex.: "//"
+  }
+}
+
 /** Mesma resposta por alguns segundos: várias abas abertas não multiplicam as consultas ao servidor. */
 const cache = new Map();
 function cached(key, ttlMs, fn) {
@@ -140,7 +148,9 @@ function readJson(req) {
     });
     req.on('end', () => {
       try {
-        resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
+        const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('não é um objeto');
+        resolve(body);
       } catch {
         reject(Object.assign(new Error('JSON inválido'), { status: 400 }));
       }
@@ -894,7 +904,8 @@ async function handleLogin(req, res) {
 
 // ===== Rotas =====
 async function handle(req, res) {
-  const url = new URL(req.url, 'http://painel');
+  const url = parseUrl(req.url);
+  if (!url) return send(res, 400, { error: 'endereço inválido' });
   const { pathname } = url;
 
   // sem senha, o painel só vale para o próprio Mac: outro nome no Host = página maliciosa

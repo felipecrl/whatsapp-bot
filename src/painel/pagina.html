@@ -1276,7 +1276,7 @@
     <div class="card flush">
       <div class="card-head">
         <div class="seg" id="g-kind" role="group" aria-label="Tipo"></div>
-        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="g-search" placeholder="Buscar pessoa, grupo ou tema" aria-label="Buscar na galeria"></label>
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="gal-search" placeholder="Buscar pessoa, grupo ou tema" aria-label="Buscar na galeria"></label>
       </div>
       <div class="gallery" id="gallery"></div>
       <div class="card-foot"><span id="g-foot"></span><button class="ghost small danger" id="g-clear" style="margin-left:auto"><svg class="ic"><use href="#i-trash"/></svg>Apagar tudo</button></div>
@@ -3969,7 +3969,7 @@ function applyGallery(g) {
   renderGallery(); updateGalleryBar();
 }
 function galItems() {
-  const q = $('g-search').value.trim().toLowerCase();
+  const q = $('gal-search').value.trim().toLowerCase();
   return gal.items.filter((i) => (galKind === 'all' || i.kind === galKind) &&
     (!q || [i.user, i.chat, i.args, i.title, i.command].some((v) => String(v || '').toLowerCase().includes(q))));
 }
@@ -4002,7 +4002,7 @@ $('g-kind').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-kind]'); if (!b || !gal) return;
   galKind = b.dataset.kind; renderGallery();
 });
-$('g-search').addEventListener('input', () => gal && renderGallery());
+$('gal-search').addEventListener('input', () => gal && renderGallery());
 $('gallery').addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-gal]');
   if (t) openViewer(Number(t.dataset.gal));

@@ -298,6 +298,25 @@ src/workflows/           os fluxos do ComfyUI (JSON) que src/media usa
 src/painel/              o painel: server.js (servidor HTTP e API) e pagina.html (a página)
 ```
 
+## Testes
+
+```
+npm test
+```
+
+Leva uns 20 segundos e pode rodar com o bot ligado: cada teste usa uma cópia temporária do projeto, com o Telegram, o WhatsApp, a IA, o ComfyUI, o Firecrawl e os serviços MCP de mentira. Nada lê o seu `.env`, escreve no seu `data/` ou usa a GPU. Para um assunto só: `node --test test/painel-pagina.test.js`.
+
+```
+test/comandos.test.js         o que o grupo manda e o que o bot responde, nos dois apps
+test/quedas.test.js           um app cai e o outro continua: reconexão, avisos, token inválido
+test/prompts.test.js          a persona e o prompt de cada comando
+test/precisao.test.js         o que o bot faz para não inventar (!Pesquisa e !Quiz)
+test/firecrawl.test.js        a busca na internet; mcp.test.js e mcp-cliente.test.js (serviços MCP)
+test/painel-servidor.test.js  o servidor do painel: senha, pedidos hostis e cada rota
+test/painel-pagina.test.js    as 13 abas num navegador de verdade e texto malicioso vindo dos grupos
+test/helpers/                 o bot de teste e os serviços de mentira
+```
+
 **Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Para mandar mensagem fora do `replyMentioned`, use `deliver(msg, rótulo, fn)`: ele protege o envio no WhatsApp e funciona no Telegram. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample, persona })` e passe `prompts.system(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel. Com `persona: true`, a persona do bot entra antes dele, e o texto só precisa dizer a tarefa e o formato.
 
 ### Adicionar um serviço MCP
