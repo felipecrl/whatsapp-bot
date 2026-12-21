@@ -1,7 +1,7 @@
 'use strict';
 /**
  * ⚙️ Opções que o painel muda com o bot rodando: grupos, comandos por grupo, admins, cota,
- * conversas diretas, boas-vindas, os modelos de IA (texto, imagem, música e vídeo), o nome de
+ * conversas diretas, boas-vindas, os modelos de IA (texto, imagem, música e vídeo) e seus ajustes, o nome de
  * cada comando, o tempo dos jogos, os avisos e a galeria.
  *
  * O valor salvo no painel fica em data/painel.json e vale por cima do .env; "voltar ao .env"
@@ -24,6 +24,19 @@ function list(raw) {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/** Ligado, a não ser que diga o contrário (false, 0, não). */
+function onUnlessOff(raw) {
+  return !/^(false|0|nao|não|no)$/i.test(String(raw || 'true').trim());
+}
+
+/** Número inteiro entre min e max (texto vazio ou inválido = padrão). */
+function intBetween(min, max, fallback) {
+  return (raw) => {
+    const n = parseInt(String(raw ?? '').trim(), 10);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  };
 }
 
 function positiveInt(raw, fallback) {
@@ -193,8 +206,15 @@ const DEFS = {
       c.ai.temperature = v;
     },
   },
+  // false = responde direto, sem raciocinar antes (ver askAI)
+  AI_REASONING: {
+    build: onUnlessOff,
+    assign: (c, v) => {
+      c.ai.reasoning = v;
+    },
+  },
   AI_WARMUP_AFTER_MEDIA: {
-    build: (raw) => !/^(false|0|nao|não|no)$/i.test(String(raw || 'true').trim()),
+    build: onUnlessOff,
     assign: (c, v) => {
       c.ai.warmAfterMedia = v;
     },
@@ -205,16 +225,47 @@ const DEFS = {
       c.comfyui.imageModel = v;
     },
   },
+  // um dos nomes do ResolutionSelector do ComfyUI: "1:1 (Square)", "3:4 (Portrait Standard)"...
+  IMAGE_ASPECT_RATIO: {
+    build: (raw) => String(raw || '').trim() || '1:1 (Square)',
+    assign: (c, v) => {
+      c.comfyui.aspectRatio = v;
+    },
+  },
   MUSIC_MODEL: {
     build: lowerOr('acestep-xl'),
     assign: (c, v) => {
       c.musica.model = v;
     },
   },
+  // vazio = automática, pelo ritmo e pela letra
+  MUSICA_DURATION_SEC: {
+    build: intBetween(15, 180, null),
+    assign: (c, v) => {
+      c.musica.durationSec = v;
+    },
+  },
   VIDEO_FAST_MODE: {
     build: (raw) => bool(raw, true),
     assign: (c, v) => {
       c.video.fastMode = v;
+    },
+  },
+  VIDEO_DURATION_SEC: {
+    build: intBetween(1, 8, 5),
+    assign: (c, v) => {
+      c.video.durationSec = v;
+    },
+  },
+  // quadrado | vertical | horizontal; "personalizado" = o VIDEO_WIDTH x VIDEO_HEIGHT do .env
+  VIDEO_FORMAT: {
+    build: (raw) => {
+      const v = String(raw || '').trim().toLowerCase();
+      if (['quadrado', 'vertical', 'horizontal'].includes(v)) return v;
+      return process.env.VIDEO_WIDTH || process.env.VIDEO_HEIGHT ? 'personalizado' : 'quadrado';
+    },
+    assign: (c, v) => {
+      c.video.format = v;
     },
   },
   VIDEO_PHOTO_MODEL: {

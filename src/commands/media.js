@@ -292,7 +292,7 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
         config.comfyui.outputDir,
         `meme-${Date.now()}-${Math.floor(Math.random() * 1e6)}.png`
       ));
-      await meme.generateMemeImage({ prompt, outputPath: rawImagePath, model: imageModel });
+      await meme.generateMemeImage({ prompt, outputPath: rawImagePath, model: imageModel, square: true });
       await sticker.prepareSticker({ inputPath: rawImagePath, outputPath: stickerPath, caption });
       consumeQuota(msg);
       console.log(`✅ Figurinha do "${arg}" pronta para ${userName} (${quotaStatusText(msg)})`);
@@ -440,7 +440,8 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
       }
       const styleProfile = musica.getStyleProfile(style);
       const contextoPrompt =
-        `Estilo musical: ${style}\n` + `Guia do estilo "${style}": ${styleProfile.lyricGuide}\n` + pedidoTexto;
+        `Estilo musical: ${style}\n` + `Guia do estilo "${style}": ${styleProfile.lyricGuide}\n` +
+        musica.lyricLengthHint(styleProfile) + pedidoTexto;
       const sysPrompt = prompts.get(styleProfile.isJingle ? 'jingle' : 'musica');
       // 1ª tentativa com raciocínio curto (letra melhor). Se a IA travar ou fugir do formato,
       // o plano B é a mesma IA sem raciocínio (~3s) — nunca mais a letra pronta genérica.

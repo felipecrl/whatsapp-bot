@@ -466,10 +466,10 @@
   .choices.two { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); margin: 0 0 4px; }
   .choice { position: relative; display: flex; gap: 11px; align-items: flex-start; padding: 12px 13px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); cursor: pointer; min-width: 0; transition: border-color .15s, box-shadow .15s; }
   .choice:hover { border-color: var(--faint); }
-  .choice input { position: absolute; opacity: 0; pointer-events: none; }
-  .choice .radio { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--card); flex: none; transition: border-width .15s; }
+  .choice input, .mp input { position: absolute; opacity: 0; pointer-events: none; }
+  .choice .radio, .mp .radio { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--card); flex: none; transition: border-width .15s; }
   .choice:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
-  .choice:has(input:checked) .radio { border: 5px solid var(--accent); }
+  .choice:has(input:checked) .radio, .mp:has(input:checked) .radio { border: 5px solid var(--accent); }
   .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
   .choice-main { flex: 1; min-width: 0; }
   .choice-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; overflow-wrap: anywhere; }
@@ -520,8 +520,10 @@
   .grp-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grp { position: relative; display: flex; align-items: center; gap: 14px; padding: 11px 16px 11px 18px; border-top: 1px solid var(--line); min-width: 0; }
   .grp:nth-child(even) { border-left: 1px solid var(--line); }
+  .grp-list:has(> .grp:last-child:nth-child(odd))::after { content: ""; border: solid var(--line); border-width: 1px 0 0 1px; } /* fecha a linha que ficou com um só */
   @media (max-width: 1060px) {
     .grp-list { grid-template-columns: minmax(0, 1fr); }
+    .grp-list::after { display: none; }
     .grp:nth-child(even) { border-left: 0; }
   }
   .grp:hover { background: var(--hover); }
@@ -749,14 +751,53 @@
   .viewer-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
   .viewer-foot .grow { flex: 1; font-size: 12.5px; color: var(--muted); }
 
-  /* Comandos */
-  .cmd-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(430px, 100%), 1fr)); align-items: start; }
-  .cmd-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 4px 18px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
-  .cmd-row:first-of-type { border-top: 0; padding-top: 2px; }
-  .cmd-row b { font-weight: 550; }
-  .cmd-row input { width: 100%; font-family: var(--mono); font-size: 13px; }
-  .cmd-row input.bad { border-color: var(--err-dot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err-dot) 18%, transparent); }
-  .cmd-row .err-text { grid-column: 2; font-size: 12px; color: var(--err); }
+  /* Comandos: a lista usa as linhas de Grupos (.grp); o uso e o nome de cada um ficam na gaveta (#kdlg) */
+  .grp-open .mono { font-size: 13.5px; font-weight: 600; flex: none; max-width: 100%; }
+  .cmd { min-height: 58px; }
+  /* o que não cabe some aos poucos: sem sobra, o esmaecido cai na folga da direita */
+  .cmd-opts { display: flex; gap: 4px; min-width: 0; overflow: hidden; padding-right: 20px; -webkit-mask-image: linear-gradient(to left, transparent, #000 20px); mask-image: linear-gradient(to left, transparent, #000 20px); }
+  .cmd-opt { flex: none; font: 11.5px/18px var(--mono); padding: 0 6px; border-radius: 5px; background: var(--card-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+  .cmd-opt.hit { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+  .cmd-tag { flex: none; font-size: 12px; color: var(--faint); }
+  .cmd-sec .ic:first-child { margin: 0; transform: none; }
+  .cmd-sec > i { width: 7px; height: 7px; border-radius: 50%; background: var(--warn-dot); flex: none; }
+  .cmd-peek { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: 12px var(--mono); color: var(--faint); }
+  #kd-body > .dlg-section:first-child { margin-top: 0; }
+  .kd-tile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent); }
+  .kd-use { margin: 0; padding: 9px 12px; border-radius: 8px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line); font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
+  .kd-use + .kd-use { margin-top: 6px; }
+  .kd-opts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 9px 14px; margin: 0; align-items: baseline; }
+  .kd-opts dt .cmd-opt { font-size: 12.5px; line-height: 21px; }
+  .kd-opts dd { margin: 0; }
+  .kd-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+  .kd-name { width: 100%; font-family: var(--mono); }
+  .kd-name.bad { border-color: var(--err-dot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err-dot) 18%, transparent); }
+  .kd-err { margin-top: 6px; font-size: 12.5px; color: var(--err); }
+
+  /* Modelos: uma linha por tarefa (.grp); as opções de cada uma ficam na gaveta (#mdlg) */
+  .grp.mrow:nth-child(n) { border-left: 0; padding-top: 13px; padding-bottom: 13px; }
+  .grp.mrow:first-child { border-top: 0; }
+  .mrow-what { flex: 0 0 30%; min-width: 0; }
+  .mrow-now { flex: 1; min-width: 0; }
+  .mrow-now .grp-name { font-weight: 600; }
+  .mrow .pill, .mp .pill { flex: none; height: 20px; font-size: 11.5px; }
+  .grp-sub.bad { color: var(--err); }
+  .kd-note.md-note { margin: 0 0 6px; }
+  #md-list { margin-top: 8px; }
+  .mp-sec { display: flex; align-items: center; gap: 8px; padding: 20px 0 7px; border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .mp-sec .n { font-weight: 500; color: var(--faint); }
+  .mp { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .mp-sec + .mp, .mp-group:first-child > .mp:first-child { border-top: 0; }
+  .mp .radio { margin: 0; }
+  .mp b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .mp:hover .radio { border-color: var(--faint); }
+  .mp:has(input:checked) .radio { border-color: var(--accent); }
+  .mp:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .gd-msg.note { color: var(--muted); }
+  .mp-opts .option { gap: 10px 20px; }
+  .mp-opts .mp-sec + .option { border-top: 0; }
+  .mp-opts .seg button { padding: 0 9px; min-width: 30px; }
+  .mp-opts .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: none; font-weight: 600; }
 
   /* Jogos */
   .game { display: grid; grid-template-columns: 36px minmax(0, 1fr) 170px auto; gap: 10px 16px; align-items: center; padding: 14px 18px; border-top: 1px solid var(--line); }
@@ -823,8 +864,9 @@
     .hero-meta b { max-width: none; }
     .live span { display: none; }
     .q-act span { display: none; }
-    .cmd-row { grid-template-columns: 1fr; }
-    .cmd-row .err-text { grid-column: 1; }
+    .mrow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 6px 14px; }
+    .mrow-now { grid-area: 2 / 2; }
+    .mrow > .ic { grid-area: 1 / 3 / 3 / 4; }
     .qr-art { width: 100%; max-width: 280px; margin: 0 auto; }
     .viewer-foot { flex-wrap: wrap; }
   }
@@ -1103,15 +1145,13 @@
   <!-- ===== Modelos ===== -->
   <section id="view-modelos" class="stack" hidden>
     <div id="mod-error"></div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-cpu"/></svg>Modelo e ajustes de cada tarefa</h2></div>
+      <div id="mod-list"></div>
+      <div class="card-foot"><span class="source" id="mod-hosts"></span></div>
+    </div>
     <div class="card">
-      <h2><svg class="ic"><use href="#i-sparkles"/></svg>IA de texto <span class="right" id="mod-ia-host"></span></h2>
-      <div class="setting">
-        <div class="setting-head"><b>Modelo</b><span class="muted small">usado por todos os comandos de IA</span></div>
-        <div class="muted small">Ao salvar com a fila da GPU vazia, o bot já carrega o novo modelo.</div>
-        <div class="choices" id="opt-AI_MODEL" role="radiogroup" aria-label="Modelo de texto"></div>
-        <div id="mod-swap"></div>
-        <div class="source muted" id="src-AI_MODEL"></div>
-      </div>
+      <h2><svg class="ic"><use href="#i-sparkles"/></svg>Ajustes da IA de texto</h2>
       <div class="option">
         <div class="text">
           <b>Temperatura</b>
@@ -1121,6 +1161,14 @@
         <div class="range">
           <div><input type="range" id="rng-AI_TEMPERATURE" min="0" max="2" step="0.05" aria-label="Temperatura"><div class="range-ends"><span>previsível</span><span>solta</span></div></div>
           <input type="number" id="opt-AI_TEMPERATURE" min="0" max="2" step="0.05" style="width:78px" aria-label="Temperatura, de 0 a 2">
+        </div>
+      </div>
+      <div class="option" id="row-AI_REASONING">
+        <label class="switch"><input type="checkbox" id="opt-AI_REASONING" aria-label="Raciocinar antes de responder"><span></span></label>
+        <div class="text">
+          <b>Raciocinar antes de responder</b>
+          <div class="muted small">Ligado, a IA pensa antes e acerta mais nas perguntas difíceis. Desligado, responde mais rápido. A letra do !Musica e a cena do !Video sempre usam o raciocínio.</div>
+          <div class="source muted" id="src-AI_REASONING"></div>
         </div>
       </div>
       <div class="option">
@@ -1146,30 +1194,6 @@
           <div class="muted small">O bot tira a IA de texto da GPU para gerar mídia. Ligado, ele a recarrega assim que a fila esvazia, e o próximo pedido não espera o modelo subir.</div>
           <div class="source muted" id="src-AI_WARMUP_AFTER_MEDIA"></div>
         </div>
-      </div>
-    </div>
-    <div class="card">
-      <h2><svg class="ic"><use href="#i-image"/></svg>Imagem, música e vídeo <span class="right" id="mod-comfy-host"></span></h2>
-      <p class="muted small lead">O padrão de cada comando. Quem pede ainda escolhe outro na mensagem (ex.: !Meme rapido, !Musica hq, !Video hq).</p>
-      <div class="setting">
-        <div class="setting-head"><svg class="ic"><use href="#i-image"/></svg><b>Imagem</b><span class="muted small">!Meme e !Figurinha</span></div>
-        <div class="choices" id="opt-IMAGE_MODEL" role="radiogroup" aria-label="Modelo de imagem"></div>
-        <div class="source muted" id="src-IMAGE_MODEL"></div>
-      </div>
-      <div class="setting">
-        <div class="setting-head"><svg class="ic"><use href="#i-music"/></svg><b>Música</b><span class="muted small">!Musica</span></div>
-        <div class="choices" id="opt-MUSIC_MODEL" role="radiogroup" aria-label="Modelo de música"></div>
-        <div class="source muted" id="src-MUSIC_MODEL"></div>
-      </div>
-      <div class="setting">
-        <div class="setting-head"><svg class="ic"><use href="#i-video"/></svg><b>Vídeo</b><span class="muted small">!Video</span></div>
-        <div class="choices" id="opt-VIDEO_FAST_MODE" role="radiogroup" aria-label="Modo do vídeo"></div>
-        <div class="source muted" id="src-VIDEO_FAST_MODE"></div>
-      </div>
-      <div class="setting">
-        <div class="setting-head"><svg class="ic"><use href="#i-video"/></svg><b>Vídeo com foto</b><span class="muted small">!Video com foto</span></div>
-        <div class="choices" id="opt-VIDEO_PHOTO_MODEL" role="radiogroup" aria-label="Modelo de vídeo com foto"></div>
-        <div class="source muted" id="src-VIDEO_PHOTO_MODEL"></div>
       </div>
     </div>
     <div class="savebar" id="savebar-modelos" hidden>
@@ -1238,8 +1262,16 @@
   <!-- ===== Comandos ===== -->
   <section id="view-comandos" class="stack" hidden>
     <div id="cfg-error3"></div>
-    <div class="hint"><svg class="ic"><use href="#i-cmd"/></svg><span>O nome novo vale na hora, nos grupos e no menu do <span class="mono" id="k-help">!comandos</span>. Maiúsculas não importam. Atalhos fixos que sempre funcionam: <span class="mono">!vote, !voto, !sticker, !música, !vídeo, !dólar, !decisao, !horoscopo</span>.</span></div>
-    <div class="cmd-grid" id="cmd-cats"></div>
+    <div class="card flush">
+      <div class="card-head">
+        <h2><svg class="ic"><use href="#i-cmd"/></svg>Comandos do bot</h2>
+        <div class="right">
+          <label class="search" style="width:260px"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="k-search" placeholder="Buscar comando ou opção" aria-label="Buscar comando ou opção"></label>
+          <button class="ghost small" id="k-fold"></button>
+        </div>
+      </div>
+      <div id="cmds"></div>
+    </div>
     <div class="card">
       <h2><svg class="ic"><use href="#i-chat"/></svg>Leitura das conversas</h2>
       <div class="option">
@@ -1351,6 +1383,16 @@
   <div class="dlg-head gd"><div class="gd-head" id="gd-head"></div><button class="ghost" id="gd-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <div class="dlg-body" id="gd-body" tabindex="-1" autofocus></div>
   <div class="gd-foot" id="gd-foot"></div>
+</dialog>
+<dialog id="kdlg" class="drawer" aria-labelledby="kd-title">
+  <div class="dlg-head gd"><div class="gd-head" id="kd-head"></div><button class="ghost" id="kd-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="kd-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="kd-foot"></div>
+</dialog>
+<dialog id="mdlg" class="drawer" aria-labelledby="md-title">
+  <div class="dlg-head gd"><div class="gd-head" id="md-head"></div><button class="ghost" id="md-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="md-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="md-foot"></div>
 </dialog>
 <dialog id="confirm" class="confirm" aria-labelledby="cf-title" aria-describedby="cf-text">
   <form method="dialog">
@@ -1510,13 +1552,13 @@ const PAGES = {
   historico: ['Histórico', 'Os últimos 300 pedidos, com a espera na fila, o uso da GPU e a velocidade da IA.'],
   estatisticas: ['Estatísticas', 'Quanto o bot foi usado: pedidos por dia, comandos, horários de pico e quem mais usa.'],
   galeria: ['Galeria', 'Os memes, figurinhas, músicas e vídeos que o bot mandou nos últimos dias.'],
-  comandos: ['Comandos', 'O nome de cada comando e quantas mensagens o bot lê para resumir e buscar.'],
+  comandos: ['Comandos', 'O que cada comando faz, as opções que ele aceita e o nome dele.'],
   jogos: ['Jogos', 'Os jogos rolando agora e quanto tempo cada um dura.'],
   avisos: ['Avisos', 'O que o painel vigia e onde ele avisa quando algo cai.'],
   logs: ['Logs', 'O terminal do bot, ao vivo.'],
   grupos: ['Grupos', 'Onde o bot responde e quais comandos cada grupo pode usar.'],
   cotas: ['Cotas e admins', 'A cota diária, quanto cada pessoa usou hoje e quem é admin.'],
-  modelos: ['Modelos', 'A IA de texto e os modelos padrão de imagem, música e vídeo.'],
+  modelos: ['Modelos', 'O modelo e os ajustes que o bot usa em cada tarefa.'],
   prompts: ['Prompts', 'O texto que cada comando manda para a IA. Dá para testar antes de salvar.'],
 };
 let tab = 'agora';
@@ -2620,6 +2662,7 @@ function renderConfig() {
   for (const key of [...GROUP_KEYS, ...QUOTA_KEYS]) { const el = $(`src-${key}`); if (el) el.innerHTML = sourceText(key); }
   sortGroups(); renderGroups(); renderQuota(); renderCommands(); updateSaveBars();
   if ($('gdlg').open) renderGroupDlg();
+  if ($('kdlg').open) renderCmdDlg();
 }
 
 function renderGroups() {
@@ -2778,9 +2821,9 @@ function openGroup(id) {
 function groupCats() {
   const left = new Map(cfg.commands.map((c) => [c.key, { key: c.key, name: c.label.split(' ')[0], help: '' }]));
   const groupKey = new Map(cfg.commandNames.map((x) => [x.key, x.group]));
-  const cats = CMD_CATS.map(([name, , keys]) => [name, keys.map((k) => {
+  const cats = cmdCats().map(([name, , keys]) => [name, keys.map((k) => {
     const c = left.get(groupKey.get(k));
-    if (c) { c.help = CMD_HELP[k] || ''; left.delete(c.key); }
+    if (c) { c.help = cmdInfo(k).help; left.delete(c.key); }
     return c;
   }).filter(Boolean)]);
   return [...cats, ['Outros', [...left.values()]]].filter(([, items]) => items.length);
@@ -3004,11 +3047,13 @@ document.addEventListener('click', async (ev) => {
     try { cfg = await api('/api/cota/zerar', { id: t.dataset.resetQuota }); renderQuota(); toast('Cota zerada.'); } catch (err) { toast(err.message, true); }
   } else if (t.dataset.reset) {
     const key = t.dataset.reset;
-    if (!(await confirmDlg({ title: `Voltar ${key} ao valor do .env?`, text: 'O valor salvo no painel é apagado e volta a valer o do .env (ou o padrão, se o .env não tiver).', ok: 'Voltar ao .env' }))) return;
-    if (MKEYS.includes(key)) await saveModels({ [key]: null });
+    if (!(await confirmDlg({ title: draft && key in draft.cmds ? `Voltar o nome ${cfg.commandNames.find((x) => x.key === key).value} ao do .env?` : `Voltar ${key} ao valor do .env?`, text: 'O valor salvo no painel é apagado e volta a valer o do .env (ou o padrão, se o .env não tiver).', ok: 'Voltar ao .env' }))) return;
+    if ($('mdlg').open) await resetModel(key);
+    else if (MKEYS.includes(key)) await saveModels({ [key]: null });
     else if (GAME_KEYS.includes(key)) await saveGames({ [key]: null });
     else if (ALERT_KEYS.includes(key)) await saveAlerts({ [key]: null });
     else if (key === 'GALERIA_DIAS') await saveGalleryDays(null);
+    else if ($('kdlg').open) await resetName(key);
     else await save({ [key]: null });
   }
 });
@@ -3023,7 +3068,7 @@ function updateSaveBars() {
   markDirty('cotas', q.length);
   const k = changedKeys(CMD_KEYS);
   $('savebar-comandos').hidden = !k.length;
-  $('savebar-comandos-text').textContent = `${k.length} opção(ões) alterada(s), ainda não salva(s)`;
+  if (k.length) $('savebar-comandos-text').textContent = commandChangesText(k);
   markDirty('comandos', k.length);
   if (cfg && draft) { renderGroupKpis(); renderQuotaKpis(); }
 }
@@ -3063,18 +3108,41 @@ window.addEventListener('beforeunload', (ev) => {
 });
 
 // ===================== Modelos =====================
-const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL'];
-const MEDIA_KEYS = ['IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_PHOTO_MODEL'];
+// ajustes que ficam na gaveta de cada tarefa, abaixo do modelo; `row` é como aparecem na linha da tarefa
+const TASK_OPTS = {
+  IMAGE_ASPECT_RATIO: { task: 'IMAGE_MODEL', name: 'Formato do !Meme', help: 'Com foto, o meme segue o formato da foto. A figurinha é sempre quadrada.', row: (label) => label.toLowerCase() },
+  MUSICA_DURATION_SEC: { task: 'MUSIC_MODEL', name: 'Duração', help: 'Automática: o bot calcula pelo ritmo e pela letra. No MiniMax é o tempo máximo: ele para quando a letra acaba. O jingle tem sempre uns 22 s.', row: (label) => (/^\d/.test(label) ? label : `duração ${label.toLowerCase()}`) },
+  VIDEO_FORMAT: { task: 'VIDEO_FAST_MODE', name: 'Formato', help: 'Com foto, o vídeo segue o formato da foto.', row: (label) => label.toLowerCase() },
+  VIDEO_DURATION_SEC: { task: 'VIDEO_FAST_MODE', name: 'Duração em segundos', help: 'Vale também para o vídeo com foto. Acima de 5 s são dois trechos emendados, e demora mais.', row: (label) => `${label} s` },
+};
+const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL', ...Object.keys(TASK_OPTS)];
 const VIDEO_SPEED = [
   { value: 'true', label: 'Rápido', help: '4 passos, ~1 min a cada 5 s' },
   { value: 'false', label: 'Qualidade', help: '20 passos, ~7 min a cada 5 s' },
 ];
+// uma linha da lista por tarefa; as opções de cada uma ficam na gaveta (#mdlg)
+const MODEL_TASKS = {
+  AI_MODEL: { icon: 'sparkles', name: 'Texto', use: 'Todos os comandos de IA', title: 'Modelo de texto', note: 'Ao salvar com a fila da GPU vazia, o bot já carrega o novo modelo.' },
+  IMAGE_MODEL: { icon: 'image', name: 'Imagem', use: '!Meme e !Figurinha', title: 'Imagem', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Meme rapido.' },
+  MUSIC_MODEL: { icon: 'music', name: 'Música', use: '!Musica', title: 'Música', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Musica hq.' },
+  VIDEO_FAST_MODE: { icon: 'video', name: 'Vídeo', use: '!Video', title: 'Vídeo', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Video hq.' },
+  VIDEO_PHOTO_MODEL: { icon: 'video', name: 'Vídeo com foto', use: '!Video com foto', title: 'Modelo de vídeo com foto', note: '' },
+};
 let mods = null; // o que está valendo no bot
 let mdraft = null; // o que está sendo editado
 function modelChanges() {
   if (!mods || !mdraft) return [];
-  return MKEYS.filter((k) => String(mdraft[k]).trim() !== String(mods.values[k]));
+  return MKEYS.filter((k) => hasOpt(k) && String(mdraft[k]).trim() !== String(mods.values[k]));
 }
+/** O bot que está rodando pode ser mais antigo que esta página: o que ele não conhece não aparece. */
+const hasOpt = (key) => mods.values[key] !== undefined;
+const taskOpts = (task) => Object.keys(TASK_OPTS).filter((k) => TASK_OPTS[k].task === task && hasOpt(k));
+/** As escolhas de um ajuste. Um valor do .env fora da lista também aparece: "16:9 (Widescreen)" → 16:9 */
+function optChoices(key) {
+  const list = mods.choices[key], v = mods.values[key];
+  return list.some((c) => c.value === v) ? list : [...list, { value: v, label: /^\d+$/.test(v) ? `${v} s` : v.replace(/ \(.*/, '') }];
+}
+const optRow = (key) => TASK_OPTS[key].row((optChoices(key).find((c) => c.value === mdraft[key]) || { label: mdraft[key] }).label);
 async function loadModels() {
   try {
     const m = await api('/api/modelos');
@@ -3086,90 +3154,200 @@ async function loadModels() {
   } catch (err) { $('mod-error').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
 }
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
-const inUse = (name, value) => (String(mods.values[name]) === String(value) ? '<span class="badge use">em uso</span>' : '');
-// opções em cartões; um valor do .env fora da lista aparece primeiro
-function choiceCards(name, list, value) {
-  const items = !value || list.some((c) => c.value === value) ? list : [{ value, label: value, help: 'valor do .env, fora da lista' }, ...list];
-  return items.map((c) => `<label class="choice"><input type="radio" name="${name}" value="${esc(c.value)}" ${c.value === value ? 'checked' : ''}><span class="radio"></span>` +
-    `<span class="choice-main"><span class="choice-title">${esc(c.label)}${inUse(name, c.value)}</span>${c.help ? `<span class="choice-sub">${esc(cap(c.help))}</span>` : ''}</span></label>`).join('');
+
+/** As opções de uma tarefa: [{ value, label, sub, bad }]. O valor em vigor aparece mesmo fora da lista. */
+function modelOptions(key) {
+  let list;
+  if (key === 'AI_MODEL') {
+    list = mods.text.models.map((m) => ({
+      value: m.id, label: m.id,
+      sub: cap([m.context && `contexto de ${Math.round(m.context / 1024)} mil tokens`, m.reasoning && 'raciocina', m.vision && 'vê imagens'].filter(Boolean).join(' · ')),
+    }));
+  } else list = (key === 'VIDEO_FAST_MODE' ? VIDEO_SPEED : mods.choices[key]).map((c) => ({ value: c.value, label: c.label, sub: cap(c.help) }));
+  const out = [mods.values[key], mdraft[key]].filter((v, i, a) => v && a.indexOf(v) === i && !list.some((o) => o.value === v));
+  const why = key !== 'AI_MODEL' ? 'Valor do .env, fora da lista' : mods.text.ok ? 'Não está no servidor de IA' : 'Não consegui ler os modelos do servidor';
+  return [...out.map((v) => ({ value: v, label: v, sub: why, bad: true })), ...list];
 }
+/** Se o modelo de texto está na GPU agora (do /api/estado). O llama-swap já o lista enquanto ele sobe. */
+function gpuPill(key, value) {
+  if (key !== 'AI_MODEL' || !lastState || !lastState.ai || !lastState.ai.ok) return '';
+  const entry = lastState.ai.loaded.find((x) => x.model === value && x.state !== 'stopped');
+  return !entry ? '' : entry.state === 'ready' ? '<span class="pill ok">na GPU</span>' : '<span class="pill run">subindo…</span>';
+}
+
 function renderModels() {
   if (!mods) return;
-  for (const k of MKEYS) $(`src-${k}`).innerHTML = sourceText(k, mods.options);
-  $('mod-ia-host').textContent = mods.text.server;
-  $('mod-comfy-host').textContent = mods.comfyServer;
+  for (const k of MKEYS) { const el = $(`src-${k}`); if (el && hasOpt(k)) el.innerHTML = sourceText(k, mods.options); }
+  $('row-AI_REASONING').hidden = !hasOpt('AI_REASONING');
+  $('opt-AI_REASONING').checked = mdraft.AI_REASONING === 'true';
+  $('mod-hosts').textContent = `IA de texto em ${mods.text.server} · imagem, música e vídeo em ${mods.comfyServer}`;
   $('opt-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
   $('rng-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
   $('opt-AI_MAX_TOKENS').value = mdraft.AI_MAX_TOKENS;
   $('opt-AI_TIMEOUT_MS').value = String(mdraft.AI_TIMEOUT_MS).trim() === '' ? '' : Math.round(Number(mdraft.AI_TIMEOUT_MS) / 1000);
   $('opt-AI_WARMUP_AFTER_MEDIA').checked = mdraft.AI_WARMUP_AFTER_MEDIA === 'true';
-  for (const k of MEDIA_KEYS) $(`opt-${k}`).innerHTML = choiceCards(k, mods.choices[k], mdraft[k]);
-  $('opt-VIDEO_FAST_MODE').innerHTML = choiceCards('VIDEO_FAST_MODE', VIDEO_SPEED, mdraft.VIDEO_FAST_MODE);
   renderModelInfo();
   updateModelBar();
+  if ($('mdlg').open) renderModelDlg();
 }
-// os modelos de texto do servidor, com o que se sabe de cada um e se está na GPU agora (do /api/estado)
+/** As linhas "uma por tarefa", com o modelo escolhido; roda também a cada leitura do estado (a GPU muda). */
 function renderModelInfo() {
   if (!mods) return;
-  const ids = mods.text.ok ? mods.text.models.map((m) => m.id) : [];
-  const missing = [mods.values.AI_MODEL, mdraft.AI_MODEL].filter((v, i, a) => v && !ids.includes(v) && a.indexOf(v) === i);
-  const cards = missing.map((id) => ({ id, missing: true })).concat(mods.text.ok ? mods.text.models : []);
-  // o llama-swap lista o modelo já enquanto ele sobe (state "starting"); "ready" = pronto
-  const loaded = lastState && lastState.ai && lastState.ai.ok ? lastState.ai.loaded.filter((x) => x.state !== 'stopped') : null;
-  const html = cards.map((m) => {
-    const entry = loaded && loaded.find((x) => x.model === m.id);
-    const gpu = !entry ? '' : entry.state === 'ready' ? '<span class="pill ok">na GPU</span>' : '<span class="pill run">subindo…</span>';
-    const facts = [];
-    if (m.missing) facts.push(mods.text.ok ? 'não está no servidor' : 'do .env');
-    if (m.context) facts.push(`contexto de ${Math.round(m.context / 1024)} mil tokens`);
-    if (m.reasoning) facts.push('raciocina');
-    if (m.vision) facts.push('vê imagens');
-    return `<label class="choice"><input type="radio" name="AI_MODEL" value="${esc(m.id)}" ${m.id === mdraft.AI_MODEL ? 'checked' : ''}><span class="radio"></span>` +
-      `<span class="choice-main"><span class="choice-title">${esc(m.id)}</span>` +
-      `<span class="badges">${inUse('AI_MODEL', m.id)}${facts.map((f) => `<span class="badge">${esc(f)}</span>`).join('')}</span></span>${gpu}</label>`;
-  }).join('');
-  const box = $('opt-AI_MODEL');
-  const focused = box.contains(document.activeElement);
-  setHTML(box, html || '<div class="muted small">Nenhum modelo.</div>');
-  if (focused && !box.contains(document.activeElement)) { const c = box.querySelector('input:checked'); if (c) c.focus(); }
-  $('mod-swap').innerHTML = !mods.text.ok
-    ? `<div class="notice err small" style="margin:10px 0 0">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</div>`
-    : mdraft.AI_MODEL && mdraft.AI_MODEL !== mods.values.AI_MODEL
-      ? `<div class="hint">${icon('alert')}<span>Ao salvar, o bot passa a usar <b>${esc(mdraft.AI_MODEL)}</b>; ele sobe na GPU em ~10 a 30 s.</span></div>`
-      : '';
+  const changed = modelChanges();
+  const focused = document.activeElement && $('mod-list').contains(document.activeElement) ? document.activeElement.closest('[data-task]').dataset.task : '';
+  setHTML($('mod-list'), Object.entries(MODEL_TASKS).map(([key, t]) => {
+    const o = modelOptions(key).find((x) => x.value === mdraft[key]) || { label: 'Nenhum', sub: 'Escolha um modelo', bad: true };
+    const opts = taskOpts(key), sub = [o.sub, ...opts.map(optRow)].filter(Boolean).join(' · ');
+    return `<div class="grp mrow" data-task="${key}"><span class="kd-tile">${icon(t.icon)}</span>` +
+      `<div class="mrow-what"><button type="button" class="grp-open" data-act="open" aria-label="${esc(`${t.name}, ${o.label}, trocar`)}">${t.name}</button><div class="grp-sub">${t.use}</div></div>` +
+      `<div class="mrow-now"><div class="grp-name"><span title="${esc(o.label)}">${esc(o.label)}</span>${[key, ...opts].some((k) => changed.includes(k)) ? '<i title="alterado, falta salvar"></i>' : ''}${gpuPill(key, mdraft[key])}</div>` +
+      `<div class="grp-sub ${o.bad ? 'bad' : ''}" title="${esc(sub)}">${esc(sub)}</div></div>${icon('right')}</div>`;
+  }).join(''));
+  if (focused) $('mod-list').querySelector(`[data-task="${focused}"] button`).focus();
+  if ($('mdlg').open) renderModelList();
 }
 function updateModelBar() {
   const n = modelChanges().length;
   $('savebar-modelos').hidden = !n;
-  $('savebar-modelos-text').textContent = `${n} opção(ões) alterada(s), ainda não salva(s)`;
+  $('savebar-modelos-text').textContent = `${plural(n, 'opção alterada', 'opções alteradas')} · falta salvar`;
   markDirty('modelos', n);
 }
+$('mod-list').addEventListener('click', (ev) => { const row = ev.target.closest('[data-task]'); if (row) openModelTask(row.dataset.task); });
 $('view-modelos').addEventListener('input', (ev) => {
   const el = ev.target;
   if (!mdraft) return;
-  const key = el.type === 'radio' ? el.name : el.id === 'rng-AI_TEMPERATURE' ? 'AI_TEMPERATURE' : el.id && el.id.startsWith('opt-') ? el.id.slice(4) : '';
+  const key = el.id === 'rng-AI_TEMPERATURE' ? 'AI_TEMPERATURE' : el.id && el.id.startsWith('opt-') ? el.id.slice(4) : '';
   if (!MKEYS.includes(key)) return;
   if (key === 'AI_TIMEOUT_MS') mdraft[key] = el.value.trim() === '' ? '' : String(Math.round(Number(el.value) * 1000)); // a tela mostra segundos
   else mdraft[key] = el.type === 'checkbox' ? String(el.checked) : el.value;
   if (key === 'AI_TEMPERATURE') $(el.type === 'range' ? 'opt-AI_TEMPERATURE' : 'rng-AI_TEMPERATURE').value = el.value;
-  renderModelInfo(); updateModelBar();
+  updateModelBar();
 });
-async function saveModels(changes) {
+const modelFail = (why) => toast(`Não salvei: ${why}`, true);
+async function saveModels(changes, onFail = modelFail) {
   try {
     const m = await api('/api/config', { changes, view: 'modelos' });
-    mods = m; mdraft = { ...m.values };
+    // "voltar ao .env" salva uma opção só: o que ainda não foi salvo nas outras continua escolhido
+    const unsaved = modelChanges().filter((k) => !(k in changes)).map((k) => [k, mdraft[k]]);
+    mods = m; mdraft = { ...m.values, ...Object.fromEntries(unsaved) };
     renderModels();
     toast(m.preloading ? `Salvo. Carregando ${m.values.AI_MODEL} na GPU…` : 'Salvo. Já está valendo no bot.');
     if (m.preloading) setTimeout(() => { if (tab === 'modelos') loadState().then(renderModelInfo); }, 1500);
-  } catch (err) { toast(`Não salvei: ${err.message}`, true); }
+    return true;
+  } catch (err) { onFail(err.message); return false; }
 }
-$('m-save').addEventListener('click', () => {
+async function saveModelDraft(onFail) {
   const changes = {};
   for (const k of modelChanges()) changes[k] = String(mdraft[k]).trim();
-  if (changes.AI_MODEL === '') return toast('Escolha um modelo de texto.', true);
-  if (Object.keys(changes).length) saveModels(changes);
-});
+  return Object.keys(changes).length ? saveModels(changes, onFail) : true;
+}
+$('m-save').addEventListener('click', () => saveModelDraft());
 $('m-discard').addEventListener('click', () => { mdraft = { ...mods.values }; renderModels(); });
+
+// --- gaveta de uma tarefa: escolher o modelo. Com muitos, tem busca e a lista vem por família
+const MODELS_FLAT = 8; // até aqui, a lista vem direta: sem busca e sem famílias
+const NOT_CHAT = /embed|rerank|whisper|(^|[-_./:])(tts|stt|bge|clip|mmproj)([-_./:\d]|$)/i;
+let md = null; // { key, pins: em uso e escolhido quando a gaveta abriu, msg, err }
+const modelPins = (key) => [mods.values[key], mdraft[key]].filter((v, i, a) => v && a.indexOf(v) === i);
+function openModelTask(key) {
+  md = { key, pins: modelPins(key), msg: '', err: false };
+  renderModelDlg();
+  $('mdlg').showModal();
+  $('md-body').scrollTop = 0;
+  if (key === 'AI_MODEL') loadModels(); // um modelo recém-instalado no servidor já aparece
+}
+/** [título, opções] de cada parte da lista: o modelo atual, depois as famílias (qwen, llama…) em ordem. */
+function modelGroups(key) {
+  const list = modelOptions(key);
+  if (list.length <= MODELS_FLAT) return [['', list]];
+  const groups = new Map(), byName = (a, b) => a.localeCompare(b, 'pt-BR', { numeric: true });
+  const rest = list.filter((o) => !md.pins.includes(o.value)).sort((a, b) => byName(a.label, b.label));
+  const family = (o) => (NOT_CHAT.test(o.label) ? '~' : ((/^[a-z]+/i.exec(o.label.split('/').pop()) || [''])[0]).toLowerCase());
+  for (const o of rest) { const f = family(o); groups.set(f, [...(groups.get(f) || []), o]); }
+  const notChat = groups.get('~') || [];
+  groups.delete('~');
+  const big = [...groups].filter(([f, items]) => f && items.length > 1).sort((a, b) => byName(a[0], b[0]));
+  const alone = [...groups].filter(([f, items]) => !f || items.length === 1).flatMap(([, items]) => items).sort((a, b) => byName(a.label, b.label));
+  return [[md.pins.length > 1 ? 'Atual e escolhido' : 'Atual', list.filter((o) => md.pins.includes(o.value))], ...big.map(([f, items]) => [/^[^aeiouy]{2,4}$/.test(f) ? f.toUpperCase() : cap(f), items]), // gpt → GPT, gemma → Gemma
+    [big.length ? 'Outros' : 'Modelos', alone], ['Pelo nome, não são de conversa', notChat]].filter(([, items]) => items.length);
+}
+function renderModelDlg() {
+  const t = MODEL_TASKS[md.key], many = modelOptions(md.key).length > MODELS_FLAT;
+  const where = md.key === 'AI_MODEL' ? mods.text.server : mods.comfyServer;
+  setHTML($('md-head'), `<span class="kd-tile">${icon(t.icon)}</span><div class="grp-main"><div class="dlg-title" id="md-title">${t.title}</div><div class="grp-sub">${esc(`${t.use} · ${where}`)}</div></div>`);
+  const q = $('md-q') ? $('md-q').value : '', typing = !!$('md-q') && document.activeElement === $('md-q');
+  $('md-body').innerHTML = (t.note ? `<p class="kd-note md-note">${t.note}</p>` : '') + `<div class="source muted">${sourceText(md.key, mods.options)}</div>` +
+    (md.key === 'AI_MODEL' && !mods.text.ok ? `<div class="notice err small" style="margin:12px 0 0">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</div>` : '') +
+    (many ? `<div class="gd-tools"><label class="search">${icon('search')}<input type="search" id="md-q" placeholder="Buscar entre ${num(modelOptions(md.key).length)} modelos" aria-label="Buscar modelo"></label></div>` : '') +
+    `<div id="md-list" role="radiogroup" aria-label="${t.title}"></div><div class="empty" id="md-none" hidden>Nenhum modelo com esse nome.</div>` + taskOptsHTML(md.key);
+  if (many) { $('md-q').value = q; if (typing) $('md-q').focus(); }
+  renderModelList();
+}
+function taskOptsHTML(task) {
+  const keys = taskOpts(task);
+  return !keys.length ? '' : `<div class="mp-opts"><div class="mp-sec">Ajustes</div>${keys.map((k) => `<div class="option"><div class="text"><b>${TASK_OPTS[k].name}</b>` +
+    `<div class="muted small">${TASK_OPTS[k].help}</div><div class="source muted">${sourceText(k, mods.options)}</div></div>` +
+    `<div class="seg" role="group" aria-label="${TASK_OPTS[k].name}" data-opt="${k}">${optChoices(k).map((c) => `<button type="button" value="${esc(c.value)}" aria-pressed="${c.value === mdraft[k]}">${esc(c.label)}</button>`).join('')}</div></div>`).join('')}</div>`;
+}
+function renderModelList() {
+  const box = $('md-list'), focused = box.contains(document.activeElement);
+  setHTML(box, modelGroups(md.key).map(([title, items]) => `<div class="mp-group">${title ? `<div class="mp-sec">${esc(title)}<span class="n">${num(items.length)}</span></div>` : ''}` +
+    items.map((o) => `<label class="mp" data-find="${esc(fold(`${o.label} ${o.sub}`))}"><input type="radio" name="md-pick" value="${esc(o.value)}"><span class="radio"></span>` +
+      `<span class="grp-main"><b>${esc(o.label)}</b>${o.sub ? `<span class="grp-sub ${o.bad ? 'bad' : ''}">${esc(o.sub)}</span>` : ''}</span>` +
+      `${String(mods.values[md.key]) === String(o.value) ? '<span class="badge use">em uso</span>' : ''}${gpuPill(md.key, o.value)}</label>`).join('') + `</div>`).join(''));
+  for (const x of box.querySelectorAll('input')) x.checked = x.value === mdraft[md.key];
+  if (focused && !box.contains(document.activeElement)) { const c = box.querySelector('input:checked'); if (c) c.focus({ preventScroll: true }); }
+  syncModelDlg();
+}
+/** Busca e rodapé, sem redesenhar a lista. Cada palavra da busca pode estar em qualquer parte do nome. */
+function syncModelDlg() {
+  const words = $('md-q') ? fold($('md-q').value).split(/\s+/).filter(Boolean) : [];
+  let found = 0;
+  for (const g of $('md-list').querySelectorAll('.mp-group')) {
+    let here = 0;
+    for (const el of g.querySelectorAll('.mp')) { el.hidden = !words.every((w) => el.dataset.find.includes(w)); here += !el.hidden; }
+    g.hidden = !here; found += here;
+    const n = g.querySelector('.n'); if (n) n.textContent = num(here);
+  }
+  $('md-none').hidden = !!found;
+  const swap = md.key === 'AI_MODEL' && mdraft.AI_MODEL !== mods.values.AI_MODEL;
+  const msg = md.msg ? `<div class="gd-msg ${md.err ? 'err' : ''}" role="status">${esc(md.msg)}</div>`
+    : swap ? `<div class="gd-msg note">Ao salvar, o bot passa a usar <b>${esc(mdraft.AI_MODEL)}</b>, que leva uns 10 a 30 s para subir na GPU.</div>` : '';
+  setHTML($('md-foot'), `${msg}<span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="button" class="primary" data-act="save" ${modelChanges().length ? '' : 'disabled'}>Salvar</button>`);
+}
+// o aviso da página fica atrás da gaveta: aqui, o resultado aparece no rodapé dela
+function modelMsg(text, err = false) { md.msg = text; md.err = err; $('md-foot')._html = null; syncModelDlg(); }
+async function resetModel(key) {
+  if (!(await saveModels({ [key]: null }, (why) => modelMsg(`Não mudei: ${why}`, true)))) return;
+  md.pins = modelPins(md.key);
+  renderModelDlg();
+  modelMsg('Voltou ao valor do .env. Já está valendo no bot.');
+}
+$('md-body').addEventListener('input', (ev) => {
+  if (ev.target.id === 'md-q') return syncModelDlg();
+  if (ev.target.name !== 'md-pick') return;
+  mdraft[md.key] = ev.target.value; md.msg = '';
+  renderModelInfo(); updateModelBar();
+});
+$('mdlg').addEventListener('click', async (ev) => {
+  if (ev.target === $('mdlg')) return $('mdlg').close();
+  const pick = ev.target.closest('[data-opt] button');
+  if (pick) {
+    mdraft[pick.parentElement.dataset.opt] = pick.value; md.msg = '';
+    for (const x of pick.parentElement.children) x.setAttribute('aria-pressed', String(x === pick));
+    renderModelInfo(); updateModelBar();
+    return;
+  }
+  const b = ev.target.closest('button[data-act]'); if (!b) return;
+  if (b.dataset.act === 'close') return $('mdlg').close();
+  b.disabled = true;
+  if (await saveModelDraft((why) => modelMsg(`Não salvei: ${why}`, true))) $('mdlg').close();
+});
+$('md-close').addEventListener('click', () => $('mdlg').close());
+$('mdlg').addEventListener('close', () => { // o foco volta para a tarefa na lista (que foi redesenhada)
+  const el = md && $('mod-list').querySelector(`[data-task="${md.key}"] button`);
+  if (el) el.focus({ preventScroll: true });
+});
 
 // ===================== Prompts =====================
 const PR_GROUPS = ['Pesquisa e resumo', 'Zoeira', 'Utilidades', 'Jogos', 'Mídia'];
@@ -3614,28 +3792,62 @@ async function saveGalleryDays(value) {
 }
 
 // ===================== Comandos =====================
-const CMD_HELP = {
-  COMMAND: 'Pergunta qualquer coisa para a IA', RESUMO_COMMAND: 'Resume a conversa de hoje', TRADUZA_COMMAND: 'Traduz um texto',
-  MELHORA_COMMAND: 'Reescreve um texto melhor', DECISAO_COMMAND: 'Ajuda a decidir entre opções',
-  ZOA_COMMAND: 'Zoeira do dia com alguém', DUELO_COMMAND: 'Julga a discussão entre duas pessoas', PIADA_COMMAND: 'Piada rápida',
-  HOROSCOPO_COMMAND: 'Horóscopo do dia', RECEITA_COMMAND: 'Receita rápida', DRINK_COMMAND: 'Drink fácil',
-  MEME_COMMAND: 'Cria um meme (aceita foto)', FIGURINHA_COMMAND: 'Transforma em figurinha', MUSICA_COMMAND: 'Cria uma música', VIDEO_COMMAND: 'Cria um vídeo',
-  SEG10_COMMAND: 'Desafio: quem responder primeiro paga a rodada', QUIZ_COMMAND: 'Quiz valendo a coroa', VOTACAO_COMMAND: 'Votação de sim ou não',
-  IMPOSTOR_COMMAND: 'Adivinhe quem mandou a frase',
-  META_COMMAND: 'Top 5 armas e builds', ARMA_COMMAND: 'Build de uma arma', DIFF_COMMAND: 'Buffs e nerfs do patch',
-  CLIMA_COMMAND: 'Tempo agora e hoje', MEGA_COMMAND: 'Último resultado da Mega-Sena', DOLAR_COMMAND: 'Dólar, euro e bitcoin',
-  TOP10_COMMAND: 'Ranking de quem mais falou hoje', QUEMDISSE_COMMAND: 'Busca quem disse algo hoje',
-  HELP_COMMAND: 'Mostra o menu de comandos', LIST_GROUPS_COMMAND: 'Lista os grupos (só admins)',
+const CMD_CATS = {
+  ia: ['Pesquisa e IA', 'sparkles'], zoeira: ['Zoeira', 'chat'], midia: ['Mídia', 'image'], jogos: ['Jogos do grupo', 'dice'],
+  consultas: ['Consultas e histórico', 'search'], cod: ['COD (MetaRadar)', 'globe'], menu: ['Menu e admin', 'list'],
 };
-const CMD_CATS = [
-  ['Pesquisa e IA', 'sparkles', ['COMMAND', 'RESUMO_COMMAND', 'TRADUZA_COMMAND', 'MELHORA_COMMAND', 'DECISAO_COMMAND']],
-  ['Zoeira', 'chat', ['ZOA_COMMAND', 'DUELO_COMMAND', 'PIADA_COMMAND', 'HOROSCOPO_COMMAND', 'RECEITA_COMMAND', 'DRINK_COMMAND']],
-  ['Mídia', 'image', ['MEME_COMMAND', 'FIGURINHA_COMMAND', 'MUSICA_COMMAND', 'VIDEO_COMMAND']],
-  ['Jogos do grupo', 'dice', ['SEG10_COMMAND', 'QUIZ_COMMAND', 'VOTACAO_COMMAND', 'IMPOSTOR_COMMAND']],
-  ['Consultas e histórico', 'search', ['CLIMA_COMMAND', 'MEGA_COMMAND', 'DOLAR_COMMAND', 'TOP10_COMMAND', 'QUEMDISSE_COMMAND']],
-  ['COD (MetaRadar)', 'globe', ['META_COMMAND', 'ARMA_COMMAND', 'DIFF_COMMAND']],
-  ['Menu e admin', 'list', ['HELP_COMMAND', 'LIST_GROUPS_COMMAND']],
-];
+const COD_GAMES = [['warzone', 'Warzone (também “wz”).'], ['mw4', 'Modern Warfare 4.'], ['bo7', 'Black Ops 7.']];
+// Um comando novo ganha uma linha aqui; sem ela, ele aparece em "Outros", só com o nome.
+// args: o que vem depois do nome · opts: as palavras que ele entende (aparecem na lista e na busca) · ex: exemplos, sem o nome
+// also: outros nomes que sempre funcionam · cost: 'livre', 'admin' ou um texto (sem nada, gasta 1 da cota) · tag: aviso na lista
+const CMD_INFO = {
+  COMMAND: { cat: 'ia', help: 'Pergunta qualquer coisa para a IA', args: '<pergunta>', ex: ['o que é computação quântica?'] },
+  RESUMO_COMMAND: { cat: 'ia', help: 'Resume a conversa de hoje', note: 'Quantas mensagens ele lê fica em “Leitura das conversas”, no fim desta aba.' },
+  TRADUZA_COMMAND: { cat: 'ia', help: 'Traduz um texto', args: '<texto>', ex: ['see you later alligator'], note: 'Traduz para o português. Se o texto já estiver em português, vai para o inglês.' },
+  MELHORA_COMMAND: { cat: 'ia', help: 'Reescreve um texto melhor', args: '<texto>', ex: ['cara preciso falar com o chefe hoje'], note: 'O texto volta em tom profissional, de e-mail de trabalho.' },
+  DECISAO_COMMAND: { cat: 'ia', help: 'Ajuda a decidir entre opções', args: '[escolhas]', ex: ['café ou chá'], also: ['!decisao'] },
+  ZOA_COMMAND: { cat: 'zoeira', help: 'Zoeira do dia com alguém', args: '<@pessoa ou nome>', ex: ['@Fulano', 'fulano'], also: (n) => [`${n}r`] },
+  DUELO_COMMAND: { cat: 'zoeira', help: 'Julga a discussão entre duas pessoas', args: '<@pessoa> <@pessoa>', ex: ['@Fulano @Beltrano'], note: 'As duas pessoas precisam ser mencionadas com @.' },
+  PIADA_COMMAND: { cat: 'zoeira', help: 'Piada rápida', args: '[tema]', ex: ['de programador'] },
+  HOROSCOPO_COMMAND: { cat: 'zoeira', help: 'Horóscopo do dia', args: '[signo]', ex: ['leão'], also: ['!horoscopo'] },
+  RECEITA_COMMAND: { cat: 'zoeira', help: 'Receita rápida', args: '[ingrediente]', ex: ['frango'] },
+  DRINK_COMMAND: { cat: 'zoeira', help: 'Drink fácil', args: '[ingrediente]', ex: ['limão'] },
+  MEME_COMMAND: { cat: 'midia', help: 'Cria um meme (aceita foto)', args: '[rapido] <tema>', ex: ['dia de segunda-feira', 'rapido dia de segunda-feira'],
+    opts: [['rapido', 'Desenha com o FLUX 3 Klein, mais rápido que o modelo padrão.']],
+    note: 'A foto pode ir junto com o comando, ou o comando pode responder a uma foto. Com foto, o tema é opcional.' },
+  FIGURINHA_COMMAND: { cat: 'midia', help: 'Transforma foto ou texto em figurinha', args: '[rapido] [texto]', ex: ['gato de óculos'], also: ['!sticker'],
+    opts: [['rapido', 'Só sem foto: desenha com o FLUX 3 Klein, mais rápido que o modelo padrão.']],
+    note: 'Com uma foto (junto ou respondida), ela vira a figurinha e o texto vai em cima. Sem foto, a IA desenha o tema.',
+    cost: 'Grátis com foto. Só com texto, gasta 1 por pedido', tag: 'grátis com foto' },
+  MUSICA_COMMAND: { cat: 'midia', help: 'Cria uma música', args: '[hq] [estilo] [tema ou @pessoa]', ex: ['pagode sobre boleto atrasado', 'hq rock @Fulano'], also: ['!música'],
+    opts: [['hq', 'Canta com o MiniMax Music 3, de mais qualidade.'], ['rapido', 'Canta com o ACE-Step 1.5 XL.']],
+    note: 'Estilos: pagode, samba, funk, sertanejo, piseiro, forró, rap, trap, rock, metal, MPB, reggae, gospel, jingle e dezenas de outros. Sem estilo, a IA escolhe. Sem tema, a letra sai das mensagens de hoje.' },
+  VIDEO_COMMAND: { cat: 'midia', help: 'Cria um vídeo (aceita foto)', args: '[opções] <cena>', ex: ['um cachorro de terno bebendo café', '10s horizontal uma praia ao pôr do sol'], also: ['!vídeo'],
+    opts: [['10s', 'Vídeo de 10 segundos, em vez da duração padrão. Demora mais.'], ['hq', 'Mais qualidade. Demora bem mais.'], ['horizontal', 'Deitado (16:9).'],
+      ['vertical', 'Em pé, para o celular (9:16).'], ['quadrado', 'Quadrado (1:1).'], ['rapido', 'Geração rápida, se o padrão for hq.']],
+    note: 'Dá para juntar opções, sempre antes da cena. Com uma foto (junto ou respondida), o vídeo começa nela e segue o formato dela.' },
+  SEG10_COMMAND: { cat: 'jogos', help: 'Desafio: quem responder primeiro paga a rodada', note: 'Só funciona em grupo.', cost: 'livre' },
+  QUIZ_COMMAND: { cat: 'jogos', help: 'Quiz valendo a coroa', args: '[tema]', ex: ['futebol'], cost: 'Quem pede a pergunta gasta 1. Responder é grátis' },
+  VOTACAO_COMMAND: { cat: 'jogos', help: 'Votação de sim ou não', args: '<tema>', ex: ['pizza hoje?'], note: 'O grupo vota com !vote sim ou !vote não.', cost: 'livre' },
+  IMPOSTOR_COMMAND: { cat: 'jogos', help: 'Adivinhe quem mandou a frase', args: '[placar]', opts: [['placar', 'Em vez de jogar, mostra quem mais pontuou no grupo.']], note: 'Só funciona em grupo.', cost: 'livre' },
+  CLIMA_COMMAND: { cat: 'consultas', help: 'Tempo agora e hoje', args: '<cidade>', ex: ['Curitiba'], cost: 'livre' },
+  MEGA_COMMAND: { cat: 'consultas', help: 'Último resultado da Mega-Sena', cost: 'livre' },
+  DOLAR_COMMAND: { cat: 'consultas', help: 'Dólar, euro e bitcoin', also: ['!dólar'], cost: 'livre' },
+  TOP10_COMMAND: { cat: 'consultas', help: 'Ranking de quem mais falou hoje', cost: 'livre' },
+  QUEMDISSE_COMMAND: { cat: 'consultas', help: 'Busca quem disse algo hoje', args: '<texto>', ex: ['pizza'], cost: 'livre' },
+  META_COMMAND: { cat: 'cod', help: 'Top 5 armas e builds', args: '[jogo]', ex: ['mw4'], opts: COD_GAMES, note: 'Sem o jogo, vale o jogo padrão do bot.' },
+  ARMA_COMMAND: { cat: 'cod', help: 'Build de uma arma', args: '[nome da arma] [jogo]', ex: ['kg7', 'kg7 mw4'], also: (n) => [`${n}s`], opts: COD_GAMES, note: 'O jogo vem depois do nome; sem ele, vale o jogo padrão do bot. Sem o nome da arma, mostra o top 5.' },
+  DIFF_COMMAND: { cat: 'cod', help: 'Buffs e nerfs do patch', args: '[jogo]', ex: ['warzone'], opts: COD_GAMES, note: 'Sem o jogo, vale o jogo padrão do bot.' },
+  HELP_COMMAND: { cat: 'menu', help: 'Mostra o menu de comandos', cost: 'livre' },
+  LIST_GROUPS_COMMAND: { cat: 'menu', help: 'Lista os grupos em que o bot está', note: 'Pedida num grupo, a lista vai no privado de quem pediu.', cost: 'admin' },
+};
+const cmdInfo = (k) => CMD_INFO[k] || { help: '' };
+/** [nome, ícone, chaves] de cada categoria; o que não está em CMD_INFO cai em "Outros". */
+function cmdCats() {
+  const names = cfg.commandNames.map((x) => x.key);
+  return [...Object.entries(CMD_CATS).map(([id, [name, ic]]) => [name, ic, Object.keys(CMD_INFO).filter((k) => CMD_INFO[k].cat === id && names.includes(k))]),
+    ['Outros', 'list', names.filter((k) => !CMD_INFO[k])]].filter(([, , keys]) => keys.length);
+}
 const CMD_RE = /^![\p{L}\p{N}_-]{2,24}$/u;
 const FIXED_ALIASES = ['!vote', '!voto', '!sticker', '!música', '!vídeo', '!dólar', '!decisao', '!horoscopo'];
 const normCmd = (v) => String(v).trim().toLowerCase();
@@ -3650,55 +3862,167 @@ function commandErrors() {
     else if (FIXED_ALIASES.includes(v)) errs[k] = `${v} já é um atalho fixo do bot.`;
     else {
       const other = Object.keys(draft.cmds).find((o) => o !== k && normCmd(draft.cmds[o]) === v);
-      if (other) errs[k] = `Já é o nome de “${CMD_HELP[other] || other}”.`;
+      if (other) errs[k] = `Já é o nome de “${cmdInfo(other).help || other}”.`;
     }
   }
   return errs;
 }
+
+const FOLD_ABOVE = 40; // com mais comandos que isso, as categorias começam fechadas
+const kOpen = new Map(); // categoria → aberta ou fechada pelo clique
+const catOpen = (name) => (kOpen.has(name) ? kOpen.get(name) : cfg.commandNames.length <= FOLD_ABOVE);
 function renderCommands() {
   if (!cfg || !draft) return;
-  const byKey = Object.fromEntries(cfg.commandNames.map((x) => [x.key, x]));
-  const listed = new Set(CMD_CATS.flatMap(([, , keys]) => keys));
-  const cats = [...CMD_CATS, ['Outros', 'list', cfg.commandNames.map((x) => x.key).filter((k) => !listed.has(k))]]
-    .map(([name, ic, keys]) => [name, ic, keys.filter((k) => byKey[k])]).filter(([, , keys]) => keys.length);
-  $('cmd-cats').innerHTML = cats.map(([name, ic, keys]) => `<div class="card"><h2>${icon(ic)}${esc(name)}</h2>` +
-    keys.map((k) => `<div class="cmd-row"><div><b>${esc(CMD_HELP[k] || k)}</b><div class="source muted" id="src-${k}">${sourceText(k)}</div></div>` +
-      `<input type="text" data-cmdkey="${k}" value="${esc(draft.cmds[k])}" placeholder="${esc(byKey[k].fallback.toLowerCase())}" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="25" aria-label="${esc(`Nome do comando: ${CMD_HELP[k] || k}`)}">` +
-      `<div class="err-text" id="cmd-err-${k}" hidden></div></div>`).join('') + `</div>`).join('');
-  const help = byKey.HELP_COMMAND;
-  $('k-help').textContent = help ? help.value : '!comandos';
   $('opt-RESUMO_MAX_MESSAGES').value = draft.resumo;
   $('opt-HISTORIA_MAX_MESSAGES').value = draft.historia;
   for (const k of ['RESUMO_MAX_MESSAGES', 'HISTORIA_MAX_MESSAGES']) $(`src-${k}`).innerHTML = sourceText(k);
-  showCommandErrors();
+  renderCommandList();
 }
-function showCommandErrors() {
-  const errs = commandErrors();
-  for (const input of document.querySelectorAll('[data-cmdkey]')) {
-    const k = input.dataset.cmdkey, e = errs[k];
-    input.classList.toggle('bad', !!e);
-    input.setAttribute('aria-invalid', e ? 'true' : 'false');
-    const box = $(`cmd-err-${k}`);
-    box.hidden = !e; box.textContent = e || '';
-  }
-  return errs;
+function renderCommandList() {
+  const q = fold($('k-search').value.trim());
+  const errs = commandErrors(), changed = new Set(changedKeys(cfg.commandNames.map((x) => x.key)));
+  const cats = cmdCats();
+  const html = cats.map(([name, ic, keys]) => {
+    const shown = q ? keys.filter((k) => cmdFind(k, name).includes(q)) : keys;
+    if (!shown.length) return '';
+    const open = !!q || catOpen(name);
+    const head = `${icon(ic)}${esc(name)} <span class="n">${num(shown.length)}</span>`;
+    return (q ? `<div class="grp-sec cmd-sec">${head}</div>`
+      : `<button type="button" class="grp-sec cmd-sec" data-act="cat" data-cat="${esc(name)}" aria-expanded="${open}">${head}` +
+        (open ? '' : `${shown.some((k) => changed.has(k)) ? '<i title="alterado, falta salvar"></i>' : ''}<span class="cmd-peek">${esc(shown.map((k) => draft.cmds[k]).join('  '))}</span>`) + `${icon('right')}</button>`) +
+      (open ? `<div class="grp-list">${shown.map((k) => commandRow(k, q, errs[k], changed.has(k))).join('')}</div>` : '');
+  }).join('');
+  setHTML($('cmds'), html || `<div class="empty">Nenhum comando com “${esc($('k-search').value.trim())}”.</div>`);
+  const anyOpen = cats.some(([name]) => catOpen(name));
+  $('k-fold').hidden = !!q;
+  $('k-fold').textContent = anyOpen ? 'Fechar tudo' : 'Abrir tudo';
 }
-$('cmd-cats').addEventListener('input', (ev) => {
-  const k = ev.target.dataset && ev.target.dataset.cmdkey;
-  if (!k || !draft) return;
-  draft.cmds[k] = ev.target.value; showCommandErrors(); updateSaveBars();
+/** O texto em que a busca procura: nome, atalhos, descrição, opções e categoria. */
+function cmdFind(k, cat) {
+  const c = cmdInfo(k);
+  return fold([draft.cmds[k], ...cmdAlso(k), c.help, c.note || '', ...(c.opts || []).flat(), cat].join(' '));
+}
+/** Os outros nomes do comando; alguns acompanham o nome salvo (!zoa → !zoar). */
+function cmdAlso(k) {
+  const also = cmdInfo(k).also || [];
+  return typeof also === 'function' ? also(cfg.commandNames.find((x) => x.key === k).value) : also;
+}
+const OPTS_AT_ONCE = 4; // opções por linha da lista; a gaveta mostra todas
+function commandRow(k, q, err, changed) {
+  const c = cmdInfo(k), hit = (o) => !!q && fold(o).includes(q);
+  const opts = (c.opts || []).map(([o]) => o).sort((a, b) => hit(b) - hit(a)); // a opção buscada vem na frente
+  const more = opts.length - OPTS_AT_ONCE;
+  const chips = opts.slice(0, OPTS_AT_ONCE).map((o) => `<span class="cmd-opt ${hit(o) ? 'hit' : ''}">${esc(o)}</span>`).join('') + (more > 0 ? `<span class="cmd-opt">+${more}</span>` : '');
+  const tag = c.tag || { livre: 'grátis', admin: 'só admins' }[c.cost] || '';
+  return `<div class="grp cmd" data-cmd="${esc(k)}"><div class="grp-main">` +
+    `<button type="button" class="grp-open" data-act="open" aria-label="${esc([draft.cmds[k], c.help, opts.length ? `opções: ${opts.join(', ')}` : '', tag].filter(Boolean).join(', '))}">` +
+    `<span class="grp-name"><span class="mono">${esc(draft.cmds[k] || '(sem nome)')}</span>${changed ? '<i title="alterado, falta salvar"></i>' : ''}${chips ? `<span class="cmd-opts">${chips}</span>` : ''}</span></button>` +
+    `<div class="grp-sub ${err ? 'bad' : ''}">${esc(err || c.help || k)}</div></div>${tag ? `<span class="cmd-tag">${tag}</span>` : ''}${icon('right')}</div>`;
+}
+/** "2 nomes e 1 opção alterados · falta salvar" */
+function commandChangesText(keys) {
+  const opts = keys.filter((k) => /_MAX_MESSAGES$/.test(k)).length, names = keys.length - opts;
+  return `${[names && plural(names, 'nome alterado', 'nomes alterados'), opts && plural(opts, 'opção alterada', 'opções alteradas')].filter(Boolean).join(' e ')} · falta salvar`;
+}
+$('k-search').addEventListener('input', () => { if (cfg && draft) renderCommandList(); });
+$('k-fold').addEventListener('click', () => {
+  const open = $('k-fold').textContent === 'Abrir tudo';
+  for (const [name] of cmdCats()) kOpen.set(name, open);
+  renderCommandList();
+});
+$('cmds').addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  if (el.dataset.act === 'open') return openCommand(el.closest('[data-cmd]').dataset.cmd);
+  kOpen.set(el.dataset.cat, el.getAttribute('aria-expanded') !== 'true');
+  renderCommandList();
+  $('cmds').querySelector(`[data-cat="${CSS.escape(el.dataset.cat)}"]`).focus(); // a lista foi redesenhada
 });
 $('opt-RESUMO_MAX_MESSAGES').addEventListener('input', (ev) => { draft.resumo = ev.target.value; updateSaveBars(); });
 $('opt-HISTORIA_MAX_MESSAGES').addEventListener('input', (ev) => { draft.historia = ev.target.value; updateSaveBars(); });
 $('k-save').addEventListener('click', () => {
-  if (Object.keys(showCommandErrors()).length) {
-    const first = document.querySelector('[data-cmdkey].bad');
-    if (first) first.focus();
-    return toast('Corrija os nomes marcados em vermelho.', true);
-  }
-  saveKeys(CMD_KEYS);
+  const bad = Object.keys(commandErrors())[0];
+  if (!bad) return saveKeys(CMD_KEYS);
+  openCommand(bad); $('kd-name').focus();
 });
 $('k-discard').addEventListener('click', () => { draft = draftFrom(cfg); renderConfig(); });
+
+// --- gaveta de um comando: como usar, as opções e o nome
+let kd = null; // { key, msg, err }
+function openCommand(key) {
+  kd = { key, msg: '', err: false };
+  renderCmdDlg();
+  $('kdlg').showModal();
+  $('kd-body').scrollTop = 0;
+}
+function cmdGroupsText(k) {
+  const key = cfg.commandNames.find((x) => x.key === k).group;
+  if (!cfg.groups.ok) return '';
+  const on = cfg.groups.groups.filter((g) => answersIn(draft, g.id));
+  const n = key ? on.filter((g) => { const rule = ruleOf(draft, g.id); return !rule || rule.includes(key); }).length : on.length;
+  if (!on.length) return 'O bot não responde em nenhum grupo';
+  if (n === on.length) return n === 1 ? 'No único grupo em que o bot responde' : `Nos ${num(n)} grupos em que o bot responde`;
+  return n ? `Em ${num(n)} dos ${num(on.length)} grupos em que o bot responde` : 'Em nenhum grupo';
+}
+function renderCmdDlg() {
+  const k = kd.key, c = cmdInfo(k), saved = cfg.commandNames.find((x) => x.key === k);
+  if (!saved) return $('kdlg').close();
+  const [cat, ic] = cmdCats().find(([, , keys]) => keys.includes(k));
+  setHTML($('kd-head'), `<span class="kd-tile">${icon(ic)}</span><div class="grp-main"><div class="dlg-title mono" id="kd-title">${esc(saved.value)}</div><div class="grp-sub">${esc([c.help, cat].filter(Boolean).join(' · '))}</div></div>`);
+  const cost = { livre: 'Grátis, não gasta cota', admin: 'Só para admins, sem gastar cota' }[c.cost] || c.cost || 'Gasta 1 por pedido';
+  const section = (title, html) => `<div class="dlg-section"><div class="section-label">${title}</div>${html}</div>`;
+  const line = (rest) => `<p class="kd-use">${esc(`${saved.value} ${rest}`.trim())}</p>`;
+  const known = !!CMD_INFO[k], where = cmdGroupsText(k), also = cmdAlso(k);
+  $('kd-body').innerHTML =
+    section('Como usar', line(c.args || '') + (c.note ? `<p class="kd-note">${esc(c.note)}</p>` : '')) +
+    (c.opts ? section('Opções', `<dl class="kd-opts">${c.opts.map(([o, what]) => `<dt><span class="cmd-opt">${esc(o)}</span></dt><dd>${esc(what)}</dd>`).join('')}</dl>`) : '') +
+    (c.ex ? section(c.ex.length > 1 ? 'Exemplos' : 'Exemplo', c.ex.map(line).join('')) : '') +
+    `<div class="dlg-section"><dl class="facts">${known ? `<div><dt>Cota</dt><dd>${esc(cost)}</dd></div>` : ''}${where ? `<div><dt>Onde funciona</dt><dd>${where} · <a href="#grupos" data-act="groups">ver grupos</a></dd></div>` : ''}</dl></div>` +
+    section('Nome do comando', `<input type="text" class="kd-name" id="kd-name" value="${esc(draft.cmds[k])}" placeholder="${esc(saved.fallback.toLowerCase())}" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="25" aria-label="Nome do comando" aria-describedby="kd-err">` +
+      `<div class="kd-err" id="kd-err" hidden></div><div class="source muted">${sourceText(k)}</div>` +
+      `<p class="kd-note">O nome novo vale na hora, nos grupos e no menu do bot. Maiúsculas não importam.${also.length ? ` Também funciona como <span class="mono">${also.map(esc).join('</span> e <span class="mono">')}</span>.` : ''}</p>`);
+  syncCmdDlg();
+}
+/** Erro do nome e rodapé, sem redesenhar o campo em que se está digitando. */
+function syncCmdDlg() {
+  const err = commandErrors()[kd.key] || '';
+  $('kd-name').classList.toggle('bad', !!err);
+  $('kd-name').setAttribute('aria-invalid', String(!!err));
+  $('kd-err').hidden = !err; $('kd-err').textContent = err;
+  setHTML($('kd-foot'), (kd.msg ? `<div class="gd-msg ${kd.err ? 'err' : ''}" role="status">${esc(kd.msg)}</div>` : '') +
+    `<span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="button" class="primary" data-act="save" ${changedKeys(CMD_KEYS).length && !err ? '' : 'disabled'}>Salvar</button>`);
+}
+function cmdMsg(text, err = false) { kd.msg = text; kd.err = err; syncCmdDlg(); }
+// o aviso da página fica atrás da gaveta: aqui, o resultado aparece no rodapé dela
+async function saveCmdDlg() {
+  const bad = Object.keys(commandErrors()).find((k) => k !== kd.key);
+  if (bad) return cmdMsg(`Não salvei: o nome ${draft.cmds[bad] || '(vazio)'}, de “${cmdInfo(bad).help || bad}”, também foi mudado e não vale. Corrija ou descarte antes.`, true);
+  $('kd-foot').querySelector('[data-act=save]').disabled = true;
+  if (await saveKeys(CMD_KEYS, (why) => { $('kd-foot')._html = null; cmdMsg(`Não salvei: ${why}`, true); })) $('kdlg').close();
+}
+async function resetName(key) {
+  if (await save({ [key]: null }, (why) => cmdMsg(`Não mudei: ${why}`, true))) cmdMsg('Voltou ao valor do .env. Já está valendo no bot.');
+}
+$('kd-body').addEventListener('input', (ev) => {
+  if (ev.target.id !== 'kd-name') return;
+  draft.cmds[kd.key] = ev.target.value; kd.msg = '';
+  syncCmdDlg(); renderCommandList(); updateSaveBars();
+});
+$('kd-body').addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Enter' || ev.target.id !== 'kd-name') return;
+  const b = $('kd-foot').querySelector('[data-act=save]');
+  if (!b.disabled) b.click();
+});
+$('kdlg').addEventListener('click', (ev) => {
+  if (ev.target === $('kdlg')) return $('kdlg').close();
+  const act = (ev.target.closest('[data-act]') || { dataset: {} }).dataset.act;
+  if (act === 'save') saveCmdDlg();
+  else if (act === 'close' || act === 'groups') $('kdlg').close();
+});
+$('kd-close').addEventListener('click', () => $('kdlg').close());
+$('kdlg').addEventListener('close', () => { // o foco volta para o comando na lista (que foi redesenhada)
+  const el = kd && $('cmds').querySelector(`[data-cmd="${CSS.escape(kd.key)}"] [data-act=open]`);
+  if (el) el.focus({ preventScroll: true });
+});
 
 // ===================== Jogos =====================
 const GAME_KEYS = ['SEG10_WINDOW_SEC', 'QUIZ_WINDOW_SEC', 'VOTACAO_WINDOW_SEC', 'IMPOSTOR_WINDOW_SEC'];

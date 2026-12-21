@@ -13,7 +13,7 @@ const { unloadModel } = require('../services/ai');
  */
 
 /** Gera via ComfyUI. Resolve com o caminho absoluto do PNG. */
-async function generateComfyui({ prompt, outputPath, imagePath = null, model = null }) {
+async function generateComfyui({ prompt, outputPath, imagePath = null, model = null, square = false }) {
   return comfyui.generate({
     prompt,
     width: config.comfyui.width,
@@ -23,6 +23,7 @@ async function generateComfyui({ prompt, outputPath, imagePath = null, model = n
     localImagePath: imagePath,
     outputPath,
     model,
+    square,
   });
 }
 
@@ -30,14 +31,14 @@ async function generateComfyui({ prompt, outputPath, imagePath = null, model = n
  * Gera a imagem com swap de memória:
  * descarrega a IA de texto → gera no ComfyUI → libera a memória do ComfyUI (/api/free).
  */
-async function generateMemeImage({ prompt, outputPath, imagePath = null, model = null }) {
+async function generateMemeImage({ prompt, outputPath, imagePath = null, model = null, square = false }) {
   await comfyClient.assertAvailable();
 
   const effectiveModel = comfyui.resolveImageModel(model, Boolean(imagePath));
   await unloadModel(`ComfyUI/${effectiveModel}`);
 
   try {
-    const out = await generateComfyui({ prompt, outputPath, imagePath, model: effectiveModel });
+    const out = await generateComfyui({ prompt, outputPath, imagePath, model: effectiveModel, square });
     console.log(`🖥️  !Meme/!Figurinha: imagem gerada (ComfyUI/${effectiveModel})`);
     return out;
   } finally {
