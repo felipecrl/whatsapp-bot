@@ -682,6 +682,7 @@ module.exports = {
   chooseTool,
   cloudFor,
   outsideQueue,
+  onGpu,
   unloadModel,
   listModels,
   listModelsDetailed,

@@ -74,6 +74,7 @@ function create({ command, args = '', user = '', chat = '', system = false }) {
     stageAt: null,
     gpu: null, // { queuedAt, startedAt, endedAt }
     ai: null, // última chamada de IA: { model, tokens, tps, sec }
+    media: null, // a imagem feita na internet: { kind, model, service, sec, cost }
     lastError: '', // última linha de erro do log (vira o motivo se o pedido falhar)
     logs: [],
   };
@@ -156,6 +157,12 @@ function aiCall(info) {
   const rec = running();
   const sum = (key) => ((rec.ai && rec.ai[key]) || 0) + (info[key] || 0); // um pedido pode ter várias respostas
   if (rec) rec.ai = { ...info, cost: sum('cost'), searches: sum('searches') };
+}
+
+/** Anota a imagem feita por um serviço da internet: { kind, model, service, sec, cost }. */
+function mediaCall(info) {
+  const rec = running();
+  if (rec) rec.media = info;
 }
 
 /** Linha de log escrita dentro de um pedido (o index.js chama a cada console.*). */
@@ -267,6 +274,7 @@ module.exports = {
   fail,
   interrupt,
   aiCall,
+  mediaCall,
   attachLog,
   gpuQueued,
   gpuStarted,

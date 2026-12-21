@@ -96,10 +96,13 @@ async function runOutside(task) {
 /** Um comando só de texto: usa a fila da GPU quando quem responde é a IA local. options: as mesmas do ai.cloudFor. */
 const enqueueText = (task, options = {}) => (ai.cloudFor(options) ? runOutside(task) : enqueue(task));
 
+/** Um comando de mídia: com a imagem feita na internet (cloud), não espera a fila; a IA local e a reserva entram nela. */
+const enqueueMedia = (task, { cloud = false } = {}) => (cloud ? runOutside(task) : enqueue(task));
+
 /** Cancela pelo painel um pedido que ainda espera a vez na fila da GPU. */
 function cancel(recId) {
   const job = waiting.get(Number(recId));
   return job ? job.cancel() : false;
 }
 
-module.exports = { enqueue, enqueueText, cancel };
+module.exports = { enqueue, enqueueMedia, enqueueText, cancel };

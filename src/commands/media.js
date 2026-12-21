@@ -6,7 +6,7 @@ const { MessageMedia } = require('whatsapp-web.js');
 const { askAI } = require('../services/ai');
 const comfyClient = require('../services/comfyuiClient');
 const config = require('../config');
-const meme = require('../media/meme');
+const cloudImage = require('../media/cloudImage');
 const memeCaption = require('../media/memeCaption');
 const musica = require('../media/musica');
 const sticker = require('../media/sticker');
@@ -14,7 +14,7 @@ const video = require('../media/video');
 const { readGroupToday } = require('../core/history');
 const { IMAGE_SHORTCUTS, MUSIC_SHORTCUTS, downloadCommandImage, extractModelPrefix, trackTempFile } = require('../core/media');
 const { refuseBlocked } = require('../core/permissions');
-const { enqueue } = require('../core/queue');
+const { enqueue, enqueueMedia } = require('../core/queue');
 const tasks = require('../core/tasks');
 const gallery = require('../core/gallery');
 const { consumeQuota, quotaStatusText, refuseNoQuota } = require('../core/quota');
@@ -23,9 +23,10 @@ const { appName } = require('../core/ids');
 const { deliver, getMentionedIds, replyWithMention, resolveMentionNames, senderId, stripDevice } = require('../core/whatsapp');
 
 /**
- * 🎨 !Meme <tema> — meme local em 2 atos:
- * 1. IA local escreve a legenda (PT-BR) + prompt de imagem (EN) em JSON;
- * 2. ComfyUI (PC da IA) desenha o PNG (~20-60s) e o bot manda imagem + legenda no grupo.
+ * 🎨 !Meme <tema> — meme em 2 atos:
+ * 1. a IA escreve a legenda (PT-BR) + prompt de imagem (EN) em JSON;
+ * 2. o modelo de imagem escolhido no painel (da internet) ou o ComfyUI (PC da IA) desenha o PNG, e o bot manda
+ *    imagem + legenda no grupo. Com o modelo da internet, o pedido não espera a fila da GPU.
  * Consome cota (IA + compute local). Falhou = cota NÃO consumida.
  */
 // Camisas dos clubes mais pedidos (meme, figurinha e vídeo): modelos de imagem não sabem desenhar
@@ -178,10 +179,11 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
   );
   await chat.sendStateTyping().catch(() => {});
 
-  // Em fila: a IA local atende 1 por vez; a geração de imagem também é pesada
-  const result = await enqueue(async () => {
+  // Em fila: a IA local atende 1 por vez; a geração de imagem também é pesada. Desenhado na internet, não espera
+  const found = cloudImage.target({ photo: Boolean(photoPath), model: imageModel });
+  const result = await enqueueMedia(async () => {
     try {
-      await comfyClient.assertAvailable(); // antes de gastar a IA num meme que não vai sair
+      if (!found) await comfyClient.assertAvailable(); // antes de gastar a IA num meme que não vai sair
       const sysPrompt = prompts.system(photoPath ? 'meme-foto' : 'meme');
       const raw = await askAI(`Tema solicitado no grupo: "${tema}"`, { systemPrompt: sysPrompt });
       const { caption, prompt } = parseMemeAI(raw, tema);
@@ -194,7 +196,7 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
         config.comfyui.outputDir,
         `meme-${Date.now()}-${Math.floor(Math.random() * 1e6)}.png`
       ));
-      await meme.generateMemeImage({ prompt, outputPath: imagePath, imagePath: photoPath, model: imageModel });
+      await cloudImage.make({ found, prompt, outputPath: imagePath, photoPath, model: imageModel });
       // queima a legenda NA imagem (estilo meme). Se falhar, segue sem texto
       try {
         await memeCaption.burnCaption(imagePath, caption);
@@ -208,7 +210,7 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
       console.error(`❌ Falha no !Meme para ${userName}: ${err.message}`);
       return err.code === 'COMFY_OFFLINE' ? { offline: true } : null;
     }
-  });
+  }, { cloud: Boolean(found) });
 
   if (result && result.refused) {
     tasks.refuse('pedido íntimo com foto');
@@ -282,16 +284,17 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
   await msg.reply(`🏷️ ${userName}, desenhando sua figurinha...`);
   await chat.sendStateTyping().catch(() => {});
 
-  const result = await enqueue(async () => {
+  const found = cloudImage.target({ model: imageModel });
+  const result = await enqueueMedia(async () => {
     try {
-      await comfyClient.assertAvailable();
+      if (!found) await comfyClient.assertAvailable();
       const raw = await askAI(`Tema solicitado no grupo: "${arg}"`, { systemPrompt: prompts.system('meme') });
       const { caption, prompt } = parseMemeAI(raw, arg);
       const rawImagePath = trackTempFile(msg, path.join(
         config.comfyui.outputDir,
         `meme-${Date.now()}-${Math.floor(Math.random() * 1e6)}.png`
       ));
-      await meme.generateMemeImage({ prompt, outputPath: rawImagePath, model: imageModel, square: true });
+      await cloudImage.make({ found, prompt, outputPath: rawImagePath, model: imageModel, square: true });
       await sticker.prepareSticker({ inputPath: rawImagePath, outputPath: stickerPath, caption });
       consumeQuota(msg);
       console.log(`✅ Figurinha do "${arg}" pronta para ${userName} (${quotaStatusText(msg)})`);
@@ -300,7 +303,7 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
       console.error(`❌ Falha no !Figurinha para ${userName}: ${err.message}`);
       return err.code === 'COMFY_OFFLINE' ? { offline: true } : null;
     }
-  });
+  }, { cloud: Boolean(found) });
 
   if (result && result.offline) {
     await replyWithMention(msg, comfyOfflineMessage(userName));

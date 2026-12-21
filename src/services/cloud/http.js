@@ -25,20 +25,25 @@ function translate(status, text, key) {
   // o Gemini e o xAI respondem 400 para uma chave errada
   if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(message))) return cloudError('key');
   if (status === 404 || /model_not_found/i.test(code)) return cloudError('model');
+  // os filtros de conteúdo dos serviços de imagem respondem 400
+  if (/moderation|safety|content.?policy|prohibited/i.test(`${code} ${message}`)) return cloudError('refused');
   if (status === 429) return cloudError('busy');
   if (status === 408 || status >= 500) return cloudError('down', `erro ${status}`);
   return cloudError('params', `o serviço respondeu erro ${status}${message ? `: ${shorten(message, key)}` : ''}`);
 }
 
-/** headers: no lugar do Authorization, para quem recebe a chave de outro jeito. key: também some dos erros. */
-async function once(url, { key, headers, body, signal }) {
+/**
+ * headers: no lugar do Authorization, para quem recebe a chave de outro jeito. key: também some dos erros.
+ * form: um FormData no lugar do JSON (as fotos vão assim para alguns serviços).
+ */
+async function once(url, { key, headers, body, form, signal }) {
   let res;
   let text;
   try {
     res = await fetch(url, {
-      method: body ? 'POST' : 'GET',
+      method: body || form ? 'POST' : 'GET',
       headers: { Accept: 'application/json', ...(headers || (key ? { Authorization: `Bearer ${key}` } : {})), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
+      body: form || (body ? JSON.stringify(body) : undefined),
       redirect: 'error', // a chave só vai para o endereço combinado
       signal,
     });

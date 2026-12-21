@@ -213,6 +213,20 @@ const DEFS = {
       c.ai.cloudSearch = v;
     },
   },
+  // "serviço/modelo" que desenha o !Meme e a !Figurinha (core/aiServices.js); vazio = só o ComfyUI
+  IMAGE_CLOUD_MODEL: {
+    build: (raw) => String(raw || '').trim(),
+    assign: (c, v) => {
+      c.ai.cloudImageModel = v;
+    },
+  },
+  // as fotos (!Meme com foto) também vão para o serviço da internet?
+  AI_CLOUD_PHOTOS: {
+    build: (raw) => bool(raw, true),
+    assign: (c, v) => {
+      c.ai.cloudPhotos = v;
+    },
+  },
   AI_MAX_TOKENS: {
     build: (raw) => Math.max(64, parseInt(raw || '512', 10) || 512),
     assign: (c, v) => {

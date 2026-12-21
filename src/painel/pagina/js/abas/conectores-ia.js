@@ -3,7 +3,7 @@ import { $, esc, icon, num, plural, setHTML, usd } from '../base.js';
 import { api } from '../api.js';
 import { confirmDlg, toast } from '../pecas.js';
 
-let ias = null; // { services, inUse, spent, limit }
+let ias = null; // { services, inUse, drawing, spent, limit }
 let iaOpen = null; // gaveta aberta: { id, busy, msg, err }
 const iaOf = (id) => ias.services.find((s) => s.id === id);
 
@@ -19,7 +19,7 @@ export async function loadServices(quiet) {
 function servicePill(s) {
   if (!s.connected) return '';
   if (s.last && s.last.error) return '<span class="pill err">com problema</span>';
-  return ias.inUse === s.id ? '<span class="pill ok">em uso</span>' : '<span class="pill ok">conectado</span>';
+  return ias.inUse === s.id || ias.drawing === s.id ? '<span class="pill ok">em uso</span>' : '<span class="pill ok">conectado</span>';
 }
 
 function renderServices() {
@@ -29,7 +29,8 @@ function renderServices() {
     `${s.connected ? (s.free ? '' : `<span class="cn-use">${usd(s.usage.cost)} no mês</span>`) : '<span class="link small">Conectar</span>'}${icon('right')}</div>`).join(''));
   const any = ias.services.some((s) => s.connected);
   $('ia-foot').hidden = !any;
-  $('ia-foot').innerHTML = `<span>${ias.inUse ? `Gasto do mês: ${usd(ias.spent)} de ${usd(ias.limit)} (estimativa).` : 'Conectar não gasta nada.'}</span><a href="#modelos">${ias.inUse ? 'Trocar o modelo ou o limite' : 'Escolher o modelo de texto'}</a>`;
+  const using = ias.inUse || ias.drawing;
+  $('ia-foot').innerHTML = `<span>${using ? `Gasto do mês: ${usd(ias.spent)} de ${usd(ias.limit)} (estimativa).` : 'Conectar não gasta nada.'}</span><a href="#modelos">${using ? 'Trocar o modelo ou o limite' : 'Escolher o modelo'}</a>`;
 }
 
 $('ia-list').addEventListener('click', (ev) => { const row = ev.target.closest('[data-ia]'); if (row) openService(row.dataset.ia); });
@@ -48,12 +49,12 @@ function renderServiceDlg() {
   setHTML($('id-head'), `<span class="cn-ic">${icon('sparkles')}</span><div class="grp-main"><div class="dlg-title" id="id-title">${esc(s.name)}</div><div class="grp-sub">${esc(s.help)}</div></div>`);
   $('id-body').innerHTML =
     (s.connected && s.last && s.last.error ? `<div class="notice err">Na última vez não deu: ${esc(s.last.error)}. A IA local respondeu no lugar.</div>` : '') +
-    (s.connected ? `<div class="ia-next"><span>${s.models === null ? 'Conectado' : plural(s.models, 'modelo disponível', 'modelos disponíveis')}</span><a href="#modelos" data-act="models">Escolher na aba Modelos</a></div>` : '') +
+    (s.connected ? `<div class="ia-next"><span>${s.models === null ? 'Conectado' : plural(s.models, 'modelo disponível', 'modelos disponíveis')}${s.images ? ` · ${plural(s.images, 'de imagem', 'de imagem')}` : ''}</span><a href="#modelos" data-act="models">Escolher na aba Modelos</a></div>` : '') +
     `<div class="${s.connected ? 'dlg-section' : ''}"><label for="id-key"><b>Chave de acesso</b></label>` +
       `<div class="cn-key"><input type="password" id="id-key" autocomplete="off" spellcheck="false" placeholder="${s.key ? 'Cole aqui para trocar' : 'Cole a chave aqui'}"></div>` +
       `<div class="muted small">${s.key ? `${IA_KEY_FROM[s.key]} ${s.key === 'painel' && !s.custom ? '<button type="button" class="link small danger" data-act="forget">Apagar</button>' : ''}` : esc(s.keyOptional ? 'Só se o serviço pedir uma.' : s.keyHelp)} ` +
       `<a href="${esc(s.site)}" target="_blank" rel="noopener noreferrer">${s.custom ? 'Abrir o site' : 'Abrir a página das chaves'}</a></div></div>` +
-    `<div class="dlg-section muted small"><b>O que sai do bot:</b> o que a pessoa escreveu no comando e as instruções dele, sem dizer quem pediu nem de que grupo. O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema mandam também as mensagens de hoje do grupo, com os nomes; dá para desligar isso na aba Modelos.</div>` +
+    `<div class="dlg-section muted small"><b>O que sai do bot:</b> o que a pessoa escreveu no comando e as instruções dele, sem dizer quem pediu nem de que grupo. O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema mandam também as mensagens de hoje do grupo, com os nomes. Se um modelo de imagem dele desenhar o !Meme, a foto do !Meme com foto vai junto. As duas coisas dá para desligar na aba Modelos.</div>` +
     (s.connected ? `<div class="dlg-section"><div class="section-label"><span>Uso neste mês: ${plural(s.usage.calls, 'resposta', 'respostas')}</span><span>${s.free ? 'sem custo' : `${usd(s.usage.cost)} (estimativa)`}</span></div></div>` : '') +
     (s.custom ? `<div class="dlg-section cn-end"><button type="button" class="danger" data-act="forget">Remover serviço</button></div>` : '');
   syncServiceDlg();
@@ -80,7 +81,7 @@ async function connectService() {
 
 async function forgetService() {
   const s = iaOf(iaOpen.id);
-  const back = ias.inUse === s.id ? ' O bot volta a responder com a IA local.' : '';
+  const back = (ias.inUse === s.id ? ' O bot volta a responder com a IA local.' : '') + (ias.drawing === s.id ? ' O ComfyUI volta a desenhar.' : '');
   const go = await confirmDlg(s.custom ? { title: `Remover ${s.name}?`, text: `O serviço sai do bot, com a chave dele.${back}`, ok: 'Remover', danger: true }
     : { title: 'Apagar a chave?', text: `O bot deixa de usar esta chave agora. No site do serviço ela continua existindo.${back}`, ok: 'Apagar', danger: true });
   if (!go) return;
