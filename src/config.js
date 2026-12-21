@@ -121,9 +121,7 @@ module.exports = {
   musica: {
     model: settings.build('MUSIC_MODEL'),
     ckptName: (process.env.MUSICA_CKPT_NAME || 'ace_step_1.5_turbo_aio.safetensors').trim(),
-    durationSec: process.env.MUSICA_DURATION_SEC
-      ? Math.min(180, Math.max(15, parseInt(process.env.MUSICA_DURATION_SEC, 10)))
-      : null,
+    durationSec: settings.build('MUSICA_DURATION_SEC'), // null = automática
     steps: Math.max(4, parseInt(process.env.MUSICA_STEPS || '8', 10)),
     minimaxMaxDurationSec: process.env.MINIMAX_MAX_DURATION_SEC
       ? Math.min(180, Math.max(15, parseInt(process.env.MINIMAX_MAX_DURATION_SEC, 10)))
@@ -135,7 +133,8 @@ module.exports = {
   // 🎬 Geração de vídeo — Wan 2.2 14B no ComfyUI (rápido 4 passos ~1m | qualidade 20 passos ~7m)
   video: {
     fastMode: settings.build('VIDEO_FAST_MODE'),
-    durationSec: Math.min(8, Math.max(1, parseInt(process.env.VIDEO_DURATION_SEC || '5', 10))),
+    durationSec: settings.build('VIDEO_DURATION_SEC'),
+    format: settings.build('VIDEO_FORMAT'), // width/height só valem com format "personalizado"
     fps: Math.min(24, Math.max(8, parseInt(process.env.VIDEO_FPS || '16', 10))),
     width: Math.max(256, parseInt(process.env.VIDEO_WIDTH || '640', 10)),
     height: Math.max(256, parseInt(process.env.VIDEO_HEIGHT || '640', 10)),
@@ -152,7 +151,7 @@ module.exports = {
     imageModel: settings.build('IMAGE_MODEL'),
     qwenLlmRefine: bool(process.env.QWEN_LLM_REFINE, false),
     flux3LlmRefine: bool(process.env.FLUX3_LLM_REFINE, true),
-    aspectRatio: (process.env.IMAGE_ASPECT_RATIO || '1:1 (Square)').trim(),
+    aspectRatio: settings.build('IMAGE_ASPECT_RATIO'),
     megapixels: Math.min(2, Math.max(0.25, parseFloat(process.env.IMAGE_MEGAPIXELS || '1') || 1)),
     zImageUnetName: (process.env.ZIMAGE_UNET_NAME || 'z_image_turbo_bf16.safetensors').trim(),
     zImageClipName: (process.env.ZIMAGE_CLIP_NAME || 'qwen_3_4b.safetensors').trim(),
@@ -242,6 +241,7 @@ module.exports = {
     model: settings.build('AI_MODEL'),
     maxTokens: settings.build('AI_MAX_TOKENS'),
     temperature: settings.build('AI_TEMPERATURE'),
+    reasoning: settings.build('AI_REASONING'),
     timeoutMs: settings.build('AI_TIMEOUT_MS'),
     // Depois de imagem/vídeo/música, recarrega a IA de texto com a fila vazia,
     // para o próximo pedido não esperar o modelo subir do zero

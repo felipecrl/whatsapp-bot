@@ -170,7 +170,8 @@ async function askAI(
   let melhorResposta = null; // melhor texto parcial visto até aqui
 
   let tetoTentativa = maxTokens;
-  let effort = reasoningEffort;
+  // quem chama com reasoningEffort (letra do !Musica, cena do !Video) manda; o resto segue o AI_REASONING
+  let effort = reasoningEffort || (config.ai.reasoning ? null : 'none');
   for (let tentativa = 1; tentativa <= totalTentativas; tentativa++) {
     const tentativaInicio = Date.now();
     const controller = new AbortController();

@@ -10,12 +10,13 @@
 const config = require('../config');
 const comfy = require('../services/comfyuiClient');
 
+const SQUARE = '1:1 (Square)';
 const DEFAULT_NEGATIVE = 'text, typography, letters, words, watermark, caption, signature';
 
 /** Envia a foto base (modo img2img). Retorna o nome do arquivo no ComfyUI. */
 const uploadImage = comfy.uploadImage;
 
-function buildQwen21Workflow({ prompt, seed, negativePrompt = DEFAULT_NEGATIVE }) {
+function buildQwen21Workflow({ prompt, seed, aspectRatio, negativePrompt = DEFAULT_NEGATIVE }) {
   const c = config.comfyui;
   const wf = comfy.loadWorkflow('qwen_image_2_1_t2i.json');
   wf['459:474'].inputs.on_false = prompt;
@@ -23,19 +24,19 @@ function buildQwen21Workflow({ prompt, seed, negativePrompt = DEFAULT_NEGATIVE }
   wf['459:474'].inputs.switch = Boolean(c.qwenLlmRefine);
   wf['459:452'].inputs.negative_prompt = negativePrompt;
   wf['459:458'].inputs.seed = seed;
-  wf['13'].inputs.aspect_ratio = c.aspectRatio;
+  wf['13'].inputs.aspect_ratio = aspectRatio;
   wf['13'].inputs.megapixels = c.megapixels;
   return { workflow: wf, outputNodeId: '461' };
 }
 
-function buildFlux3Workflow({ prompt, seed, negativePrompt = '' }) {
+function buildFlux3Workflow({ prompt, seed, aspectRatio, negativePrompt = '' }) {
   const c = config.comfyui;
   const wf = comfy.loadWorkflow('flux3_klein_t2i.json');
   wf['18:17'].inputs.value = prompt;
   wf['18:16'].inputs.switch = Boolean(c.flux3LlmRefine);
   wf['18:5'].inputs.text = negativePrompt;
   wf['18:7'].inputs.seed = seed;
-  wf['19'].inputs.aspect_ratio = c.aspectRatio;
+  wf['19'].inputs.aspect_ratio = aspectRatio;
   wf['19'].inputs.megapixels = c.megapixels;
   return { workflow: wf, outputNodeId: '9' };
 }
@@ -239,7 +240,18 @@ function resolveImageModel(requested, hasPhoto) {
   return 'qwen21';
 }
 
-/** Gera uma imagem via ComfyUI. Resolve com o caminho local do PNG (outputPath). */
+/** Os modelos antigos recebem o tamanho em pixels: a mesma área de COMFYUI_WIDTH x HEIGHT, no formato pedido. */
+function sizeForRatio(width, height, aspectRatio) {
+  const [, w, h] = /^(\d+):(\d+)/.exec(aspectRatio) || [];
+  if (!w || !h || w === h) return { width, height };
+  const side = (ratio) => Math.round(Math.sqrt(width * height * ratio) / 16) * 16;
+  return { width: side(w / h), height: side(h / w) };
+}
+
+/**
+ * Gera uma imagem via ComfyUI. Resolve com o caminho local do PNG (outputPath).
+ * O formato é o IMAGE_ASPECT_RATIO (square: sempre quadrada); com foto, segue a foto.
+ */
 async function generate({
   prompt,
   width,
@@ -249,7 +261,10 @@ async function generate({
   localImagePath = null,
   outputPath,
   model = null,
+  square = false,
 }) {
+  const aspectRatio = square ? SQUARE : config.comfyui.aspectRatio;
+  ({ width, height } = sizeForRatio(width, height, aspectRatio));
   const seed = Math.floor(Math.random() * 1e15);
   const effectiveModel = resolveImageModel(model, Boolean(localImagePath));
 
@@ -261,7 +276,7 @@ async function generate({
     const uploadedImage = await uploadImage(localImagePath);
     built = buildFlux3EditWorkflow({ prompt, seed, uploadedImage });
   } else if (effectiveModel === 'flux3') {
-    built = buildFlux3Workflow({ prompt, seed });
+    built = buildFlux3Workflow({ prompt, seed, aspectRatio });
   } else if (effectiveModel === 'flux1') {
     let uploadedImage = null;
     if (localImagePath) uploadedImage = await uploadImage(localImagePath);
@@ -269,7 +284,7 @@ async function generate({
   } else if (effectiveModel === 'z-image') {
     built = buildZImageWorkflow({ prompt, width, height, seed });
   } else {
-    built = buildQwen21Workflow({ prompt, seed });
+    built = buildQwen21Workflow({ prompt, seed, aspectRatio });
   }
 
   return comfy.runWorkflowAndDownload({

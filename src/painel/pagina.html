@@ -794,6 +794,10 @@
   .mp:has(input:checked) .radio { border-color: var(--accent); }
   .mp:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
   .gd-msg.note { color: var(--muted); }
+  .mp-opts .option { gap: 10px 20px; }
+  .mp-opts .mp-sec + .option { border-top: 0; }
+  .mp-opts .seg button { padding: 0 9px; min-width: 30px; }
+  .mp-opts .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: none; font-weight: 600; }
 
   /* Jogos */
   .game { display: grid; grid-template-columns: 36px minmax(0, 1fr) 170px auto; gap: 10px 16px; align-items: center; padding: 14px 18px; border-top: 1px solid var(--line); }
@@ -1142,7 +1146,7 @@
   <section id="view-modelos" class="stack" hidden>
     <div id="mod-error"></div>
     <div class="card flush">
-      <div class="card-head"><h2><svg class="ic"><use href="#i-cpu"/></svg>Modelo de cada tarefa</h2></div>
+      <div class="card-head"><h2><svg class="ic"><use href="#i-cpu"/></svg>Modelo e ajustes de cada tarefa</h2></div>
       <div id="mod-list"></div>
       <div class="card-foot"><span class="source" id="mod-hosts"></span></div>
     </div>
@@ -1157,6 +1161,14 @@
         <div class="range">
           <div><input type="range" id="rng-AI_TEMPERATURE" min="0" max="2" step="0.05" aria-label="Temperatura"><div class="range-ends"><span>previsível</span><span>solta</span></div></div>
           <input type="number" id="opt-AI_TEMPERATURE" min="0" max="2" step="0.05" style="width:78px" aria-label="Temperatura, de 0 a 2">
+        </div>
+      </div>
+      <div class="option" id="row-AI_REASONING">
+        <label class="switch"><input type="checkbox" id="opt-AI_REASONING" aria-label="Raciocinar antes de responder"><span></span></label>
+        <div class="text">
+          <b>Raciocinar antes de responder</b>
+          <div class="muted small">Ligado, a IA pensa antes e acerta mais nas perguntas difíceis. Desligado, responde mais rápido. A letra do !Musica e a cena do !Video sempre usam o raciocínio.</div>
+          <div class="source muted" id="src-AI_REASONING"></div>
         </div>
       </div>
       <div class="option">
@@ -1546,7 +1558,7 @@ const PAGES = {
   logs: ['Logs', 'O terminal do bot, ao vivo.'],
   grupos: ['Grupos', 'Onde o bot responde e quais comandos cada grupo pode usar.'],
   cotas: ['Cotas e admins', 'A cota diária, quanto cada pessoa usou hoje e quem é admin.'],
-  modelos: ['Modelos', 'O modelo que o bot usa em cada tarefa e os ajustes da IA de texto.'],
+  modelos: ['Modelos', 'O modelo e os ajustes que o bot usa em cada tarefa.'],
   prompts: ['Prompts', 'O texto que cada comando manda para a IA. Dá para testar antes de salvar.'],
 };
 let tab = 'agora';
@@ -3096,7 +3108,14 @@ window.addEventListener('beforeunload', (ev) => {
 });
 
 // ===================== Modelos =====================
-const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL'];
+// ajustes que ficam na gaveta de cada tarefa, abaixo do modelo; `row` é como aparecem na linha da tarefa
+const TASK_OPTS = {
+  IMAGE_ASPECT_RATIO: { task: 'IMAGE_MODEL', name: 'Formato do !Meme', help: 'Com foto, o meme segue o formato da foto. A figurinha é sempre quadrada.', row: (label) => label.toLowerCase() },
+  MUSICA_DURATION_SEC: { task: 'MUSIC_MODEL', name: 'Duração', help: 'Automática: o bot calcula pelo ritmo e pela letra. No MiniMax é o tempo máximo: ele para quando a letra acaba. O jingle tem sempre uns 22 s.', row: (label) => (/^\d/.test(label) ? label : `duração ${label.toLowerCase()}`) },
+  VIDEO_FORMAT: { task: 'VIDEO_FAST_MODE', name: 'Formato', help: 'Com foto, o vídeo segue o formato da foto.', row: (label) => label.toLowerCase() },
+  VIDEO_DURATION_SEC: { task: 'VIDEO_FAST_MODE', name: 'Duração em segundos', help: 'Vale também para o vídeo com foto. Acima de 5 s são dois trechos emendados, e demora mais.', row: (label) => `${label} s` },
+};
+const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL', ...Object.keys(TASK_OPTS)];
 const VIDEO_SPEED = [
   { value: 'true', label: 'Rápido', help: '4 passos, ~1 min a cada 5 s' },
   { value: 'false', label: 'Qualidade', help: '20 passos, ~7 min a cada 5 s' },
@@ -3104,17 +3123,26 @@ const VIDEO_SPEED = [
 // uma linha da lista por tarefa; as opções de cada uma ficam na gaveta (#mdlg)
 const MODEL_TASKS = {
   AI_MODEL: { icon: 'sparkles', name: 'Texto', use: 'Todos os comandos de IA', title: 'Modelo de texto', note: 'Ao salvar com a fila da GPU vazia, o bot já carrega o novo modelo.' },
-  IMAGE_MODEL: { icon: 'image', name: 'Imagem', use: '!Meme e !Figurinha', title: 'Modelo de imagem', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Meme rapido.' },
-  MUSIC_MODEL: { icon: 'music', name: 'Música', use: '!Musica', title: 'Modelo de música', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Musica hq.' },
-  VIDEO_FAST_MODE: { icon: 'video', name: 'Vídeo', use: '!Video', title: 'Modo do vídeo', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Video hq.' },
+  IMAGE_MODEL: { icon: 'image', name: 'Imagem', use: '!Meme e !Figurinha', title: 'Imagem', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Meme rapido.' },
+  MUSIC_MODEL: { icon: 'music', name: 'Música', use: '!Musica', title: 'Música', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Musica hq.' },
+  VIDEO_FAST_MODE: { icon: 'video', name: 'Vídeo', use: '!Video', title: 'Vídeo', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Video hq.' },
   VIDEO_PHOTO_MODEL: { icon: 'video', name: 'Vídeo com foto', use: '!Video com foto', title: 'Modelo de vídeo com foto', note: '' },
 };
 let mods = null; // o que está valendo no bot
 let mdraft = null; // o que está sendo editado
 function modelChanges() {
   if (!mods || !mdraft) return [];
-  return MKEYS.filter((k) => String(mdraft[k]).trim() !== String(mods.values[k]));
+  return MKEYS.filter((k) => hasOpt(k) && String(mdraft[k]).trim() !== String(mods.values[k]));
 }
+/** O bot que está rodando pode ser mais antigo que esta página: o que ele não conhece não aparece. */
+const hasOpt = (key) => mods.values[key] !== undefined;
+const taskOpts = (task) => Object.keys(TASK_OPTS).filter((k) => TASK_OPTS[k].task === task && hasOpt(k));
+/** As escolhas de um ajuste. Um valor do .env fora da lista também aparece: "16:9 (Widescreen)" → 16:9 */
+function optChoices(key) {
+  const list = mods.choices[key], v = mods.values[key];
+  return list.some((c) => c.value === v) ? list : [...list, { value: v, label: /^\d+$/.test(v) ? `${v} s` : v.replace(/ \(.*/, '') }];
+}
+const optRow = (key) => TASK_OPTS[key].row((optChoices(key).find((c) => c.value === mdraft[key]) || { label: mdraft[key] }).label);
 async function loadModels() {
   try {
     const m = await api('/api/modelos');
@@ -3149,7 +3177,9 @@ function gpuPill(key, value) {
 
 function renderModels() {
   if (!mods) return;
-  for (const k of MKEYS) { const el = $(`src-${k}`); if (el) el.innerHTML = sourceText(k, mods.options); }
+  for (const k of MKEYS) { const el = $(`src-${k}`); if (el && hasOpt(k)) el.innerHTML = sourceText(k, mods.options); }
+  $('row-AI_REASONING').hidden = !hasOpt('AI_REASONING');
+  $('opt-AI_REASONING').checked = mdraft.AI_REASONING === 'true';
   $('mod-hosts').textContent = `IA de texto em ${mods.text.server} · imagem, música e vídeo em ${mods.comfyServer}`;
   $('opt-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
   $('rng-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
@@ -3167,10 +3197,11 @@ function renderModelInfo() {
   const focused = document.activeElement && $('mod-list').contains(document.activeElement) ? document.activeElement.closest('[data-task]').dataset.task : '';
   setHTML($('mod-list'), Object.entries(MODEL_TASKS).map(([key, t]) => {
     const o = modelOptions(key).find((x) => x.value === mdraft[key]) || { label: 'Nenhum', sub: 'Escolha um modelo', bad: true };
+    const opts = taskOpts(key), sub = [o.sub, ...opts.map(optRow)].filter(Boolean).join(' · ');
     return `<div class="grp mrow" data-task="${key}"><span class="kd-tile">${icon(t.icon)}</span>` +
       `<div class="mrow-what"><button type="button" class="grp-open" data-act="open" aria-label="${esc(`${t.name}, ${o.label}, trocar`)}">${t.name}</button><div class="grp-sub">${t.use}</div></div>` +
-      `<div class="mrow-now"><div class="grp-name"><span title="${esc(o.label)}">${esc(o.label)}</span>${changed.includes(key) ? '<i title="alterado, falta salvar"></i>' : ''}${gpuPill(key, mdraft[key])}</div>` +
-      `<div class="grp-sub ${o.bad ? 'bad' : ''}">${esc(o.sub)}</div></div>${icon('right')}</div>`;
+      `<div class="mrow-now"><div class="grp-name"><span title="${esc(o.label)}">${esc(o.label)}</span>${[key, ...opts].some((k) => changed.includes(k)) ? '<i title="alterado, falta salvar"></i>' : ''}${gpuPill(key, mdraft[key])}</div>` +
+      `<div class="grp-sub ${o.bad ? 'bad' : ''}" title="${esc(sub)}">${esc(sub)}</div></div>${icon('right')}</div>`;
   }).join(''));
   if (focused) $('mod-list').querySelector(`[data-task="${focused}"] button`).focus();
   if ($('mdlg').open) renderModelList();
@@ -3196,7 +3227,9 @@ const modelFail = (why) => toast(`Não salvei: ${why}`, true);
 async function saveModels(changes, onFail = modelFail) {
   try {
     const m = await api('/api/config', { changes, view: 'modelos' });
-    mods = m; mdraft = { ...m.values };
+    // "voltar ao .env" salva uma opção só: o que ainda não foi salvo nas outras continua escolhido
+    const unsaved = modelChanges().filter((k) => !(k in changes)).map((k) => [k, mdraft[k]]);
+    mods = m; mdraft = { ...m.values, ...Object.fromEntries(unsaved) };
     renderModels();
     toast(m.preloading ? `Salvo. Carregando ${m.values.AI_MODEL} na GPU…` : 'Salvo. Já está valendo no bot.');
     if (m.preloading) setTimeout(() => { if (tab === 'modelos') loadState().then(renderModelInfo); }, 1500);
@@ -3236,7 +3269,6 @@ function modelGroups(key) {
   const big = [...groups].filter(([f, items]) => f && items.length > 1).sort((a, b) => byName(a[0], b[0]));
   const alone = [...groups].filter(([f, items]) => !f || items.length === 1).flatMap(([, items]) => items).sort((a, b) => byName(a.label, b.label));
   return [[md.pins.length > 1 ? 'Atual e escolhido' : 'Atual', list.filter((o) => md.pins.includes(o.value))], ...big.map(([f, items]) => [/^[^aeiouy]{2,4}$/.test(f) ? f.toUpperCase() : cap(f), items]), // gpt → GPT, gemma → Gemma
-   
     [big.length ? 'Outros' : 'Modelos', alone], ['Pelo nome, não são de conversa', notChat]].filter(([, items]) => items.length);
 }
 function renderModelDlg() {
@@ -3247,9 +3279,15 @@ function renderModelDlg() {
   $('md-body').innerHTML = (t.note ? `<p class="kd-note md-note">${t.note}</p>` : '') + `<div class="source muted">${sourceText(md.key, mods.options)}</div>` +
     (md.key === 'AI_MODEL' && !mods.text.ok ? `<div class="notice err small" style="margin:12px 0 0">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</div>` : '') +
     (many ? `<div class="gd-tools"><label class="search">${icon('search')}<input type="search" id="md-q" placeholder="Buscar entre ${num(modelOptions(md.key).length)} modelos" aria-label="Buscar modelo"></label></div>` : '') +
-    `<div id="md-list" role="radiogroup" aria-label="${t.title}"></div><div class="empty" id="md-none" hidden>Nenhum modelo com esse nome.</div>`;
+    `<div id="md-list" role="radiogroup" aria-label="${t.title}"></div><div class="empty" id="md-none" hidden>Nenhum modelo com esse nome.</div>` + taskOptsHTML(md.key);
   if (many) { $('md-q').value = q; if (typing) $('md-q').focus(); }
   renderModelList();
+}
+function taskOptsHTML(task) {
+  const keys = taskOpts(task);
+  return !keys.length ? '' : `<div class="mp-opts"><div class="mp-sec">Ajustes</div>${keys.map((k) => `<div class="option"><div class="text"><b>${TASK_OPTS[k].name}</b>` +
+    `<div class="muted small">${TASK_OPTS[k].help}</div><div class="source muted">${sourceText(k, mods.options)}</div></div>` +
+    `<div class="seg" role="group" aria-label="${TASK_OPTS[k].name}" data-opt="${k}">${optChoices(k).map((c) => `<button type="button" value="${esc(c.value)}" aria-pressed="${c.value === mdraft[k]}">${esc(c.label)}</button>`).join('')}</div></div>`).join('')}</div>`;
 }
 function renderModelList() {
   const box = $('md-list'), focused = box.contains(document.activeElement);
@@ -3281,7 +3319,7 @@ function syncModelDlg() {
 function modelMsg(text, err = false) { md.msg = text; md.err = err; $('md-foot')._html = null; syncModelDlg(); }
 async function resetModel(key) {
   if (!(await saveModels({ [key]: null }, (why) => modelMsg(`Não mudei: ${why}`, true)))) return;
-  md.pins = modelPins(key);
+  md.pins = modelPins(md.key);
   renderModelDlg();
   modelMsg('Voltou ao valor do .env. Já está valendo no bot.');
 }
@@ -3293,6 +3331,13 @@ $('md-body').addEventListener('input', (ev) => {
 });
 $('mdlg').addEventListener('click', async (ev) => {
   if (ev.target === $('mdlg')) return $('mdlg').close();
+  const pick = ev.target.closest('[data-opt] button');
+  if (pick) {
+    mdraft[pick.parentElement.dataset.opt] = pick.value; md.msg = '';
+    for (const x of pick.parentElement.children) x.setAttribute('aria-pressed', String(x === pick));
+    renderModelInfo(); updateModelBar();
+    return;
+  }
   const b = ev.target.closest('button[data-act]'); if (!b) return;
   if (b.dataset.act === 'close') return $('mdlg').close();
   b.disabled = true;

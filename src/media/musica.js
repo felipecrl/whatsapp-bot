@@ -984,14 +984,32 @@ function safeFileSlug(s) {
   );
 }
 
-/** Calcula duração ideal pelo BPM do estilo (ou usa duração fixa de jingle ~22s). */
+/**
+ * Com MUSICA_DURATION_SEC, diz à IA quantos versos cabem: a letra padrão (4 estrofes) é para
+ * uns 60 a 100 s. '' = a estrutura padrão serve. O jingle tem letra e duração próprias.
+ */
+function lyricLengthHint(profile) {
+  const sec = config.musica.durationSec;
+  if (!sec || profile.isJingle) return '';
+  if (sec < 50) {
+    return `Duração: ${sec} segundos. No lugar da estrutura padrão, escreva SÓ um [Verse] de 4 versos e um [Chorus] de 4 versos.\n`;
+  }
+  if (sec > 100) {
+    return `Duração: ${sec} segundos. Depois da estrutura padrão, acrescente um [Verse 3] de 4 versos com cenas novas e repita o [Chorus].\n`;
+  }
+  return '';
+}
+
+/**
+ * Duração da música: a do jingle (~22s), a fixa (MUSICA_DURATION_SEC) ou a ideal pelo BPM e
+ * pela letra. No MiniMax é o máximo: ele termina quando a letra acaba.
+ */
 function resolveSongDuration(song, isMinimax = false) {
   if (isMinimax && config.musica.minimaxMaxDurationSec) return config.musica.minimaxMaxDurationSec;
-  if (!isMinimax && config.musica.durationSec) return config.musica.durationSec;
-
   if (song && song.durationSec) {
     return isMinimax ? Math.min(40, song.durationSec + 4) : song.durationSec;
   }
+  if (config.musica.durationSec) return config.musica.durationSec;
 
   const bpm = Number(song && song.bpm) || 110;
   let base = bpm <= 95 ? 85 : bpm <= 115 ? 75 : 65;
@@ -1119,6 +1137,7 @@ module.exports = {
   getStyleProfile,
   resolveMusicModel,
   resolveSongDuration,
+  lyricLengthHint,
   parseStyleAndTheme,
   inferStyle,
   randomStyle,

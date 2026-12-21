@@ -514,8 +514,9 @@ async function buildConfig(refreshGroups = false) {
 
 // ===== Modelos =====
 const MODEL_KEYS = [
-  'AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA',
-  'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL',
+  'AI_MODEL', 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA',
+  'IMAGE_MODEL', 'IMAGE_ASPECT_RATIO', 'MUSIC_MODEL', 'MUSICA_DURATION_SEC',
+  'VIDEO_FAST_MODE', 'VIDEO_FORMAT', 'VIDEO_DURATION_SEC', 'VIDEO_PHOTO_MODEL',
 ];
 
 // Os nomes que memeComfyui.resolveImageModel, musica.resolveMusicModel e video.resolvePhotoModel
@@ -537,6 +538,26 @@ const MEDIA_CHOICES = {
     { value: '14b', label: 'Wan 2.2 I2V 14B', help: 'melhor; ~6 min em qualidade a cada 5 s' },
     { value: '5b', label: 'Wan 2.2 TI2V 5B', help: 'mais leve; ~3 min em qualidade, só até 5 s' },
   ],
+  // nomes do ResolutionSelector do ComfyUI (ele tem outros; pelo .env dá para usar qualquer um)
+  IMAGE_ASPECT_RATIO: [
+    { value: '1:1 (Square)', label: 'Quadrado' },
+    { value: '3:4 (Portrait Standard)', label: 'Em pé' },
+    { value: '4:3 (Standard)', label: 'Deitado' },
+  ],
+  MUSICA_DURATION_SEC: [
+    { value: '', label: 'Automática' },
+    ...[30, 60, 90, 120].map((n) => ({ value: String(n), label: `${n} s` })),
+  ],
+  VIDEO_FORMAT: [
+    { value: 'quadrado', label: 'Quadrado' },
+    { value: 'vertical', label: 'Em pé' },
+    { value: 'horizontal', label: 'Deitado' },
+    // só para quem definiu o tamanho no .env
+    ...(process.env.VIDEO_WIDTH || process.env.VIDEO_HEIGHT
+      ? [{ value: 'personalizado', label: `${config.video.width}x${config.video.height}` }]
+      : []),
+  ],
+  VIDEO_DURATION_SEC: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: String(n) })),
 };
 
 /** O valor em vigor de cada opção de modelo, já lido (o .env pode estar vazio = padrão). */
@@ -544,12 +565,17 @@ function modelValues() {
   return {
     AI_MODEL: config.ai.model,
     AI_TEMPERATURE: String(config.ai.temperature),
+    AI_REASONING: String(config.ai.reasoning),
     AI_MAX_TOKENS: String(config.ai.maxTokens),
     AI_TIMEOUT_MS: String(config.ai.timeoutMs),
     AI_WARMUP_AFTER_MEDIA: String(config.ai.warmAfterMedia),
     IMAGE_MODEL: config.comfyui.imageModel,
+    IMAGE_ASPECT_RATIO: config.comfyui.aspectRatio,
     MUSIC_MODEL: config.musica.model,
+    MUSICA_DURATION_SEC: config.musica.durationSec ? String(config.musica.durationSec) : '',
     VIDEO_FAST_MODE: String(config.video.fastMode),
+    VIDEO_FORMAT: config.video.format,
+    VIDEO_DURATION_SEC: String(config.video.durationSec),
     VIDEO_PHOTO_MODEL: config.video.photoModel,
   };
 }
@@ -724,6 +750,7 @@ function validate(key, raw, ctx = {}) {
     }
     case 'ALLOW_DIRECT':
     case 'WELCOME_GOODBYE':
+    case 'AI_REASONING':
     case 'AI_WARMUP_AFTER_MEDIA':
     case 'VIDEO_FAST_MODE':
       if (value !== 'true' && value !== 'false') throw new Error(`${key}: use true ou false`);
@@ -745,7 +772,11 @@ function validate(key, raw, ctx = {}) {
       return;
     }
     case 'IMAGE_MODEL':
+    case 'IMAGE_ASPECT_RATIO':
     case 'MUSIC_MODEL':
+    case 'MUSICA_DURATION_SEC':
+    case 'VIDEO_FORMAT':
+    case 'VIDEO_DURATION_SEC':
     case 'VIDEO_PHOTO_MODEL':
       if (!MEDIA_CHOICES[key].some((c) => c.value === value)) throw new Error(`${key}: "${value}" não é uma das opções`);
       return;
@@ -784,6 +815,7 @@ function describeChange(key, value) {
   if (key === 'GROUP_COMMANDS') return `comandos por grupo: ${value ? `${value.split(';').length} grupo(s) com regra` : 'sem regras'}`;
   if (key === 'ADMIN_IDS') return `admins: ${value ? `${value.split(',').length} número(s)` : 'só o dono do bot'}`;
   if (key === 'AI_MODEL') return `modelo de texto → ${value}`;
+  if (key === 'MUSICA_DURATION_SEC' && !value) return `${key} → automática`;
   if (key === 'PIX_KEY') return value ? 'chave Pix alterada' : 'chave Pix apagada';
   const cmd = settings.COMMANDS.find(([k]) => k === key);
   if (cmd) return `o comando ${cmd[2]} agora se chama ${value}`;

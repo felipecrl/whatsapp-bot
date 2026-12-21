@@ -25,7 +25,7 @@ const { unloadModel } = require('../services/ai');
  */
 
 const PRESET_DIMENSIONS = {
-  square: { width: 640, height: 640, label: '640x640' },
+  quadrado: { width: 640, height: 640, label: '640x640' },
   horizontal: { width: 832, height: 480, label: '832x480' },
   vertical: { width: 480, height: 832, label: '480x832' },
 };
@@ -52,9 +52,11 @@ function alignTo16(n) {
 function parseVideoOptions(rawArg) {
   let rest = String(rawArg || '').trim();
   let fastMode = config.video.fastMode;
-  let width = alignTo16(config.video.width);
-  let height = alignTo16(config.video.height);
-  let orientation = 'quadrado';
+  let orientation = config.video.format;
+  let { width, height } = PRESET_DIMENSIONS[orientation] || {
+    width: alignTo16(config.video.width),
+    height: alignTo16(config.video.height),
+  };
   let durationSec = config.video.durationSec;
 
   while (rest) {
@@ -75,8 +77,8 @@ function parseVideoOptions(rawArg) {
       height = PRESET_DIMENSIONS.vertical.height;
       orientation = 'vertical';
     } else if (token === 'quadrado' || token === 'square' || token === '1:1') {
-      width = PRESET_DIMENSIONS.square.width;
-      height = PRESET_DIMENSIONS.square.height;
+      width = PRESET_DIMENSIONS.quadrado.width;
+      height = PRESET_DIMENSIONS.quadrado.height;
       orientation = 'quadrado';
     } else if (token === `${LONG_SEC}s` || token === `${LONG_SEC}seg`) {
       durationSec = LONG_SEC;
