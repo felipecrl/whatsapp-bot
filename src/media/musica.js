@@ -837,6 +837,7 @@ async function inferStyle(request) {
         'Se citar artistas ou músicas famosas, use o gênero deles (ex.: MC ou funkeiro → funk; dupla sertaneja → sertanejo). ' +
         'Se não citar nada, escolha o estilo que combina com o tema. ' +
         `Responda SOMENTE com um destes estilos, exatamente como escrito: ${AI_STYLE_CHOICES.join(', ')}`,
+      search: false,
       reasoningEffort: 'none',
       maxTokens: 30,
       maxRetries: 1,

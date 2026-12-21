@@ -20,6 +20,7 @@
 .gd-msg.note { color: var(--muted); }
 .mp-opts .option { gap: 10px 20px; }
 .mp-opts .mp-sec + .option { border-top: 0; }
+.mp-net { margin: 4px 0 12px; }
 .mp-opts .seg button { padding: 0 9px; min-width: 30px; }
 .mp-opts .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: none; font-weight: 600; }
 .mp-all { margin: 8px 0 4px; padding: 0; }

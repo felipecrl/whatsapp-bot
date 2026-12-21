@@ -36,18 +36,34 @@ const ERRORS = {
 /** O serviço e o pedido, pelo endereço. */
 const routeOf = (url) => (url.startsWith('/openai/v1') ? ['openai', url.slice(10)] : url.startsWith('/gemini') ? ['gemini', url.slice(7)] : url.startsWith('/outro/v1') ? ['outro', url.slice(9)] : ['anthropic', url.replace('/v1', '')]);
 
-/** A resposta de cada formato. reply: texto, ou { text, call: [nome, dados], stop }, com stop 'cut' ou 'refused'. */
+/**
+ * A resposta de cada formato. reply: texto, ou { text, call: [nome, dados], stop, sources }, com stop 'cut', 'refused' ou
+ * 'pause' (a Anthropic para no meio das buscas). Com sources (endereços), o serviço buscou na internet uma vez.
+ */
 const FORMATS = {
-  anthropic: ({ text, call, stop }) => ({
+  anthropic: ({ text, call, stop, sources }) => ({
     id: 'msg_1', type: 'message', role: 'assistant', model: 'x',
-    content: [{ type: 'thinking', thinking: '', signature: 's' }, ...(text ? [{ type: 'text', text, citations: null }] : []), ...(call ? [{ type: 'tool_use', id: 't', name: call[0], input: call[1] }] : [])],
-    stop_reason: stop === 'cut' ? 'max_tokens' : stop === 'refused' ? 'refusal' : call ? 'tool_use' : 'end_turn', stop_sequence: null,
-    usage: { input_tokens: 1000, output_tokens: 500 },
+    content: [
+      { type: 'thinking', thinking: '', signature: 's' },
+      ...(sources ? [{ type: 'text', text: 'Vou buscar isso.', citations: null }, { type: 'server_tool_use', id: 'b', name: 'web_search', input: { query: 'x' } }, { type: 'web_search_tool_result', tool_use_id: 'b', content: sources.map((url) => ({ type: 'web_search_result', url, title: 't', encrypted_content: 'e', page_age: null })) }] : []),
+      ...(text ? [{ type: 'text', text, citations: sources ? sources.map((url) => ({ type: 'web_search_result_location', url, title: 't', cited_text: 'c', encrypted_index: 'i' })) : null }] : []),
+      ...(call ? [{ type: 'tool_use', id: 't', name: call[0], input: call[1] }] : []),
+    ],
+    stop_reason: stop === 'pause' ? 'pause_turn' : stop === 'cut' ? 'max_tokens' : stop === 'refused' ? 'refusal' : call ? 'tool_use' : 'end_turn', stop_sequence: null,
+    usage: { input_tokens: 1000, output_tokens: 500, server_tool_use: sources ? { web_search_requests: 1, web_fetch_requests: 0 } : null },
   }),
-  openai: ({ text, call, stop }) => ({
+  openai: ({ text, call, stop, sources }) => ({
     id: 'resp_1', object: 'response', status: stop === 'cut' ? 'incomplete' : 'completed', incomplete_details: stop === 'cut' ? { reason: 'max_output_tokens' } : null, error: null,
-    output: [{ type: 'reasoning', summary: [] }, ...(stop === 'refused' ? [{ type: 'message', content: [{ type: 'refusal', refusal: 'no' }] }] : text ? [{ type: 'message', content: [{ type: 'output_text', text }] }] : []), ...(call ? [{ type: 'function_call', name: call[0], arguments: JSON.stringify(call[1]) }] : [])],
+    output: [
+      { type: 'reasoning', summary: [] },
+      ...(sources ? [{ type: 'message', content: [{ type: 'output_text', text: 'Vou buscar isso.', annotations: [] }] }, { type: 'web_search_call', status: 'completed', action: { type: 'search', query: 'x' } }, { type: 'web_search_call', status: 'completed', action: { type: 'open_page' } }] : []),
+      ...(stop === 'refused' ? [{ type: 'message', content: [{ type: 'refusal', refusal: 'no' }] }] : text ? [{ type: 'message', content: [{ type: 'output_text', text, annotations: (sources || []).map((url) => ({ type: 'url_citation', url, title: 't', start_index: 0, end_index: 1 })) }] }] : []), ...(call ? [{ type: 'function_call', name: call[0], arguments: JSON.stringify(call[1]) }] : []),
+    ],
     usage: { input_tokens: 1000, output_tokens: 500, output_tokens_details: { reasoning_tokens: 100 } },
+  }),
+  google: ({ text, stop, sources = [] }) => ({
+    candidates: [{ content: { role: 'model', parts: [{ text: 'pensando', thought: true }, ...(text ? [{ text }] : [])] }, finishReason: stop === 'refused' ? 'SAFETY' : 'STOP', groundingMetadata: { webSearchQueries: sources.length ? ['x'] : [], groundingChunks: sources.map((uri) => ({ web: { uri, title: 't' } })) } }],
+    usageMetadata: { promptTokenCount: 600, toolUsePromptTokenCount: 400, candidatesTokenCount: 300, thoughtsTokenCount: 200 },
   }),
   chat: ({ text, call, stop }) => ({
     choices: [{ message: { role: 'assistant', content: text || null, ...(call ? { tool_calls: [{ type: 'function', function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : {}) }, finish_reason: stop === 'cut' ? 'length' : stop === 'refused' ? 'content_filter' : 'stop' }],
@@ -68,7 +84,7 @@ function createCloud() {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const [service, path] = routeOf(req.url.split('?')[0]);
-    const key = req.headers['x-api-key'] || String(req.headers.authorization || '').replace('Bearer ', '');
+    const key = req.headers['x-api-key'] || req.headers['x-goog-api-key'] || String(req.headers.authorization || '').replace('Bearer ', '');
     const answer = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
@@ -83,13 +99,13 @@ function createCloud() {
     if (problem === 'queda') return req.socket.destroy();
     if (problem) return answer(...ERRORS[problem][service]);
     const reply = await cloud.reply({ service, body, text: questionOf(body), system: systemOf(body) });
-    return answer(200, (FORMATS[service] || FORMATS.chat)(typeof reply === 'string' ? { text: reply } : reply));
+    return answer(200, (FORMATS[path.endsWith(':generateContent') ? 'google' : service] || FORMATS.chat)(typeof reply === 'string' ? { text: reply } : reply));
   });
   return cloud;
 }
 
-const questionOf = (body) => (typeof body.input === 'string' ? body.input : body.messages[body.messages.length - 1].content);
-const systemOf = (body) => body.system || body.instructions || body.messages[0].content;
+const questionOf = (body) => (body.contents ? body.contents[0].parts[0].text : typeof body.input === 'string' ? body.input : body.messages.findLast((m) => m.role === 'user').content);
+const systemOf = (body) => (body.systemInstruction ? body.systemInstruction.parts[0].text : '') || body.system || body.instructions || body.messages[0].content;
 
 /** As variáveis que apontam o bot para estes serviços. */
 const cloudEnv = (port) => ({ ANTHROPIC_URL: `http://127.0.0.1:${port}`, OPENAI_URL: `http://127.0.0.1:${port}/openai/v1`, GEMINI_URL: `http://127.0.0.1:${port}/gemini` });

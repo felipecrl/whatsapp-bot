@@ -95,7 +95,7 @@ async function startPromptTest(body) {
         test.startedAt = Date.now();
         // o !Pesquisa tem um caminho próprio (busca na internet ou conferência da memória): o teste segue o mesmo
         if (task.key === 'pesquisa') return answerQuestion(sample, { systemPrompt, model: target });
-        return ai.askAI(sample, { ...task.ask, systemPrompt, model: target });
+        return ai.askAI(sample, { cite: !task.json, ...task.ask, systemPrompt, model: target });
       }, { model: target });
     })
     .then(

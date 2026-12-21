@@ -3,13 +3,14 @@
 const ai = require('../../services/ai');
 const aiServices = require('../../core/aiServices');
 const config = require('../../config');
+const connectors = require('../../core/connectors');
 const queue = require('../../core/queue');
 const settings = require('../../core/settings');
 const tasks = require('../../core/tasks');
 const { cached, hostOf } = require('../util');
 
 const MODEL_KEYS = [
-  'AI_MODEL', 'AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES',
+  'AI_MODEL', 'AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES', 'AI_CLOUD_SEARCH',
   'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA',
   'IMAGE_MODEL', 'IMAGE_ASPECT_RATIO', 'MUSIC_MODEL', 'MUSICA_DURATION_SEC',
   'VIDEO_FAST_MODE', 'VIDEO_FORMAT', 'VIDEO_DURATION_SEC', 'VIDEO_PHOTO_MODEL',
@@ -63,6 +64,7 @@ function modelValues() {
     AI_CLOUD_MODEL: config.ai.cloudModel,
     AI_CLOUD_LIMIT_USD: String(config.ai.cloudLimitUsd),
     AI_CLOUD_GROUP_MESSAGES: String(config.ai.cloudGroupMessages),
+    AI_CLOUD_SEARCH: String(config.ai.cloudSearch),
     AI_TEMPERATURE: String(config.ai.temperature),
     AI_REASONING: String(config.ai.reasoning),
     AI_MAX_TOKENS: String(config.ai.maxTokens),
@@ -93,10 +95,11 @@ async function cloudModels() {
     aiServices.list().filter((s) => s.connected).map(async (s) => {
       const { models, error } = await aiServices.models(s.id);
       const newest = [...models].sort((a, b) => (b.created || 0) - (a.created || 0) || b.id.localeCompare(a.id, 'en', { numeric: true }));
-      return { id: s.id, name: s.name, free: s.free, error, models: newest.map(({ id, name, context, price }) => ({ id, name, context, price })) };
+      return { id: s.id, name: s.name, free: s.free, search: s.search, error, models: newest.map(({ id, name, context, price }) => ({ id, name, context, price })) };
     })
   );
-  return { services, spent: aiServices.spent(), status: aiServices.status(config.ai.cloudModel) };
+  // firecrawl: a internet do !Pesquisa quando o serviço não tem uma busca própria
+  return { services, spent: aiServices.spent(), status: aiServices.status(config.ai.cloudModel), firecrawl: connectors.available('firecrawl') };
 }
 
 async function buildModels() {

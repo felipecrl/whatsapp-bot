@@ -460,7 +460,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
       }
       if (!song || song.fallback) {
         console.log('🔄 !Musica: tentando de novo sem raciocínio...');
-        const raw = await askAI(contextoPrompt, { systemPrompt: sysPrompt, maxTokens: 2048, reasoningEffort: 'none', groupMessages });
+        const raw = await askAI(contextoPrompt, { systemPrompt: sysPrompt, maxTokens: 2048, reasoningEffort: 'none', groupMessages, search: false });
         song = musica.parseMusicaAI(raw, style, theme || userName);
         if (song.fallback) throw new Error('a IA não devolveu uma letra no formato esperado');
       }
@@ -478,6 +478,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
             maxRetries: 0,
             reasoningEffort: 'low',
             groupMessages,
+            search: false,
           });
           const fixed = musica.parseMusicaAI(rawFixed, style, theme || userName);
           if (!fixed.fallback && !musica.findLyricIssues(fixed.lyrics, pedidoTexto)) song = fixed;
@@ -643,7 +644,7 @@ prompts.define('video', {
   group: 'Mídia',
   help: 'Sem foto. Transforma o pedido num prompt em inglês para o Wan 2.2; a resposta é só esse texto.',
   sample: 'Cena pedida: "um gato de óculos escuros surfando uma onda gigante"\nDuração do vídeo: 5 segundos',
-  ask: { reasoningEffort: 'low', maxTokens: 600 },
+  ask: { reasoningEffort: 'low', maxTokens: 600, cite: false },
   text: VIDEO_SYSTEM_PROMPT,
 });
 prompts.define('video-foto', {

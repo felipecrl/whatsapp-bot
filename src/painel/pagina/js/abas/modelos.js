@@ -22,7 +22,7 @@ const TASK_OPTS = {
   VIDEO_DURATION_SEC: { task: 'VIDEO_FAST_MODE', name: 'Duração em segundos', help: 'Vale também para o vídeo com foto. Acima de 5 s são dois trechos emendados, e demora mais.', row: (label) => `${label} s` },
 };
 
-const CLOUD_KEYS = ['AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES'];
+const CLOUD_KEYS = ['AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_SEARCH', 'AI_CLOUD_GROUP_MESSAGES'];
 const MKEYS = ['AI_MODEL', ...CLOUD_KEYS, 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL', ...Object.keys(TASK_OPTS)];
 const VIDEO_SPEED = [
   { value: 'true', label: 'Rápido', help: '4 passos, ~1 min a cada 5 s' },
@@ -69,7 +69,7 @@ function priceText(price) {
 
 const cloudOptions = () => services().flatMap((s) => s.models.map((m) => ({
   value: `${CLOUD}${s.id}/${m.id}`, label: m.name, service: s.name, find: m.id,
-  sub: cap(priceText(m.price)), title: m.price ? `${m.id} · por milhão de tokens: ${usd(m.price[0])} o pedido, ${usd(m.price[1])} a resposta` : m.id,
+  sub: cap([priceText(m.price), s.search === false && 'sem busca na internet'].filter(Boolean).join(' · ')), title: m.price ? `${m.id} · por milhão de tokens: ${usd(m.price[0])} o pedido, ${usd(m.price[1])} a resposta` : m.id,
 })));
 /** As escolhas de um ajuste. Um valor do .env fora da lista também aparece: "16:9 (Widescreen)" → 16:9 */
 function optChoices(key) {
@@ -128,11 +128,24 @@ function renderModels() {
   if ($('mdlg').open) renderModelDlg();
 }
 
-/** Com um modelo da internet em uso, a linha do texto diz de onde ele é, a reserva e se ele parou. */
+const draftService = () => services().find((s) => mdraft.AI_CLOUD_MODEL.startsWith(`${s.id}/`));
+
+/** Por que o modelo da internet escolhido não busca na internet, ou '' se busca. */
+function noSearchWhy() {
+  const s = draftService(), st = mods.cloud.status;
+  if (!s || s.search === undefined) return ''; // o bot ligado ainda é o de antes
+  if (!s.search) return `${s.name} não busca na internet`;
+  if (mdraft.AI_CLOUD_SEARCH !== 'true') return 'a busca está desligada';
+  const saved = ['AI_CLOUD_MODEL', 'AI_CLOUD_SEARCH'].every((k) => mdraft[k] === mods.values[k]);
+  return saved && st && st.search && !st.search.ready ? `a busca falhou: ${st.search.why}` : '';
+}
+
+/** Com um modelo da internet em uso, a linha do texto diz de onde ele é, se busca na internet, a reserva e se ele parou. */
 function cloudSub(o) {
   const st = mods.cloud.status;
   if (mdraft.AI_CLOUD_MODEL === mods.values.AI_CLOUD_MODEL && st && !st.ready) return { bad: true, sub: `Parado: ${st.why}. A IA local está respondendo` };
-  return { bad: o.bad, sub: [o.service, o.sub, `reserva: ${mdraft.AI_MODEL || 'nenhuma'}`].filter(Boolean).join(' · ') };
+  const price = (o.sub || '').replace(/ · sem busca na internet$/, '');
+  return { bad: o.bad, sub: [o.service, noSearchWhy() ? 'sem busca na internet' : 'busca na internet', price, `reserva: ${mdraft.AI_MODEL || 'nenhuma'}`].filter(Boolean).join(' · ') };
 }
 
 /** As linhas "uma por tarefa", com o modelo escolhido; roda também a cada leitura do estado (a GPU muda). */
@@ -251,19 +264,34 @@ function renderModelDlg() {
   if (again) again.focus({ preventScroll: true });
 }
 
+/** A internet do modelo: liga e desliga, ou o aviso de que o serviço dele não tem uma busca. */
+function searchOpt(toggle) {
+  const s = draftService();
+  if (s && s.search === false) {
+    return `<div class="notice small mp-net">${esc(s.name)} não busca na internet: os comandos respondem de memória. ` +
+      (mods.cloud.firecrawl ? 'Só o !Pesquisa busca, pelo Firecrawl.' : 'Para o !Pesquisa buscar, ligue o Firecrawl na aba <a href="#conectores">Conectores</a>.') + '</div>';
+  }
+  const st = mods.cloud.status, broken = noSearchWhy().startsWith('a busca falhou');
+  return (broken ? `<div class="notice err small mp-net">A busca na internet falhou, e o bot tenta de novo em alguns minutos: ${esc(st.search.why)}</div>` : '') +
+    toggle('AI_CLOUD_SEARCH', 'Buscar na internet', 'No !Pesquisa, o modelo busca antes de afirmar um fato e mostra a fonte; nos outros comandos, só quando precisa. Cada busca custa cerca de US$ 0,01.');
+}
+
 /** Os ajustes de quando um modelo da internet está escolhido. */
 function renderCloudOpts() {
   const box = $('md-cloud'); if (!box) return;
   const on = !!mdraft.AI_CLOUD_MODEL, open = box.childElementCount > 0;
-  if (on === open && !md.redraw) return;
+  const from = on && draftService() ? draftService().id : '';
+  if (on === open && box.dataset.from === from && !md.redraw) return;
   md.redraw = false;
+  box.dataset.from = from;
   const local = [...new Set([mdraft.AI_MODEL, ...mods.text.models.map((m) => m.id)])].filter(Boolean);
   const row = (key, name, help, control) => `<div class="option"><div class="text"><b>${name}</b><div class="muted small">${help}</div>${key === 'AI_MODEL' ? '' : `<div class="source muted">${sourceText(key, mods.options)}</div>`}</div>${control}</div>`;
+  const toggle = (key, name, help) => (!hasOpt(key) ? '' : row(key, name, help, `<label class="switch"><input type="checkbox" data-cloud="${key}" aria-label="${name}" ${mdraft[key] === 'true' ? 'checked' : ''}><span></span></label>`));
   box.innerHTML = !on ? '' : `<div class="mp-opts"><div class="mp-sec">Ajustes</div>` +
     row('AI_CLOUD_LIMIT_USD', 'Limite de gasto por mês', `Já foram ${usd(mods.cloud.spent)} neste mês, pela estimativa do bot. No limite, a IA local responde.`,
       `<span class="num-unit"><span>US$</span><input type="number" data-cloud="AI_CLOUD_LIMIT_USD" min="1" max="1000" step="1" value="${esc(mdraft.AI_CLOUD_LIMIT_USD)}" aria-label="Limite de gasto por mês, em dólares"></span>`) +
-    row('AI_CLOUD_GROUP_MESSAGES', 'Mandar a conversa do grupo', 'O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema leem as mensagens de hoje, com os nomes. Desligado, eles ficam na IA local.',
-      `<label class="switch"><input type="checkbox" data-cloud="AI_CLOUD_GROUP_MESSAGES" aria-label="Mandar a conversa do grupo" ${mdraft.AI_CLOUD_GROUP_MESSAGES === 'true' ? 'checked' : ''}><span></span></label>`) +
+    searchOpt(toggle) +
+    toggle('AI_CLOUD_GROUP_MESSAGES', 'Mandar a conversa do grupo', 'O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema leem as mensagens de hoje, com os nomes. Desligado, eles ficam na IA local.') +
     row('AI_MODEL', 'Reserva', 'O modelo do seu servidor que responde quando o da internet falha ou não quer responder.',
       `<select data-cloud="AI_MODEL" aria-label="Modelo reserva">${local.map((id) => `<option ${id === mdraft.AI_MODEL ? 'selected' : ''}>${esc(id)}</option>`).join('')}</select>`) + `</div>`;
 }
@@ -305,7 +333,7 @@ function syncModelDlg() {
   const swap = md.key === 'AI_MODEL' && pickOf('AI_MODEL', mdraft) !== pickOf('AI_MODEL', mods.values);
   const cloud = swap && mdraft.AI_CLOUD_MODEL ? modelOptions('AI_MODEL').find((o) => o.value === pickOf('AI_MODEL', mdraft)) : null;
   const msg = md.msg ? `<div class="gd-msg ${md.err ? 'err' : ''}" role="status">${esc(md.msg)}</div>`
-    : cloud ? `<div class="gd-msg note">Ao salvar, o bot faz um teste rápido e passa a usar o <b>${esc(cloud.label)}</b>.</div>`
+    : cloud ? `<div class="gd-msg note">Ao salvar, o bot faz um teste rápido e passa a usar o <b>${esc(cloud.label)}</b> em todos os comandos${mdraft.AI_CLOUD_GROUP_MESSAGES === 'true' ? ', inclusive nos que leem a conversa do grupo' : ''}.</div>`
     : swap ? `<div class="gd-msg note">Ao salvar, o bot passa a usar <b>${esc(mdraft.AI_MODEL)}</b>, que leva uns 10 a 30 s para subir na GPU.</div>` : '';
   setHTML($('md-foot'), `${msg}<span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="button" class="primary" data-act="save" ${modelChanges().length ? '' : 'disabled'}>Salvar</button>`);
 }

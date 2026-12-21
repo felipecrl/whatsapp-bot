@@ -54,7 +54,7 @@ function save() {
  * - env: variável do .env que, preenchida, substitui o texto padrão
  * - json: campos que o comando lê da resposta em JSON (o painel não deixa salvar um prompt sem eles)
  * - sample: mensagem de exemplo, no formato que o comando manda, para o "Testar" do painel
- * - ask: opções do askAI que o comando usa (teto de tokens, raciocínio), repetidas no teste
+ * - ask: opções do askAI que o comando usa (teto de tokens, raciocínio, busca), repetidas no teste
  * - persona: o comando fala com o jeito do bot? (a persona entra antes do prompt dele)
  */
 function define(key, { label, group, help = '', text, env = null, json = null, sample = '', ask = null, persona = false }) {

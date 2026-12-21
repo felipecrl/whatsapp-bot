@@ -259,7 +259,13 @@ describe('a página do painel', { concurrency: true }, () => {
       check('a lista comprida abre inteira', few === 10 && (await shown()) === 46, [few, await shown()]);
       await fill('#md-q', 'opus');
       check('a busca acha entre todos', (await shown()) === 1, await shown());
+      await fill('#md-q', 'modelo 7');
+      await click('#md-list input[value$="empresa/m7"]');
+      check('serviço que não busca na internet: a gaveta avisa', /Minha IA[\s\S]*não busca na internet[\s\S]*Firecrawl/.test(await panel.text('#md-cloud .mp-net')) && !(await page.$('[data-cloud=AI_CLOUD_SEARCH]')), await panel.text('#md-cloud'));
+      await fill('#md-q', 'opus');
       await click('#md-list input[value="internet:anthropic/claude-opus-5-5"]');
+      check('serviço que busca: a chave no lugar do aviso', !(await page.$('.mp-net')) && !!(await page.$('[data-cloud=AI_CLOUD_SEARCH]:checked')));
+      check('antes de salvar, diz que vale para tudo', /em todos os comandos, inclusive nos que leem a conversa do grupo/.test(await panel.text('#md-foot')), await panel.text('#md-foot'));
       check('os ajustes da internet aparecem ao escolher', /Limite de gasto[\s\S]*conversa do grupo[\s\S]*Reserva/.test(await panel.text('#md-cloud')));
       await fill('#md-cloud [data-cloud=AI_CLOUD_LIMIT_USD]', '7');
       cloud.fail = () => 'credito';
@@ -269,11 +275,17 @@ describe('a página do painel', { concurrency: true }, () => {
       await click('#md-foot [data-act=save]');
       check('com crédito, salva', await waitFor(async () => { const v = await values(); return v.AI_CLOUD_MODEL === 'anthropic/claude-opus-5-5' && v.AI_CLOUD_LIMIT_USD === '7' && v.AI_MODEL === 'modelo'; }, 6000), await values());
       await panel.closeDialog('#mdlg');
-      check('a linha do texto mostra o modelo e a reserva', await sees('#mod-list', /Claude Opus 5\.5[\s\S]*Anthropic[\s\S]*reserva: modelo/), await panel.text('#mod-list'));
+      check('a linha do texto mostra o modelo e a reserva', await sees('#mod-list', /Claude Opus 5\.5[\s\S]*Anthropic · busca na internet[\s\S]*reserva: modelo/), await panel.text('#mod-list'));
 
       await bot.ask('!piada', { until: /Resposta da internet/ });
       await panel.open('agora');
       check('Agora: quem respondeu e quanto custou', await sees('#card-ia', /claude-opus-5-5[\s\S]*na internet[\s\S]*US\$/), await panel.text('#card-ia'));
+      cloud.fail = (service, body) => (body.tools ? 'pedido' : null);
+      await bot.ask('!piada', { until: /Resposta da internet/ });
+      cloud.fail = null;
+      check('Agora: avisa que a busca parou', await sees('#card-ia', /na internet[\s\S]*sem busca[\s\S]*bad thing/), await panel.text('#card-ia'));
+      await panel.open('modelos');
+      check('Modelos: também', await sees('#mod-list', /sem busca na internet/), await panel.text('#mod-list'));
       await panel.open('historico');
       await panel.openDialog('#history tr[data-id]', '#dlg');
       check('Histórico: o serviço e o custo', /claude-opus-5-5 · Anthropic[\s\S]*US\$ 0,01/.test(await panel.text('#dlg-body')), await panel.text('#dlg-body'));

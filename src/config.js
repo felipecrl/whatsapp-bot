@@ -10,7 +10,7 @@ const prompts = require('./core/prompts');
 prompts.define('pesquisa', {
   label: '!Pesquisa',
   group: 'Pesquisa e resumo',
-  help: 'Responde a pergunta de quem chamou. Com serviços ligados na aba Conectores (busca na internet, tempo, voos...), a IA recebe os resultados junto da pergunta. Sem eles, ou se não trouxerem a resposta, consulta a memória três vezes e só afirma os fatos em que as três concordam.',
+  help: 'Responde a pergunta de quem chamou. Um modelo da internet busca antes de responder. Com serviços ligados na aba Conectores (busca na internet, tempo, voos...), a IA recebe os resultados junto da pergunta. Sem nada disso, consulta a memória três vezes e só afirma os fatos em que as três concordam.',
   env: 'SYSTEM_PROMPT',
   sample: 'Por que o céu é azul?',
   persona: true,
@@ -260,6 +260,7 @@ module.exports = {
     cloudModel: settings.build('AI_CLOUD_MODEL'),
     cloudLimitUsd: settings.build('AI_CLOUD_LIMIT_USD'),
     cloudGroupMessages: settings.build('AI_CLOUD_GROUP_MESSAGES'),
+    cloudSearch: settings.build('AI_CLOUD_SEARCH'),
   },
 
   // 🖥️ Painel no navegador (src/painel): o que o bot está fazendo, fila, histórico, logs e a
