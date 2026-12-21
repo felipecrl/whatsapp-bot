@@ -466,10 +466,10 @@
   .choices.two { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); margin: 0 0 4px; }
   .choice { position: relative; display: flex; gap: 11px; align-items: flex-start; padding: 12px 13px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); cursor: pointer; min-width: 0; transition: border-color .15s, box-shadow .15s; }
   .choice:hover { border-color: var(--faint); }
-  .choice input { position: absolute; opacity: 0; pointer-events: none; }
-  .choice .radio { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--card); flex: none; transition: border-width .15s; }
+  .choice input, .mp input { position: absolute; opacity: 0; pointer-events: none; }
+  .choice .radio, .mp .radio { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--line-2); background: var(--card); flex: none; transition: border-width .15s; }
   .choice:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
-  .choice:has(input:checked) .radio { border: 5px solid var(--accent); }
+  .choice:has(input:checked) .radio, .mp:has(input:checked) .radio { border: 5px solid var(--accent); }
   .choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
   .choice-main { flex: 1; min-width: 0; }
   .choice-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; overflow-wrap: anywhere; }
@@ -754,7 +754,6 @@
   /* Comandos: a lista usa as linhas de Grupos (.grp); o uso e o nome de cada um ficam na gaveta (#kdlg) */
   .grp-open .mono { font-size: 13.5px; font-weight: 600; flex: none; max-width: 100%; }
   .cmd { min-height: 58px; }
-  .cmd .grp-sub.bad { color: var(--err); }
   /* o que não cabe some aos poucos: sem sobra, o esmaecido cai na folga da direita */
   .cmd-opts { display: flex; gap: 4px; min-width: 0; overflow: hidden; padding-right: 20px; -webkit-mask-image: linear-gradient(to left, transparent, #000 20px); mask-image: linear-gradient(to left, transparent, #000 20px); }
   .cmd-opt { flex: none; font: 11.5px/18px var(--mono); padding: 0 6px; border-radius: 5px; background: var(--card-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
@@ -774,6 +773,27 @@
   .kd-name { width: 100%; font-family: var(--mono); }
   .kd-name.bad { border-color: var(--err-dot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err-dot) 18%, transparent); }
   .kd-err { margin-top: 6px; font-size: 12.5px; color: var(--err); }
+
+  /* Modelos: uma linha por tarefa (.grp); as opções de cada uma ficam na gaveta (#mdlg) */
+  .grp.mrow:nth-child(n) { border-left: 0; padding-top: 13px; padding-bottom: 13px; }
+  .grp.mrow:first-child { border-top: 0; }
+  .mrow-what { flex: 0 0 30%; min-width: 0; }
+  .mrow-now { flex: 1; min-width: 0; }
+  .mrow-now .grp-name { font-weight: 600; }
+  .mrow .pill, .mp .pill { flex: none; height: 20px; font-size: 11.5px; }
+  .grp-sub.bad { color: var(--err); }
+  .kd-note.md-note { margin: 0 0 6px; }
+  #md-list { margin-top: 8px; }
+  .mp-sec { display: flex; align-items: center; gap: 8px; padding: 20px 0 7px; border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .mp-sec .n { font-weight: 500; color: var(--faint); }
+  .mp { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .mp-sec + .mp, .mp-group:first-child > .mp:first-child { border-top: 0; }
+  .mp .radio { margin: 0; }
+  .mp b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .mp:hover .radio { border-color: var(--faint); }
+  .mp:has(input:checked) .radio { border-color: var(--accent); }
+  .mp:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .gd-msg.note { color: var(--muted); }
 
   /* Jogos */
   .game { display: grid; grid-template-columns: 36px minmax(0, 1fr) 170px auto; gap: 10px 16px; align-items: center; padding: 14px 18px; border-top: 1px solid var(--line); }
@@ -840,6 +860,9 @@
     .hero-meta b { max-width: none; }
     .live span { display: none; }
     .q-act span { display: none; }
+    .mrow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 6px 14px; }
+    .mrow-now { grid-area: 2 / 2; }
+    .mrow > .ic { grid-area: 1 / 3 / 3 / 4; }
     .qr-art { width: 100%; max-width: 280px; margin: 0 auto; }
     .viewer-foot { flex-wrap: wrap; }
   }
@@ -1118,15 +1141,13 @@
   <!-- ===== Modelos ===== -->
   <section id="view-modelos" class="stack" hidden>
     <div id="mod-error"></div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-cpu"/></svg>Modelo de cada tarefa</h2></div>
+      <div id="mod-list"></div>
+      <div class="card-foot"><span class="source" id="mod-hosts"></span></div>
+    </div>
     <div class="card">
-      <h2><svg class="ic"><use href="#i-sparkles"/></svg>IA de texto <span class="right" id="mod-ia-host"></span></h2>
-      <div class="setting">
-        <div class="setting-head"><b>Modelo</b><span class="muted small">usado por todos os comandos de IA</span></div>
-        <div class="muted small">Ao salvar com a fila da GPU vazia, o bot já carrega o novo modelo.</div>
-        <div class="choices" id="opt-AI_MODEL" role="radiogroup" aria-label="Modelo de texto"></div>
-        <div id="mod-swap"></div>
-        <div class="source muted" id="src-AI_MODEL"></div>
-      </div>
+      <h2><svg class="ic"><use href="#i-sparkles"/></svg>Ajustes da IA de texto</h2>
       <div class="option">
         <div class="text">
           <b>Temperatura</b>
@@ -1161,30 +1182,6 @@
           <div class="muted small">O bot tira a IA de texto da GPU para gerar mídia. Ligado, ele a recarrega assim que a fila esvazia, e o próximo pedido não espera o modelo subir.</div>
           <div class="source muted" id="src-AI_WARMUP_AFTER_MEDIA"></div>
         </div>
-      </div>
-    </div>
-    <div class="card">
-      <h2><svg class="ic"><use href="#i-image"/></svg>Imagem, música e vídeo <span class="right" id="mod-comfy-host"></span></h2>
-      <p class="muted small lead">O padrão de cada comando. Quem pede ainda escolhe outro na mensagem (ex.: !Meme rapido, !Musica hq, !Video hq).</p>
-      <div class="setting">
-        <div class="setting-head"><svg class="ic"><use href="#i-image"/></svg><b>Imagem</b><span class="muted small">!Meme e !Figurinha</span></div>
-        <div class="choices" id="opt-IMAGE_MODEL" role="radiogroup" aria-label="Modelo de imagem"></div>
-        <div class="source muted" id="src-IMAGE_MODEL"></div>
-      </div>
-      <div class="setting">
-        <div class="setting-head"><svg class="ic"><use href="#i-music"/></svg><b>Música</b><span class="muted small">!Musica</span></div>
-        <div class="choices" id="opt-MUSIC_MODEL" role="radiogroup" aria-label="Modelo de música"></div>
-        <div class="source muted" id="src-MUSIC_MODEL"></div>
-      </div>
-      <div class="setting">
-        <div class="setting-head"><svg class="ic"><use href="#i-video"/></svg><b>Vídeo</b><span class="muted small">!Video</span></div>
-        <div class="choices" id="opt-VIDEO_FAST_MODE" role="radiogroup" aria-label="Modo do vídeo"></div>
-        <div class="source muted" id="src-VIDEO_FAST_MODE"></div>
-      </div>
-      <div class="setting">
-        <div class="setting-head"><svg class="ic"><use href="#i-video"/></svg><b>Vídeo com foto</b><span class="muted small">!Video com foto</span></div>
-        <div class="choices" id="opt-VIDEO_PHOTO_MODEL" role="radiogroup" aria-label="Modelo de vídeo com foto"></div>
-        <div class="source muted" id="src-VIDEO_PHOTO_MODEL"></div>
       </div>
     </div>
     <div class="savebar" id="savebar-modelos" hidden>
@@ -1380,6 +1377,11 @@
   <div class="dlg-body" id="kd-body" tabindex="-1" autofocus></div>
   <div class="gd-foot" id="kd-foot"></div>
 </dialog>
+<dialog id="mdlg" class="drawer" aria-labelledby="md-title">
+  <div class="dlg-head gd"><div class="gd-head" id="md-head"></div><button class="ghost" id="md-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="md-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="md-foot"></div>
+</dialog>
 <dialog id="confirm" class="confirm" aria-labelledby="cf-title" aria-describedby="cf-text">
   <form method="dialog">
     <div class="confirm-body"><h3 id="cf-title"></h3><p id="cf-text"></p></div>
@@ -1544,7 +1546,7 @@ const PAGES = {
   logs: ['Logs', 'O terminal do bot, ao vivo.'],
   grupos: ['Grupos', 'Onde o bot responde e quais comandos cada grupo pode usar.'],
   cotas: ['Cotas e admins', 'A cota diária, quanto cada pessoa usou hoje e quem é admin.'],
-  modelos: ['Modelos', 'A IA de texto e os modelos padrão de imagem, música e vídeo.'],
+  modelos: ['Modelos', 'O modelo que o bot usa em cada tarefa e os ajustes da IA de texto.'],
   prompts: ['Prompts', 'O texto que cada comando manda para a IA. Dá para testar antes de salvar.'],
 };
 let tab = 'agora';
@@ -3034,7 +3036,8 @@ document.addEventListener('click', async (ev) => {
   } else if (t.dataset.reset) {
     const key = t.dataset.reset;
     if (!(await confirmDlg({ title: draft && key in draft.cmds ? `Voltar o nome ${cfg.commandNames.find((x) => x.key === key).value} ao do .env?` : `Voltar ${key} ao valor do .env?`, text: 'O valor salvo no painel é apagado e volta a valer o do .env (ou o padrão, se o .env não tiver).', ok: 'Voltar ao .env' }))) return;
-    if (MKEYS.includes(key)) await saveModels({ [key]: null });
+    if ($('mdlg').open) await resetModel(key);
+    else if (MKEYS.includes(key)) await saveModels({ [key]: null });
     else if (GAME_KEYS.includes(key)) await saveGames({ [key]: null });
     else if (ALERT_KEYS.includes(key)) await saveAlerts({ [key]: null });
     else if (key === 'GALERIA_DIAS') await saveGalleryDays(null);
@@ -3094,11 +3097,18 @@ window.addEventListener('beforeunload', (ev) => {
 
 // ===================== Modelos =====================
 const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL'];
-const MEDIA_KEYS = ['IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_PHOTO_MODEL'];
 const VIDEO_SPEED = [
   { value: 'true', label: 'Rápido', help: '4 passos, ~1 min a cada 5 s' },
   { value: 'false', label: 'Qualidade', help: '20 passos, ~7 min a cada 5 s' },
 ];
+// uma linha da lista por tarefa; as opções de cada uma ficam na gaveta (#mdlg)
+const MODEL_TASKS = {
+  AI_MODEL: { icon: 'sparkles', name: 'Texto', use: 'Todos os comandos de IA', title: 'Modelo de texto', note: 'Ao salvar com a fila da GPU vazia, o bot já carrega o novo modelo.' },
+  IMAGE_MODEL: { icon: 'image', name: 'Imagem', use: '!Meme e !Figurinha', title: 'Modelo de imagem', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Meme rapido.' },
+  MUSIC_MODEL: { icon: 'music', name: 'Música', use: '!Musica', title: 'Modelo de música', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Musica hq.' },
+  VIDEO_FAST_MODE: { icon: 'video', name: 'Vídeo', use: '!Video', title: 'Modo do vídeo', note: 'Usado quando quem pede não escolhe outro na mensagem, como em !Video hq.' },
+  VIDEO_PHOTO_MODEL: { icon: 'video', name: 'Vídeo com foto', use: '!Video com foto', title: 'Modelo de vídeo com foto', note: '' },
+};
 let mods = null; // o que está valendo no bot
 let mdraft = null; // o que está sendo editado
 function modelChanges() {
@@ -3116,90 +3126,183 @@ async function loadModels() {
   } catch (err) { $('mod-error').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
 }
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
-const inUse = (name, value) => (String(mods.values[name]) === String(value) ? '<span class="badge use">em uso</span>' : '');
-// opções em cartões; um valor do .env fora da lista aparece primeiro
-function choiceCards(name, list, value) {
-  const items = !value || list.some((c) => c.value === value) ? list : [{ value, label: value, help: 'valor do .env, fora da lista' }, ...list];
-  return items.map((c) => `<label class="choice"><input type="radio" name="${name}" value="${esc(c.value)}" ${c.value === value ? 'checked' : ''}><span class="radio"></span>` +
-    `<span class="choice-main"><span class="choice-title">${esc(c.label)}${inUse(name, c.value)}</span>${c.help ? `<span class="choice-sub">${esc(cap(c.help))}</span>` : ''}</span></label>`).join('');
+
+/** As opções de uma tarefa: [{ value, label, sub, bad }]. O valor em vigor aparece mesmo fora da lista. */
+function modelOptions(key) {
+  let list;
+  if (key === 'AI_MODEL') {
+    list = mods.text.models.map((m) => ({
+      value: m.id, label: m.id,
+      sub: cap([m.context && `contexto de ${Math.round(m.context / 1024)} mil tokens`, m.reasoning && 'raciocina', m.vision && 'vê imagens'].filter(Boolean).join(' · ')),
+    }));
+  } else list = (key === 'VIDEO_FAST_MODE' ? VIDEO_SPEED : mods.choices[key]).map((c) => ({ value: c.value, label: c.label, sub: cap(c.help) }));
+  const out = [mods.values[key], mdraft[key]].filter((v, i, a) => v && a.indexOf(v) === i && !list.some((o) => o.value === v));
+  const why = key !== 'AI_MODEL' ? 'Valor do .env, fora da lista' : mods.text.ok ? 'Não está no servidor de IA' : 'Não consegui ler os modelos do servidor';
+  return [...out.map((v) => ({ value: v, label: v, sub: why, bad: true })), ...list];
 }
+/** Se o modelo de texto está na GPU agora (do /api/estado). O llama-swap já o lista enquanto ele sobe. */
+function gpuPill(key, value) {
+  if (key !== 'AI_MODEL' || !lastState || !lastState.ai || !lastState.ai.ok) return '';
+  const entry = lastState.ai.loaded.find((x) => x.model === value && x.state !== 'stopped');
+  return !entry ? '' : entry.state === 'ready' ? '<span class="pill ok">na GPU</span>' : '<span class="pill run">subindo…</span>';
+}
+
 function renderModels() {
   if (!mods) return;
-  for (const k of MKEYS) $(`src-${k}`).innerHTML = sourceText(k, mods.options);
-  $('mod-ia-host').textContent = mods.text.server;
-  $('mod-comfy-host').textContent = mods.comfyServer;
+  for (const k of MKEYS) { const el = $(`src-${k}`); if (el) el.innerHTML = sourceText(k, mods.options); }
+  $('mod-hosts').textContent = `IA de texto em ${mods.text.server} · imagem, música e vídeo em ${mods.comfyServer}`;
   $('opt-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
   $('rng-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
   $('opt-AI_MAX_TOKENS').value = mdraft.AI_MAX_TOKENS;
   $('opt-AI_TIMEOUT_MS').value = String(mdraft.AI_TIMEOUT_MS).trim() === '' ? '' : Math.round(Number(mdraft.AI_TIMEOUT_MS) / 1000);
   $('opt-AI_WARMUP_AFTER_MEDIA').checked = mdraft.AI_WARMUP_AFTER_MEDIA === 'true';
-  for (const k of MEDIA_KEYS) $(`opt-${k}`).innerHTML = choiceCards(k, mods.choices[k], mdraft[k]);
-  $('opt-VIDEO_FAST_MODE').innerHTML = choiceCards('VIDEO_FAST_MODE', VIDEO_SPEED, mdraft.VIDEO_FAST_MODE);
   renderModelInfo();
   updateModelBar();
+  if ($('mdlg').open) renderModelDlg();
 }
-// os modelos de texto do servidor, com o que se sabe de cada um e se está na GPU agora (do /api/estado)
+/** As linhas "uma por tarefa", com o modelo escolhido; roda também a cada leitura do estado (a GPU muda). */
 function renderModelInfo() {
   if (!mods) return;
-  const ids = mods.text.ok ? mods.text.models.map((m) => m.id) : [];
-  const missing = [mods.values.AI_MODEL, mdraft.AI_MODEL].filter((v, i, a) => v && !ids.includes(v) && a.indexOf(v) === i);
-  const cards = missing.map((id) => ({ id, missing: true })).concat(mods.text.ok ? mods.text.models : []);
-  // o llama-swap lista o modelo já enquanto ele sobe (state "starting"); "ready" = pronto
-  const loaded = lastState && lastState.ai && lastState.ai.ok ? lastState.ai.loaded.filter((x) => x.state !== 'stopped') : null;
-  const html = cards.map((m) => {
-    const entry = loaded && loaded.find((x) => x.model === m.id);
-    const gpu = !entry ? '' : entry.state === 'ready' ? '<span class="pill ok">na GPU</span>' : '<span class="pill run">subindo…</span>';
-    const facts = [];
-    if (m.missing) facts.push(mods.text.ok ? 'não está no servidor' : 'do .env');
-    if (m.context) facts.push(`contexto de ${Math.round(m.context / 1024)} mil tokens`);
-    if (m.reasoning) facts.push('raciocina');
-    if (m.vision) facts.push('vê imagens');
-    return `<label class="choice"><input type="radio" name="AI_MODEL" value="${esc(m.id)}" ${m.id === mdraft.AI_MODEL ? 'checked' : ''}><span class="radio"></span>` +
-      `<span class="choice-main"><span class="choice-title">${esc(m.id)}</span>` +
-      `<span class="badges">${inUse('AI_MODEL', m.id)}${facts.map((f) => `<span class="badge">${esc(f)}</span>`).join('')}</span></span>${gpu}</label>`;
-  }).join('');
-  const box = $('opt-AI_MODEL');
-  const focused = box.contains(document.activeElement);
-  setHTML(box, html || '<div class="muted small">Nenhum modelo.</div>');
-  if (focused && !box.contains(document.activeElement)) { const c = box.querySelector('input:checked'); if (c) c.focus(); }
-  $('mod-swap').innerHTML = !mods.text.ok
-    ? `<div class="notice err small" style="margin:10px 0 0">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</div>`
-    : mdraft.AI_MODEL && mdraft.AI_MODEL !== mods.values.AI_MODEL
-      ? `<div class="hint">${icon('alert')}<span>Ao salvar, o bot passa a usar <b>${esc(mdraft.AI_MODEL)}</b>; ele sobe na GPU em ~10 a 30 s.</span></div>`
-      : '';
+  const changed = modelChanges();
+  const focused = document.activeElement && $('mod-list').contains(document.activeElement) ? document.activeElement.closest('[data-task]').dataset.task : '';
+  setHTML($('mod-list'), Object.entries(MODEL_TASKS).map(([key, t]) => {
+    const o = modelOptions(key).find((x) => x.value === mdraft[key]) || { label: 'Nenhum', sub: 'Escolha um modelo', bad: true };
+    return `<div class="grp mrow" data-task="${key}"><span class="kd-tile">${icon(t.icon)}</span>` +
+      `<div class="mrow-what"><button type="button" class="grp-open" data-act="open" aria-label="${esc(`${t.name}, ${o.label}, trocar`)}">${t.name}</button><div class="grp-sub">${t.use}</div></div>` +
+      `<div class="mrow-now"><div class="grp-name"><span title="${esc(o.label)}">${esc(o.label)}</span>${changed.includes(key) ? '<i title="alterado, falta salvar"></i>' : ''}${gpuPill(key, mdraft[key])}</div>` +
+      `<div class="grp-sub ${o.bad ? 'bad' : ''}">${esc(o.sub)}</div></div>${icon('right')}</div>`;
+  }).join(''));
+  if (focused) $('mod-list').querySelector(`[data-task="${focused}"] button`).focus();
+  if ($('mdlg').open) renderModelList();
 }
 function updateModelBar() {
   const n = modelChanges().length;
   $('savebar-modelos').hidden = !n;
-  $('savebar-modelos-text').textContent = `${n} opção(ões) alterada(s), ainda não salva(s)`;
+  $('savebar-modelos-text').textContent = `${plural(n, 'opção alterada', 'opções alteradas')} · falta salvar`;
   markDirty('modelos', n);
 }
+$('mod-list').addEventListener('click', (ev) => { const row = ev.target.closest('[data-task]'); if (row) openModelTask(row.dataset.task); });
 $('view-modelos').addEventListener('input', (ev) => {
   const el = ev.target;
   if (!mdraft) return;
-  const key = el.type === 'radio' ? el.name : el.id === 'rng-AI_TEMPERATURE' ? 'AI_TEMPERATURE' : el.id && el.id.startsWith('opt-') ? el.id.slice(4) : '';
+  const key = el.id === 'rng-AI_TEMPERATURE' ? 'AI_TEMPERATURE' : el.id && el.id.startsWith('opt-') ? el.id.slice(4) : '';
   if (!MKEYS.includes(key)) return;
   if (key === 'AI_TIMEOUT_MS') mdraft[key] = el.value.trim() === '' ? '' : String(Math.round(Number(el.value) * 1000)); // a tela mostra segundos
   else mdraft[key] = el.type === 'checkbox' ? String(el.checked) : el.value;
   if (key === 'AI_TEMPERATURE') $(el.type === 'range' ? 'opt-AI_TEMPERATURE' : 'rng-AI_TEMPERATURE').value = el.value;
-  renderModelInfo(); updateModelBar();
+  updateModelBar();
 });
-async function saveModels(changes) {
+const modelFail = (why) => toast(`Não salvei: ${why}`, true);
+async function saveModels(changes, onFail = modelFail) {
   try {
     const m = await api('/api/config', { changes, view: 'modelos' });
     mods = m; mdraft = { ...m.values };
     renderModels();
     toast(m.preloading ? `Salvo. Carregando ${m.values.AI_MODEL} na GPU…` : 'Salvo. Já está valendo no bot.');
     if (m.preloading) setTimeout(() => { if (tab === 'modelos') loadState().then(renderModelInfo); }, 1500);
-  } catch (err) { toast(`Não salvei: ${err.message}`, true); }
+    return true;
+  } catch (err) { onFail(err.message); return false; }
 }
-$('m-save').addEventListener('click', () => {
+async function saveModelDraft(onFail) {
   const changes = {};
   for (const k of modelChanges()) changes[k] = String(mdraft[k]).trim();
-  if (changes.AI_MODEL === '') return toast('Escolha um modelo de texto.', true);
-  if (Object.keys(changes).length) saveModels(changes);
-});
+  return Object.keys(changes).length ? saveModels(changes, onFail) : true;
+}
+$('m-save').addEventListener('click', () => saveModelDraft());
 $('m-discard').addEventListener('click', () => { mdraft = { ...mods.values }; renderModels(); });
+
+// --- gaveta de uma tarefa: escolher o modelo. Com muitos, tem busca e a lista vem por família
+const MODELS_FLAT = 8; // até aqui, a lista vem direta: sem busca e sem famílias
+const NOT_CHAT = /embed|rerank|whisper|(^|[-_./:])(tts|stt|bge|clip|mmproj)([-_./:\d]|$)/i;
+let md = null; // { key, pins: em uso e escolhido quando a gaveta abriu, msg, err }
+const modelPins = (key) => [mods.values[key], mdraft[key]].filter((v, i, a) => v && a.indexOf(v) === i);
+function openModelTask(key) {
+  md = { key, pins: modelPins(key), msg: '', err: false };
+  renderModelDlg();
+  $('mdlg').showModal();
+  $('md-body').scrollTop = 0;
+  if (key === 'AI_MODEL') loadModels(); // um modelo recém-instalado no servidor já aparece
+}
+/** [título, opções] de cada parte da lista: o modelo atual, depois as famílias (qwen, llama…) em ordem. */
+function modelGroups(key) {
+  const list = modelOptions(key);
+  if (list.length <= MODELS_FLAT) return [['', list]];
+  const groups = new Map(), byName = (a, b) => a.localeCompare(b, 'pt-BR', { numeric: true });
+  const rest = list.filter((o) => !md.pins.includes(o.value)).sort((a, b) => byName(a.label, b.label));
+  const family = (o) => (NOT_CHAT.test(o.label) ? '~' : ((/^[a-z]+/i.exec(o.label.split('/').pop()) || [''])[0]).toLowerCase());
+  for (const o of rest) { const f = family(o); groups.set(f, [...(groups.get(f) || []), o]); }
+  const notChat = groups.get('~') || [];
+  groups.delete('~');
+  const big = [...groups].filter(([f, items]) => f && items.length > 1).sort((a, b) => byName(a[0], b[0]));
+  const alone = [...groups].filter(([f, items]) => !f || items.length === 1).flatMap(([, items]) => items).sort((a, b) => byName(a.label, b.label));
+  return [[md.pins.length > 1 ? 'Atual e escolhido' : 'Atual', list.filter((o) => md.pins.includes(o.value))], ...big.map(([f, items]) => [/^[^aeiouy]{2,4}$/.test(f) ? f.toUpperCase() : cap(f), items]), // gpt → GPT, gemma → Gemma
+   
+    [big.length ? 'Outros' : 'Modelos', alone], ['Pelo nome, não são de conversa', notChat]].filter(([, items]) => items.length);
+}
+function renderModelDlg() {
+  const t = MODEL_TASKS[md.key], many = modelOptions(md.key).length > MODELS_FLAT;
+  const where = md.key === 'AI_MODEL' ? mods.text.server : mods.comfyServer;
+  setHTML($('md-head'), `<span class="kd-tile">${icon(t.icon)}</span><div class="grp-main"><div class="dlg-title" id="md-title">${t.title}</div><div class="grp-sub">${esc(`${t.use} · ${where}`)}</div></div>`);
+  const q = $('md-q') ? $('md-q').value : '', typing = !!$('md-q') && document.activeElement === $('md-q');
+  $('md-body').innerHTML = (t.note ? `<p class="kd-note md-note">${t.note}</p>` : '') + `<div class="source muted">${sourceText(md.key, mods.options)}</div>` +
+    (md.key === 'AI_MODEL' && !mods.text.ok ? `<div class="notice err small" style="margin:12px 0 0">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</div>` : '') +
+    (many ? `<div class="gd-tools"><label class="search">${icon('search')}<input type="search" id="md-q" placeholder="Buscar entre ${num(modelOptions(md.key).length)} modelos" aria-label="Buscar modelo"></label></div>` : '') +
+    `<div id="md-list" role="radiogroup" aria-label="${t.title}"></div><div class="empty" id="md-none" hidden>Nenhum modelo com esse nome.</div>`;
+  if (many) { $('md-q').value = q; if (typing) $('md-q').focus(); }
+  renderModelList();
+}
+function renderModelList() {
+  const box = $('md-list'), focused = box.contains(document.activeElement);
+  setHTML(box, modelGroups(md.key).map(([title, items]) => `<div class="mp-group">${title ? `<div class="mp-sec">${esc(title)}<span class="n">${num(items.length)}</span></div>` : ''}` +
+    items.map((o) => `<label class="mp" data-find="${esc(fold(`${o.label} ${o.sub}`))}"><input type="radio" name="md-pick" value="${esc(o.value)}"><span class="radio"></span>` +
+      `<span class="grp-main"><b>${esc(o.label)}</b>${o.sub ? `<span class="grp-sub ${o.bad ? 'bad' : ''}">${esc(o.sub)}</span>` : ''}</span>` +
+      `${String(mods.values[md.key]) === String(o.value) ? '<span class="badge use">em uso</span>' : ''}${gpuPill(md.key, o.value)}</label>`).join('') + `</div>`).join(''));
+  for (const x of box.querySelectorAll('input')) x.checked = x.value === mdraft[md.key];
+  if (focused && !box.contains(document.activeElement)) { const c = box.querySelector('input:checked'); if (c) c.focus({ preventScroll: true }); }
+  syncModelDlg();
+}
+/** Busca e rodapé, sem redesenhar a lista. Cada palavra da busca pode estar em qualquer parte do nome. */
+function syncModelDlg() {
+  const words = $('md-q') ? fold($('md-q').value).split(/\s+/).filter(Boolean) : [];
+  let found = 0;
+  for (const g of $('md-list').querySelectorAll('.mp-group')) {
+    let here = 0;
+    for (const el of g.querySelectorAll('.mp')) { el.hidden = !words.every((w) => el.dataset.find.includes(w)); here += !el.hidden; }
+    g.hidden = !here; found += here;
+    const n = g.querySelector('.n'); if (n) n.textContent = num(here);
+  }
+  $('md-none').hidden = !!found;
+  const swap = md.key === 'AI_MODEL' && mdraft.AI_MODEL !== mods.values.AI_MODEL;
+  const msg = md.msg ? `<div class="gd-msg ${md.err ? 'err' : ''}" role="status">${esc(md.msg)}</div>`
+    : swap ? `<div class="gd-msg note">Ao salvar, o bot passa a usar <b>${esc(mdraft.AI_MODEL)}</b>, que leva uns 10 a 30 s para subir na GPU.</div>` : '';
+  setHTML($('md-foot'), `${msg}<span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="button" class="primary" data-act="save" ${modelChanges().length ? '' : 'disabled'}>Salvar</button>`);
+}
+// o aviso da página fica atrás da gaveta: aqui, o resultado aparece no rodapé dela
+function modelMsg(text, err = false) { md.msg = text; md.err = err; $('md-foot')._html = null; syncModelDlg(); }
+async function resetModel(key) {
+  if (!(await saveModels({ [key]: null }, (why) => modelMsg(`Não mudei: ${why}`, true)))) return;
+  md.pins = modelPins(key);
+  renderModelDlg();
+  modelMsg('Voltou ao valor do .env. Já está valendo no bot.');
+}
+$('md-body').addEventListener('input', (ev) => {
+  if (ev.target.id === 'md-q') return syncModelDlg();
+  if (ev.target.name !== 'md-pick') return;
+  mdraft[md.key] = ev.target.value; md.msg = '';
+  renderModelInfo(); updateModelBar();
+});
+$('mdlg').addEventListener('click', async (ev) => {
+  if (ev.target === $('mdlg')) return $('mdlg').close();
+  const b = ev.target.closest('button[data-act]'); if (!b) return;
+  if (b.dataset.act === 'close') return $('mdlg').close();
+  b.disabled = true;
+  if (await saveModelDraft((why) => modelMsg(`Não salvei: ${why}`, true))) $('mdlg').close();
+});
+$('md-close').addEventListener('click', () => $('mdlg').close());
+$('mdlg').addEventListener('close', () => { // o foco volta para a tarefa na lista (que foi redesenhada)
+  const el = md && $('mod-list').querySelector(`[data-task="${md.key}"] button`);
+  if (el) el.focus({ preventScroll: true });
+});
 
 // ===================== Prompts =====================
 const PR_GROUPS = ['Pesquisa e resumo', 'Zoeira', 'Utilidades', 'Jogos', 'Mídia'];
