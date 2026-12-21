@@ -2,6 +2,7 @@
 /** Aba Prompts: a persona, a tarefa de cada comando e o teste antes de salvar. */
 const ai = require('../../services/ai');
 const { answerQuestion } = require('../../services/pesquisa');
+const aiServices = require('../../core/aiServices');
 const config = require('../../config');
 const prompts = require('../../core/prompts');
 const queue = require('../../core/queue');
@@ -9,7 +10,9 @@ const tasks = require('../../core/tasks');
 const { refuse, refusing } = require('../http');
 const { textModels } = require('./modelos');
 
-const buildPrompts = () => ({ prompts: prompts.list(), maxLength: prompts.MAX_LENGTH, model: config.ai.model });
+// o modelo que responde o grupo: o da internet, se houver um escolhido, ou o local
+const botModel = () => config.ai.cloudModel || config.ai.model;
+const buildPrompts = () => ({ prompts: prompts.list(), maxLength: prompts.MAX_LENGTH, model: botModel() });
 
 /** Salva o texto de um prompt; `text: null` volta ao padrão. */
 function savePrompt({ key, text }) {
@@ -19,7 +22,7 @@ function savePrompt({ key, text }) {
   console.log(`✍️  Painel: prompt ${def.label} ${result === 'alterado' ? `alterado (${text.trim().length} caracteres)` : back}`);
 }
 
-// ===== Teste de prompt (pela fila da GPU, como tarefa interna: não gasta a cota de ninguém) =====
+// ===== Teste de prompt (tarefa interna: não gasta a cota de ninguém; com um modelo local, entra na fila da GPU) =====
 const promptTests = new Map(); // id → teste
 let testSeq = 0;
 const MAX_SAMPLE = 6000;
@@ -50,7 +53,17 @@ function testView(t) {
   };
 }
 
-async function startPromptTest(body, models) {
+/** O modelo do teste, como o ai.askAI entende: o nome de um local ou { service, model } de um da internet. */
+async function testModel(name) {
+  const list = await textModels();
+  if (list.models.some((m) => m.id === name)) return name;
+  const target = aiServices.parse(name);
+  if (target && aiServices.connected(target.service)) return target;
+  if (!list.ok) throw new Error(`servidor de IA fora do ar (${list.error})`);
+  throw new Error(`o modelo "${name}" não existe no servidor de IA`);
+}
+
+async function startPromptTest(body) {
   const key = String(body.key || '');
   const def = prompts.check(key, body.text);
   // a persona sozinha não é uma tarefa: o teste dela usa o prompt de um comando
@@ -60,9 +73,9 @@ async function startPromptTest(body, models) {
   const sample = String(body.sample || '').trim();
   if (!sample) throw new Error('escreva a mensagem de exemplo do teste');
   if (sample.length > MAX_SAMPLE) throw new Error(`a mensagem de exemplo passou de ${MAX_SAMPLE} caracteres`);
-  const model = String(body.model || config.ai.model || '').trim();
+  const model = String(body.model || botModel() || '').trim();
   if (!model) throw new Error('escolha um modelo para o teste');
-  if (!models.includes(model)) throw new Error(`o modelo "${model}" não existe no servidor de IA`);
+  const target = await testModel(model);
   if ([...promptTests.values()].some((t) => t.state === 'fila' || t.state === 'rodando')) {
     throw refuse(409, 'já tem um teste na fila; espere ele terminar');
   }
@@ -72,18 +85,18 @@ async function startPromptTest(body, models) {
 
   const systemPrompt = prompts.system(task.key, isPersona ? { persona: body.text } : { task: body.text });
   const label = isPersona ? `${def.label} no ${task.label}` : def.label;
-  const other = model !== config.ai.model ? ` com ${model}` : '';
+  const other = model !== botModel() ? ` com ${model}` : '';
   console.log(`🧪 Painel: testando o prompt: ${label}${other}`);
   tasks
     .track({ command: 'teste de prompt', args: `${label}${other}`, user: 'painel', system: true }, () => {
       test.recId = tasks.current().id;
-      return queue.enqueue(() => {
+      return queue.enqueueText(() => {
         test.state = 'rodando';
         test.startedAt = Date.now();
         // o !Pesquisa tem um caminho próprio (busca na internet ou conferência da memória): o teste segue o mesmo
-        if (task.key === 'pesquisa') return answerQuestion(sample, { systemPrompt, model });
-        return ai.askAI(sample, { ...task.ask, systemPrompt, model });
-      });
+        if (task.key === 'pesquisa') return answerQuestion(sample, { systemPrompt, model: target });
+        return ai.askAI(sample, { ...task.ask, systemPrompt, model: target });
+      }, { model: target });
     })
     .then(
       (answer) => {
@@ -112,9 +125,7 @@ const routes = {
     return buildPrompts();
   },
   async 'POST /api/prompts/testar'({ body }) {
-    const list = await textModels();
-    if (!list.ok) throw refuse(400, `servidor de IA fora do ar (${list.error})`);
-    return refusing(async () => ({ test: testView(await startPromptTest(body, list.models.map((m) => m.id))) }));
+    return refusing(async () => ({ test: testView(await startPromptTest(body)) }));
   },
   'GET /api/prompts/teste'({ query }) {
     const test = promptTests.get(Number(query.get('id')));

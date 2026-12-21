@@ -12,7 +12,7 @@ addTab('prompts', {
 
 const PR_GROUPS = ['Jeito do bot', 'Pesquisa e resumo', 'Zoeira', 'Utilidades', 'Jogos', 'Mídia'];
 let prList = null, prSel = null, prMax = 20000, prBotModel = '';
-let prModels = null; // modelos do servidor, para o teste
+let prModels = null; // o /api/modelos, para escolher o modelo do teste
 const prDraft = {}; // chave → texto editado e ainda não salvo
 const prSample = {}; // chave → mensagem de exemplo editada
 let prTest = null; // o último teste (um por vez)
@@ -27,7 +27,7 @@ async function loadPrompts() {
   try {
     const [d, m] = await Promise.all([api('/api/prompts'), api('/api/modelos').catch(() => null)]);
     applyPrompts(d);
-    if (m) prModels = m.text;
+    if (m) prModels = m;
     $('pr-error').innerHTML = '';
     if (!prSel || !prOf(prSel)) prSel = prList[0] && prList[0].key;
     renderPromptList(); renderPromptEditor();
@@ -72,6 +72,16 @@ function prPersonaHTML(p) {
     : `<p class="muted small" style="margin:0 0 12px">Comando técnico: a persona do bot não entra aqui.</p>`;
 }
 
+/** As opções de modelo do teste: os do servidor e, por serviço, os da internet. */
+function prModelOptions() {
+  const opt = (id, label) => `<option value="${esc(id)}" ${id === prBotModel ? 'selected' : ''}>${esc(label)}${id === prBotModel ? ' · o do bot' : ''}</option>`;
+  const local = prModels && prModels.text.ok ? prModels.text.models.map((m) => m.id) : [];
+  const cloud = (prModels && prModels.cloud ? prModels.cloud.services : []).filter((s) => s.models.length);
+  const known = local.includes(prBotModel) || cloud.some((s) => s.models.some((m) => `${s.id}/${m.id}` === prBotModel));
+  return (known || !prBotModel ? '' : opt(prBotModel, prBotModel)) + local.map((id) => opt(id, id)).join('') +
+    cloud.map((s) => `<optgroup label="${esc(s.name)}">${s.models.map((m) => opt(`${s.id}/${m.id}`, m.name)).join('')}</optgroup>`).join('');
+}
+
 function renderPromptEditor() {
   const p = prOf(prSel);
   if (!p) { $('pr-editor').innerHTML = '<div class="card empty">Nenhum prompt.</div>'; return; }
@@ -79,7 +89,6 @@ function renderPromptEditor() {
   const fields = p.json ? p.json.map((f) => `<span class="mono">"${esc(f)}"</span>`).join(', ') : '';
   const persona = prIsPersona(p);
   const tested = persona ? prOf(prPersonaCmd) || p : p; // de quem é a mensagem de exemplo
-  const models = prModels && prModels.ok ? prModels.models.map((m) => m.id) : (prBotModel ? [prBotModel] : []);
   $('pr-editor').innerHTML =
     `<div class="card flush">` +
     `<div class="card-head"><h2>${icon('prompt')}${esc(p.label)}</h2><span class="right">${prSourcePill(p)}</span></div>` +
@@ -101,14 +110,14 @@ function renderPromptEditor() {
     `</div>` +
     `</div>` +
     `<div class="card flush">` +
-    `<div class="card-head"><h2>${icon('flask')}Testar</h2><span class="right">entra na fila da GPU · não gasta a cota de ninguém</span></div>` +
+    `<div class="card-head"><h2>${icon('flask')}Testar</h2><span class="right">não gasta a cota de ninguém</span></div>` +
     `<div class="card-body">` +
     `<p class="muted small" style="margin:0 0 10px">${persona ? 'Manda a persona acima, mesmo sem salvar, junto com a tarefa de um comando.' : 'Manda o texto acima, mesmo sem salvar, com a mensagem de exemplo abaixo, no formato que o comando usa.'}</p>` +
     `<div class="composer"><textarea id="pr-sample" rows="3" aria-label="Mensagem de exemplo"></textarea>` +
     `<div class="composer-bar">` +
     (persona ? `<span>Comando</span><select id="pr-command" aria-label="Comando do teste">${prList.filter((x) => x.persona).map((x) => `<option value="${esc(x.key)}" ${x.key === prPersonaCmd ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>` : '') +
     `<span>Modelo</span>` +
-    `<select id="pr-model" aria-label="Modelo do teste">${models.map((id) => `<option value="${esc(id)}" ${id === prBotModel ? 'selected' : ''}>${esc(id)}${id === prBotModel ? ' · o do bot' : ''}</option>`).join('')}</select>` +
+    `<select id="pr-model" aria-label="Modelo do teste">${prModelOptions()}</select>` +
     `<button class="primary" id="pr-test"></button></div></div>` +
     `<div id="pr-result"></div>` +
     `</div></div>`;

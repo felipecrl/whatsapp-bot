@@ -255,6 +255,11 @@ module.exports = {
     // Depois de imagem/vídeo/música, recarrega a IA de texto com a fila vazia,
     // para o próximo pedido não esperar o modelo subir do zero
     warmAfterMedia: settings.build('AI_WARMUP_AFTER_MEDIA'),
+    // Modelo de um serviço da internet ("anthropic/claude-opus-5-5"), conectado no painel. Com ele, a
+    // IA local vira a reserva: responde quando o serviço falha, recusa ou chega no limite do mês
+    cloudModel: settings.build('AI_CLOUD_MODEL'),
+    cloudLimitUsd: settings.build('AI_CLOUD_LIMIT_USD'),
+    cloudGroupMessages: settings.build('AI_CLOUD_GROUP_MESSAGES'),
   },
 
   // 🖥️ Painel no navegador (src/painel): o que o bot está fazendo, fila, histórico, logs e a

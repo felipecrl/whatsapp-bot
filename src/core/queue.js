@@ -69,10 +69,37 @@ function enqueue(task, meta = null) {
   return run;
 }
 
+// ===== Pedidos de texto =====
+const MAX_OUTSIDE = 3; // ao mesmo tempo, fora da fila
+let outside = 0;
+const nextOutside = [];
+
+/** Roda sem ocupar a fila: quem responde é um serviço da internet. Se a reserva local for usada, só ela entra na fila. */
+async function runOutside(task) {
+  if (outside >= MAX_OUTSIDE) await new Promise((resolve) => nextOutside.push(resolve));
+  else outside++;
+  const rec = tasks.current();
+  try {
+    const result = await ai.outsideQueue(enqueue, task);
+    tasks.noteResult(rec, { result });
+    return result;
+  } catch (error) {
+    tasks.noteResult(rec, { error });
+    throw error;
+  } finally {
+    const next = nextOutside.shift();
+    if (next) next(); // passa a vaga
+    else outside--;
+  }
+}
+
+/** Um comando só de texto: usa a fila da GPU quando quem responde é a IA local. options: as mesmas do ai.cloudFor. */
+const enqueueText = (task, options = {}) => (ai.cloudFor(options) ? runOutside(task) : enqueue(task));
+
 /** Cancela pelo painel um pedido que ainda espera a vez na fila da GPU. */
 function cancel(recId) {
   const job = waiting.get(Number(recId));
   return job ? job.cancel() : false;
 }
 
-module.exports = { enqueue, cancel };
+module.exports = { enqueue, enqueueText, cancel };

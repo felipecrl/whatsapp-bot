@@ -151,10 +151,10 @@ function interrupt(rec, note) {
   if (rec && rec.state === 'running') rec.outcome = { state: 'interrupted', note: String(note).slice(0, 200) };
 }
 
-/** Anota a última chamada de IA do pedido (modelo, tokens, velocidade). */
+/** Anota a última chamada de IA do pedido (modelo, tokens, velocidade). O custo é a soma de todas. */
 function aiCall(info) {
   const rec = running();
-  if (rec) rec.ai = info;
+  if (rec) rec.ai = { ...info, cost: ((rec.ai && rec.ai.cost) || 0) + (info.cost || 0) };
 }
 
 /** Linha de log escrita dentro de um pedido (o index.js chama a cada console.*). */
@@ -187,15 +187,18 @@ function gpuStarted({ rec }) {
   if (rec.gpu) rec.gpu.startedAt = Date.now();
 }
 
-/** A tarefa da GPU acabou. Os comandos devolvem null quando falham (já avisaram o grupo). */
+/** Como a tarefa de um pedido terminou. Os comandos devolvem null quando falham (já avisaram o grupo). */
+function noteResult(rec, { result, error }) {
+  if (!rec || rec.outcome) return;
+  if (error) rec.outcome = { state: 'failed', note: String(error.message || error).slice(0, 200) };
+  else if (result === null) rec.outcome = { state: 'failed', note: '' }; // o motivo sai do último erro no log (finish)
+}
+
+/** A tarefa da GPU acabou. */
 function gpuEnded({ rec, own }, { result, error }) {
   if (rec.gpu) rec.gpu.endedAt = Date.now();
   if (rec.stage) rec.stage = null;
-  if (error) {
-    if (!rec.outcome) rec.outcome = { state: 'failed', note: String(error.message || error).slice(0, 200) };
-  } else if (result === null && !rec.outcome) {
-    rec.outcome = { state: 'failed', note: '' }; // o motivo sai do último erro no log (finish)
-  }
+  noteResult(rec, { result, error });
   if (own) finish(rec);
   else scheduleSave();
 }
@@ -267,6 +270,7 @@ module.exports = {
   gpuQueued,
   gpuStarted,
   gpuEnded,
+  noteResult,
   runInRecord,
   queueSnapshot,
   activeOutsideGpu,

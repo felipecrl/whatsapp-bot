@@ -10,8 +10,8 @@
  * - sem senha, só aceita os nomes localhost/127.0.0.1 no cabeçalho Host (contra DNS rebinding);
  * - mudanças só por POST com JSON e o cabeçalho X-Painel: um site aberto no navegador não
  *   consegue enviar isso sem permissão de CORS, que o painel nunca dá;
- * - a chave da IA, as dos conectores e a senha do painel nunca saem por aqui (a de um conector
- *   entra pelo painel, mas depois só dá para trocar ou apagar).
+ * - a chave da IA, as dos conectores e a senha do painel nunca saem por aqui (a de um conector ou de um
+ *   serviço de IA entra pelo painel, mas depois só dá para trocar ou apagar).
  */
 const http = require('http');
 const os = require('os');
@@ -23,7 +23,7 @@ const login = require('./login');
 const { whatsapp } = require('./names');
 const { pageFile } = require('./page');
 
-const SUBJECTS = ['agora', 'avisos', 'conectores', 'config', 'controle', 'galeria', 'jogos', 'modelos', 'prompts'];
+const SUBJECTS = ['agora', 'avisos', 'conectores', 'config', 'controle', 'galeria', 'ia', 'jogos', 'modelos', 'prompts'];
 
 /**
  * 'MÉTODO /caminho' → função. Ela recebe { req, res, query, body } e devolve o que vai para a página

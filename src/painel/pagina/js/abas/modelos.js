@@ -1,5 +1,5 @@
 /** Aba Modelos: o modelo e os ajustes de cada tarefa. */
-import { $, cap, esc, fold, icon, num, plural, setHTML } from '../base.js';
+import { $, cap, esc, fold, icon, num, plural, setHTML, usd } from '../base.js';
 import { addTab, markDirty, tab } from '../menu.js';
 import { toast } from '../pecas.js';
 import { api } from '../api.js';
@@ -22,7 +22,8 @@ const TASK_OPTS = {
   VIDEO_DURATION_SEC: { task: 'VIDEO_FAST_MODE', name: 'Duração em segundos', help: 'Vale também para o vídeo com foto. Acima de 5 s são dois trechos emendados, e demora mais.', row: (label) => `${label} s` },
 };
 
-const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL', ...Object.keys(TASK_OPTS)];
+const CLOUD_KEYS = ['AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES'];
+const MKEYS = ['AI_MODEL', ...CLOUD_KEYS, 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL', ...Object.keys(TASK_OPTS)];
 const VIDEO_SPEED = [
   { value: 'true', label: 'Rápido', help: '4 passos, ~1 min a cada 5 s' },
   { value: 'false', label: 'Qualidade', help: '20 passos, ~7 min a cada 5 s' },
@@ -46,6 +47,30 @@ function modelChanges() {
 /** O bot que está rodando pode ser mais antigo que esta página: o que ele não conhece não aparece. */
 const hasOpt = (key) => mods.values[key] !== undefined;
 const taskOpts = (task) => Object.keys(TASK_OPTS).filter((k) => TASK_OPTS[k].task === task && hasOpt(k));
+
+// O modelo de texto pode ser do servidor de casa (AI_MODEL) ou de um serviço da internet (AI_CLOUD_MODEL =
+// "serviço/modelo"; com ele, o de casa vira a reserva). Na lista de escolha, os da internet levam este começo.
+const CLOUD = 'internet:';
+const services = () => (mods.cloud ? mods.cloud.services : []);
+/** O modelo de uma tarefa em `from` (mods.values ou mdraft). */
+const pickOf = (key, from) => (key === 'AI_MODEL' && from.AI_CLOUD_MODEL ? CLOUD + from.AI_CLOUD_MODEL : String(from[key]));
+function setPick(key, value) {
+  if (key !== 'AI_MODEL' || !hasOpt('AI_CLOUD_MODEL')) { mdraft[key] = value; return; }
+  const cloud = value.startsWith(CLOUD);
+  mdraft.AI_CLOUD_MODEL = cloud ? value.slice(CLOUD.length) : '';
+  mdraft.AI_MODEL = cloud ? mods.values.AI_MODEL : value;
+}
+
+/** Quanto custam 100 respostas comuns do bot: cada uma, uns 1.200 tokens de pedido e 1.000 de resposta. price: por milhão. */
+function priceText(price) {
+  if (!price) return 'preço não informado';
+  return price[0] || price[1] ? `${usd((1200 * price[0] + 1000 * price[1]) / 1e4)} a cada 100 respostas` : 'sem custo';
+}
+
+const cloudOptions = () => services().flatMap((s) => s.models.map((m) => ({
+  value: `${CLOUD}${s.id}/${m.id}`, label: m.name, service: s.name, find: m.id,
+  sub: cap(priceText(m.price)), title: m.price ? `${m.id} · por milhão de tokens: ${usd(m.price[0])} o pedido, ${usd(m.price[1])} a resposta` : m.id,
+})));
 /** As escolhas de um ajuste. Um valor do .env fora da lista também aparece: "16:9 (Widescreen)" → 16:9 */
 function optChoices(key) {
   const list = mods.choices[key], v = mods.values[key];
@@ -72,10 +97,11 @@ function modelOptions(key) {
       value: m.id, label: m.id,
       sub: cap([m.context && `contexto de ${Math.round(m.context / 1024)} mil tokens`, m.reasoning && 'raciocina', m.vision && 'vê imagens'].filter(Boolean).join(' · ')),
     }));
+    list.push(...cloudOptions());
   } else list = (key === 'VIDEO_FAST_MODE' ? VIDEO_SPEED : mods.choices[key]).map((c) => ({ value: c.value, label: c.label, sub: cap(c.help) }));
-  const out = [mods.values[key], mdraft[key]].filter((v, i, a) => v && a.indexOf(v) === i && !list.some((o) => o.value === v));
-  const why = key !== 'AI_MODEL' ? 'Valor do .env, fora da lista' : mods.text.ok ? 'Não está no servidor de IA' : 'Não consegui ler os modelos do servidor';
-  return [...out.map((v) => ({ value: v, label: v, sub: why, bad: true })), ...list];
+  const out = modelPins(key).filter((v) => !list.some((o) => o.value === v));
+  const why = (v) => (key !== 'AI_MODEL' ? 'Valor do .env, fora da lista' : v.startsWith(CLOUD) ? 'Não está na lista do serviço' : mods.text.ok ? 'Não está no servidor de IA' : 'Não consegui ler os modelos do servidor');
+  return [...out.map((v) => ({ value: v, label: v.startsWith(CLOUD) ? v.slice(CLOUD.length) : v, sub: why(v), bad: true })), ...list];
 }
 
 /** Se o modelo de texto está na GPU agora (do /api/estado). O llama-swap já o lista enquanto ele sobe. */
@@ -96,9 +122,17 @@ function renderModels() {
   $('opt-AI_MAX_TOKENS').value = mdraft.AI_MAX_TOKENS;
   $('opt-AI_TIMEOUT_MS').value = String(mdraft.AI_TIMEOUT_MS).trim() === '' ? '' : Math.round(Number(mdraft.AI_TIMEOUT_MS) / 1000);
   $('opt-AI_WARMUP_AFTER_MEDIA').checked = mdraft.AI_WARMUP_AFTER_MEDIA === 'true';
+  $('mod-local-note').hidden = !mods.values.AI_CLOUD_MODEL;
   renderModelInfo();
   updateModelBar();
   if ($('mdlg').open) renderModelDlg();
+}
+
+/** Com um modelo da internet em uso, a linha do texto diz de onde ele é, a reserva e se ele parou. */
+function cloudSub(o) {
+  const st = mods.cloud.status;
+  if (mdraft.AI_CLOUD_MODEL === mods.values.AI_CLOUD_MODEL && st && !st.ready) return { bad: true, sub: `Parado: ${st.why}. A IA local está respondendo` };
+  return { bad: o.bad, sub: [o.service, o.sub, `reserva: ${mdraft.AI_MODEL || 'nenhuma'}`].filter(Boolean).join(' · ') };
 }
 
 /** As linhas "uma por tarefa", com o modelo escolhido; roda também a cada leitura do estado (a GPU muda). */
@@ -107,11 +141,13 @@ function renderModelInfo() {
   const changed = modelChanges();
   const focused = document.activeElement && $('mod-list').contains(document.activeElement) ? document.activeElement.closest('[data-task]').dataset.task : '';
   setHTML($('mod-list'), Object.entries(MODEL_TASKS).map(([key, t]) => {
-    const o = modelOptions(key).find((x) => x.value === mdraft[key]) || { label: 'Nenhum', sub: 'Escolha um modelo', bad: true };
+    const value = pickOf(key, mdraft), cloud = value.startsWith(CLOUD);
+    const found = modelOptions(key).find((x) => x.value === value) || { label: 'Nenhum', sub: 'Escolha um modelo', bad: true };
+    const o = cloud ? { ...found, ...cloudSub(found) } : found;
     const opts = taskOpts(key), sub = [o.sub, ...opts.map(optRow)].filter(Boolean).join(' · ');
     return `<div class="grp mrow" data-task="${key}"><span class="kd-tile">${icon(t.icon)}</span>` +
       `<div class="mrow-what"><button type="button" class="grp-open" data-act="open" aria-label="${esc(`${t.name}, ${o.label}, trocar`)}">${t.name}</button><div class="grp-sub">${t.use}</div></div>` +
-      `<div class="mrow-now"><div class="grp-name"><span title="${esc(o.label)}">${esc(o.label)}</span>${[key, ...opts].some((k) => changed.includes(k)) ? '<i title="alterado, falta salvar"></i>' : ''}${gpuPill(key, mdraft[key])}</div>` +
+      `<div class="mrow-now"><div class="grp-name"><span title="${esc(o.label)}">${esc(o.label)}</span>${[key, ...opts, ...(key === 'AI_MODEL' ? CLOUD_KEYS : [])].some((k) => changed.includes(k)) ? '<i title="alterado, falta salvar"></i>' : ''}${cloud ? '<span class="pill">internet</span>' : gpuPill(key, value)}</div>` +
       `<div class="grp-sub ${o.bad ? 'bad' : ''}" title="${esc(sub)}">${esc(sub)}</div></div>${icon('right')}</div>`;
   }).join(''));
   if (focused) $('mod-list').querySelector(`[data-task="${focused}"] button`).focus();
@@ -163,10 +199,11 @@ $('m-discard').addEventListener('click', () => { mdraft = { ...mods.values }; re
 // --- gaveta de uma tarefa: escolher o modelo. Com muitos, tem busca e a lista vem por família
 const MODELS_FLAT = 8; // até aqui, a lista vem direta: sem busca e sem famílias
 const NOT_CHAT = /embed|rerank|whisper|(^|[-_./:])(tts|stt|bge|clip|mmproj)([-_./:\d]|$)/i;
-let md = null; // { key, pins: em uso e escolhido quando a gaveta abriu, msg, err }
-const modelPins = (key) => [mods.values[key], mdraft[key]].filter((v, i, a) => v && a.indexOf(v) === i);
+const MANY = 6; // de cada serviço da internet, quantos aparecem antes do "ver todos"
+let md = null; // { key, pins: em uso e escolhido quando a gaveta abriu, all: serviços com a lista inteira aberta, msg, err }
+const modelPins = (key) => [pickOf(key, mods.values), pickOf(key, mdraft)].filter((v, i, a) => v && a.indexOf(v) === i);
 function openModelTask(key) {
-  md = { key, pins: modelPins(key), msg: '', err: false };
+  md = { key, pins: modelPins(key), all: new Set(), msg: '', err: false };
   renderModelDlg();
   $('mdlg').showModal();
   $('md-body').scrollTop = 0;
@@ -178,28 +215,57 @@ function modelGroups(key) {
   const list = modelOptions(key);
   if (list.length <= MODELS_FLAT) return [['', list]];
   const groups = new Map(), byName = (a, b) => a.localeCompare(b, 'pt-BR', { numeric: true });
-  const rest = list.filter((o) => !md.pins.includes(o.value)).sort((a, b) => byName(a.label, b.label));
+  const rest = list.filter((o) => !md.pins.includes(o.value) && !o.service).sort((a, b) => byName(a.label, b.label));
   const family = (o) => (NOT_CHAT.test(o.label) ? '~' : ((/^[a-z]+/i.exec(o.label.split('/').pop()) || [''])[0]).toLowerCase());
   for (const o of rest) { const f = family(o); groups.set(f, [...(groups.get(f) || []), o]); }
   const notChat = groups.get('~') || [];
   groups.delete('~');
   const big = [...groups].filter(([f, items]) => f && items.length > 1).sort((a, b) => byName(a[0], b[0]));
   const alone = [...groups].filter(([f, items]) => !f || items.length === 1).flatMap(([, items]) => items).sort((a, b) => byName(a.label, b.label));
-  return [[md.pins.length > 1 ? 'Atual e escolhido' : 'Atual', list.filter((o) => md.pins.includes(o.value))], ...big.map(([f, items]) => [/^[^aeiouy]{2,4}$/.test(f) ? f.toUpperCase() : cap(f), items]), // gpt → GPT, gemma → Gemma
+  const now = [md.pins.length > 1 ? 'Atual e escolhido' : 'Atual', list.filter((o) => md.pins.includes(o.value))];
+  if (key === 'AI_MODEL' && services().length) { // um grupo por serviço, já do mais novo para o mais antigo
+    const local = rest.length <= MODELS_FLAT ? [['No seu servidor', rest]] : [...big.map(([f, items]) => [cap(f), items]), ['Outros do seu servidor', [...alone, ...notChat]]];
+    return [now, ...local, ...services().map((s) => [s.name, list.filter((o) => o.service === s.name && !md.pins.includes(o.value)), true])].filter(([, items]) => items.length);
+  }
+  return [now, ...big.map(([f, items]) => [/^[^aeiouy]{2,4}$/.test(f) ? f.toUpperCase() : cap(f), items]), // gpt → GPT, gemma → Gemma
     [big.length ? 'Outros' : 'Modelos', alone], ['Pelo nome, não são de conversa', notChat]].filter(([, items]) => items.length);
 }
 
 function renderModelDlg() {
   const t = MODEL_TASKS[md.key], many = modelOptions(md.key).length > MODELS_FLAT;
   const where = md.key === 'AI_MODEL' ? mods.text.server : mods.comfyServer;
+  const failed = md.key === 'AI_MODEL' ? services().filter((s) => s.error) : [];
   setHTML($('md-head'), `<span class="kd-tile">${icon(t.icon)}</span><div class="grp-main"><div class="dlg-title" id="md-title">${t.title}</div><div class="grp-sub">${esc(`${t.use} · ${where}`)}</div></div>`);
+  const typed = document.activeElement && document.activeElement.dataset.cloud; // o que alguém está digitando nos ajustes
+  md.redraw = true;
   const q = $('md-q') ? $('md-q').value : '', typing = !!$('md-q') && document.activeElement === $('md-q');
-  $('md-body').innerHTML = (t.note ? `<p class="kd-note md-note">${t.note}</p>` : '') + `<div class="source muted">${sourceText(md.key, mods.options)}</div>` +
+  $('md-body').innerHTML = (t.note ? `<p class="kd-note md-note">${t.note}</p>` : '') + `<div class="source muted">${sourceText(md.key === 'AI_MODEL' && mods.values.AI_CLOUD_MODEL ? 'AI_CLOUD_MODEL' : md.key, mods.options)}</div>` +
+    failed.map((s) => `<div class="notice err small" style="margin:12px 0 0">Não consegui ler os modelos do serviço ${esc(s.name)}: ${esc(s.error)}</div>`).join('') +
     (md.key === 'AI_MODEL' && !mods.text.ok ? `<div class="notice err small" style="margin:12px 0 0">Não consegui ler os modelos do servidor: ${esc(mods.text.error)}</div>` : '') +
     (many ? `<div class="gd-tools"><label class="search">${icon('search')}<input type="search" id="md-q" placeholder="Buscar entre ${num(modelOptions(md.key).length)} modelos" aria-label="Buscar modelo"></label></div>` : '') +
-    `<div id="md-list" role="radiogroup" aria-label="${t.title}"></div><div class="empty" id="md-none" hidden>Nenhum modelo com esse nome.</div>` + taskOptsHTML(md.key);
+    `<div id="md-list" role="radiogroup" aria-label="${t.title}"></div><div class="empty" id="md-none" hidden>Nenhum modelo com esse nome.</div>` +
+    (md.key === 'AI_MODEL' && mods.cloud ? `<div class="muted small mp-hint">${services().length ? 'Os preços são estimativas.' : 'Também dá para usar o Claude, o GPT, o Gemini e outros.'} <a href="#conectores">${services().length ? 'Conectar outro serviço' : 'Conectar um serviço'}</a></div><div id="md-cloud"></div>` : '') + taskOptsHTML(md.key);
   if (many) { $('md-q').value = q; if (typing) $('md-q').focus(); }
   renderModelList();
+  const again = typed && $('md-body').querySelector(`[data-cloud="${typed}"]`);
+  if (again) again.focus({ preventScroll: true });
+}
+
+/** Os ajustes de quando um modelo da internet está escolhido. */
+function renderCloudOpts() {
+  const box = $('md-cloud'); if (!box) return;
+  const on = !!mdraft.AI_CLOUD_MODEL, open = box.childElementCount > 0;
+  if (on === open && !md.redraw) return;
+  md.redraw = false;
+  const local = [...new Set([mdraft.AI_MODEL, ...mods.text.models.map((m) => m.id)])].filter(Boolean);
+  const row = (key, name, help, control) => `<div class="option"><div class="text"><b>${name}</b><div class="muted small">${help}</div>${key === 'AI_MODEL' ? '' : `<div class="source muted">${sourceText(key, mods.options)}</div>`}</div>${control}</div>`;
+  box.innerHTML = !on ? '' : `<div class="mp-opts"><div class="mp-sec">Ajustes</div>` +
+    row('AI_CLOUD_LIMIT_USD', 'Limite de gasto por mês', `Já foram ${usd(mods.cloud.spent)} neste mês, pela estimativa do bot. No limite, a IA local responde.`,
+      `<span class="num-unit"><span>US$</span><input type="number" data-cloud="AI_CLOUD_LIMIT_USD" min="1" max="1000" step="1" value="${esc(mdraft.AI_CLOUD_LIMIT_USD)}" aria-label="Limite de gasto por mês, em dólares"></span>`) +
+    row('AI_CLOUD_GROUP_MESSAGES', 'Mandar a conversa do grupo', 'O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema leem as mensagens de hoje, com os nomes. Desligado, eles ficam na IA local.',
+      `<label class="switch"><input type="checkbox" data-cloud="AI_CLOUD_GROUP_MESSAGES" aria-label="Mandar a conversa do grupo" ${mdraft.AI_CLOUD_GROUP_MESSAGES === 'true' ? 'checked' : ''}><span></span></label>`) +
+    row('AI_MODEL', 'Reserva', 'O modelo do seu servidor que responde quando o da internet falha ou não quer responder.',
+      `<select data-cloud="AI_MODEL" aria-label="Modelo reserva">${local.map((id) => `<option ${id === mdraft.AI_MODEL ? 'selected' : ''}>${esc(id)}</option>`).join('')}</select>`) + `</div>`;
 }
 
 function taskOptsHTML(task) {
@@ -211,11 +277,13 @@ function taskOptsHTML(task) {
 
 function renderModelList() {
   const box = $('md-list'), focused = box.contains(document.activeElement);
-  setHTML(box, modelGroups(md.key).map(([title, items]) => `<div class="mp-group">${title ? `<div class="mp-sec">${esc(title)}<span class="n">${num(items.length)}</span></div>` : ''}` +
-    items.map((o) => `<label class="mp" data-find="${esc(fold(`${o.label} ${o.sub}`))}"><input type="radio" name="md-pick" value="${esc(o.value)}"><span class="radio"></span>` +
+  renderCloudOpts();
+  setHTML(box, modelGroups(md.key).map(([title, items, short]) => `<div class="mp-group" ${short && items.length > MANY ? `data-short="${esc(title)}"` : ''}>${title ? `<div class="mp-sec">${esc(title)}<span class="n">${num(items.length)}</span></div>` : ''}` +
+    items.map((o) => `<label class="mp" data-find="${esc(fold(`${o.label} ${o.service ? `${o.service} ${o.find}` : o.sub}`))}" title="${esc(o.title || '')}"><input type="radio" name="md-pick" value="${esc(o.value)}"><span class="radio"></span>` +
       `<span class="grp-main"><b>${esc(o.label)}</b>${o.sub ? `<span class="grp-sub ${o.bad ? 'bad' : ''}">${esc(o.sub)}</span>` : ''}</span>` +
-      `${String(mods.values[md.key]) === String(o.value) ? '<span class="badge use">em uso</span>' : ''}${gpuPill(md.key, o.value)}</label>`).join('') + `</div>`).join(''));
-  for (const x of box.querySelectorAll('input')) x.checked = x.value === mdraft[md.key];
+      `${pickOf(md.key, mods.values) === String(o.value) ? '<span class="badge use">em uso</span>' : ''}${gpuPill(md.key, o.value)}</label>`).join('') +
+    (short && items.length > MANY ? `<button type="button" class="link small mp-all" data-all="${esc(title)}">Ver todos os ${num(items.length)}</button>` : '') + `</div>`).join(''));
+  for (const x of box.querySelectorAll('input')) x.checked = x.value === pickOf(md.key, mdraft);
   if (focused && !box.contains(document.activeElement)) { const c = box.querySelector('input:checked'); if (c) c.focus({ preventScroll: true }); }
   syncModelDlg();
 }
@@ -227,12 +295,17 @@ function syncModelDlg() {
   for (const g of $('md-list').querySelectorAll('.mp-group')) {
     let here = 0;
     for (const el of g.querySelectorAll('.mp')) { el.hidden = !words.every((w) => el.dataset.find.includes(w)); here += !el.hidden; }
+    const cut = g.dataset.short && !words.length && !md.all.has(g.dataset.short);
+    if (cut) for (const el of [...g.querySelectorAll('.mp')].slice(MANY)) el.hidden = true;
+    if (g.dataset.short) g.querySelector('.mp-all').hidden = !cut;
     g.hidden = !here; found += here;
     const n = g.querySelector('.n'); if (n) n.textContent = num(here);
   }
   $('md-none').hidden = !!found;
-  const swap = md.key === 'AI_MODEL' && mdraft.AI_MODEL !== mods.values.AI_MODEL;
+  const swap = md.key === 'AI_MODEL' && pickOf('AI_MODEL', mdraft) !== pickOf('AI_MODEL', mods.values);
+  const cloud = swap && mdraft.AI_CLOUD_MODEL ? modelOptions('AI_MODEL').find((o) => o.value === pickOf('AI_MODEL', mdraft)) : null;
   const msg = md.msg ? `<div class="gd-msg ${md.err ? 'err' : ''}" role="status">${esc(md.msg)}</div>`
+    : cloud ? `<div class="gd-msg note">Ao salvar, o bot faz um teste rápido e passa a usar o <b>${esc(cloud.label)}</b>.</div>`
     : swap ? `<div class="gd-msg note">Ao salvar, o bot passa a usar <b>${esc(mdraft.AI_MODEL)}</b>, que leva uns 10 a 30 s para subir na GPU.</div>` : '';
   setHTML($('md-foot'), `${msg}<span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="button" class="primary" data-act="save" ${modelChanges().length ? '' : 'disabled'}>Salvar</button>`);
 }
@@ -248,8 +321,10 @@ async function resetModel(key) {
 
 $('md-body').addEventListener('input', (ev) => {
   if (ev.target.id === 'md-q') return syncModelDlg();
+  const { cloud } = ev.target.dataset;
+  if (cloud) { mdraft[cloud] = ev.target.type === 'checkbox' ? String(ev.target.checked) : ev.target.value; md.msg = ''; renderModelInfo(); updateModelBar(); return; }
   if (ev.target.name !== 'md-pick') return;
-  mdraft[md.key] = ev.target.value; md.msg = '';
+  setPick(md.key, ev.target.value); md.msg = '';
   renderModelInfo(); updateModelBar();
 });
 
@@ -262,9 +337,13 @@ $('mdlg').addEventListener('click', async (ev) => {
     renderModelInfo(); updateModelBar();
     return;
   }
+  const more = ev.target.closest('[data-all]');
+  if (more) { md.all.add(more.dataset.all); syncModelDlg(); return; }
+  if (ev.target.closest('a[href^="#"]')) return $('mdlg').close();
   const b = ev.target.closest('button[data-act]'); if (!b) return;
   if (b.dataset.act === 'close') return $('mdlg').close();
   b.disabled = true;
+  if (mdraft.AI_CLOUD_MODEL && mdraft.AI_CLOUD_MODEL !== mods.values.AI_CLOUD_MODEL) b.textContent = 'Testando…';
   if (await saveModelDraft((why) => modelMsg(`Não salvei: ${why}`, true))) $('mdlg').close();
 });
 

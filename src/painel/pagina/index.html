@@ -306,6 +306,7 @@
     </div>
     <div class="card">
       <h2><svg class="ic"><use href="#i-sparkles"/></svg>Ajustes da IA de texto</h2>
+      <p class="muted small" id="mod-local-note" hidden>Com um modelo da internet em uso, a temperatura, o teto de tokens e a recarga valem só para a reserva, a IA local.</p>
       <div class="option">
         <div class="text">
           <b>Temperatura</b>
@@ -369,8 +370,13 @@
   <!-- ===== Estatísticas ===== -->
   <section id="view-conectores" class="stack" hidden>
     <div id="cn-error"></div>
+    <div class="card flush" id="ia-card" hidden>
+      <div class="card-head"><h2>Inteligência artificial</h2><div class="right"><button type="button" id="ia-add">Adicionar outra</button></div></div>
+      <div id="ia-list"></div>
+      <div class="card-foot" id="ia-foot" hidden></div>
+    </div>
     <div class="card flush" id="cn-card" hidden>
-      <div class="card-head"><h2>Serviços</h2><div class="right"><label class="search" id="cn-search" hidden><svg class="ic"><use href="#i-search"/></svg><input type="search" id="cn-q" placeholder="Buscar" aria-label="Buscar serviço"></label><button type="button" class="primary" id="cn-add">Adicionar serviço</button></div></div>
+      <div class="card-head"><h2>Consultas</h2><div class="right"><label class="search" id="cn-search" hidden><svg class="ic"><use href="#i-search"/></svg><input type="search" id="cn-q" placeholder="Buscar" aria-label="Buscar serviço"></label><button type="button" id="cn-add">Adicionar serviço</button></div></div>
       <div id="cn-list"></div>
     </div>
   </section>
@@ -560,6 +566,30 @@
   <div class="dlg-head gd"><div class="gd-head" id="cd-head"></div><button class="ghost" id="cd-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <div class="dlg-body" id="cd-body" tabindex="-1" autofocus></div>
   <div class="gd-foot" id="cd-foot"></div>
+</dialog>
+<dialog id="idlg" class="drawer" aria-labelledby="id-title">
+  <div class="dlg-head gd"><div class="gd-head" id="id-head"></div><button class="ghost" id="id-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="id-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="id-foot"></div>
+</dialog>
+<dialog id="axdlg" class="drawer" aria-labelledby="ax-title">
+  <form id="ax-form" class="ad-form" autocomplete="off">
+    <div class="dlg-head gd"><div class="gd-head"><span class="cn-ic"><svg class="ic"><use href="#i-sparkles"/></svg></span><div class="grp-main"><div class="dlg-title" id="ax-title">Adicionar outra IA</div><div class="grp-sub">Os modelos dela aparecem na aba Modelos.</div></div></div><button type="button" class="ghost" data-act="close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <div class="seg ax-which" id="ax-which" role="group" aria-label="Qual serviço"></div>
+      <p class="muted small" id="ax-about"></p>
+      <div id="ax-other" hidden>
+        <div class="dlg-section"><label for="ax-url"><b>Endereço</b></label>
+          <div class="cn-key"><input type="url" id="ax-url" placeholder="https://…/v1" spellcheck="false"></div>
+          <div class="muted small">Está na documentação do serviço, como "base URL".</div></div>
+        <div class="dlg-section"><label for="ax-name"><b>Nome</b> <span class="muted">(opcional)</span></label>
+          <div class="cn-key"><input type="text" id="ax-name" maxlength="40" placeholder="Ex.: Meu servidor"></div></div>
+      </div>
+      <div class="dlg-section"><label for="ax-key"><b>Chave de acesso</b> <span class="muted" id="ax-optional" hidden>(se o serviço pedir)</span></label>
+        <div class="cn-key"><input type="password" id="ax-key" autocomplete="off" spellcheck="false" placeholder="Cole a chave aqui"></div></div>
+    </div>
+    <div class="gd-foot"><div class="gd-msg err" id="ax-msg" role="status"></div><span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="submit" class="primary" id="ax-go">Conectar</button></div>
+  </form>
 </dialog>
 <dialog id="adlg" class="drawer" aria-labelledby="ad-title">
   <form id="ad-form" class="ad-form" autocomplete="off">

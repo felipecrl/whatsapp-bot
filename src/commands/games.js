@@ -7,7 +7,7 @@ const impostor = require('../games/impostor');
 const jogos = require('../games/jogos');
 const { readGroupToday } = require('../core/history');
 const { refuseBlocked } = require('../core/permissions');
-const { enqueue } = require('../core/queue');
+const { enqueueText } = require('../core/queue');
 const { consumeQuota, refuseNoQuota } = require('../core/quota');
 const prompts = require('../core/prompts');
 const { getMentionedIds, normName, replyWithMention, sendToChat, senderId } = require('../core/whatsapp');
@@ -347,7 +347,7 @@ const commands = [
 
       if (await refuseIfGameActive(msg, chat, userName)) return;
       await msg.reply(`🧠 ${userName}, preparando a pergunta...`);
-      const result = await enqueue(async () => {
+      const result = await enqueueText(async () => {
         try {
           return await makeQuiz(tema);
         } catch (err) {

@@ -69,7 +69,7 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
 
 ## Pré-requisitos
 
-- Node.js 18+ (testado com Node 24)
+- Node.js 20+ (testado com Node 24)
 - Servidor de IA Ubuntu acessível via Tailscale: llama-swap na porta 8080 (com chave) e ComfyUI na 8188, ligando sozinhos como serviços
 
 ## Setup (uma vez)
@@ -174,10 +174,10 @@ Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. As abas fi
 - **Comandos:** todos os comandos por categoria, com as opções que cada um aceita (`10s`, `hq`, `horizontal`…) e uma busca que também procura nas opções. Clique num comando para ver como usar, os exemplos, se gasta cota e em quantos grupos ele está liberado, e para mudar o nome dele (ex.: trocar `!Piada` por `!Piadinha`), que vale na hora nos grupos e no `!Comandos`. No fim da aba, quantas mensagens o `!Resumo` lê e o `!Top10`/`!QuemDisse` buscam. O painel recusa nome repetido ou igual a um atalho fixo (`!vote`, `!sticker`…).
 - **Cotas e admins:** a cota diária, os pedidos na fila por pessoa, a chave PIX (com a prévia da mensagem de cota esgotada), quanto cada pessoa usou hoje (com "zerar a cota de hoje") e os admins.
 - **Jogos:** os jogos rolando agora em cada grupo (tempo que falta, votos, a resposta do quiz), com **Encerrar** (o bot manda o resultado no grupo, como no fim do tempo), e quanto tempo cada jogo dura.
-- **Modelos:** uma linha por tarefa (texto, imagem, música, vídeo e vídeo com foto) com o modelo em uso e se o de texto está na GPU. Clique numa tarefa para trocar o modelo: o de texto vem da lista do servidor de IA e, com mais de 8, ela ganha busca e fica separada por família (qwen, llama, gemma…). Na mesma gaveta ficam os ajustes da tarefa: formato do `!Meme`, duração da música, formato e duração do vídeo. Abaixo, os da IA de texto: temperatura, raciocínio, teto de tokens, tempo máximo esperando a IA e recarga depois de mídia. Ao trocar o modelo de texto com a fila vazia, o bot já o carrega na GPU.
+- **Modelos:** uma linha por tarefa (texto, imagem, música, vídeo e vídeo com foto) com o modelo em uso e se o de texto está na GPU. Clique numa tarefa para trocar o modelo: o de texto vem da lista do servidor de IA e dos serviços pagos que você conectar ([como funciona](#usar-modelos-pagos-claude-gpt-gemini-e-outros)); com mais de 8, ela ganha busca, e os do servidor ficam separados por família (qwen, llama, gemma…). Na mesma gaveta ficam os ajustes da tarefa: formato do `!Meme`, duração da música, formato e duração do vídeo. Abaixo, os da IA de texto: temperatura, raciocínio, teto de tokens, tempo máximo esperando a IA e recarga depois de mídia. Ao trocar o modelo de texto com a fila vazia, o bot já o carrega na GPU.
 - **Avisos:** o painel confere a cada 20 s o servidor de IA, o ComfyUI, o WhatsApp, o Telegram (se ligado) e a fila da GPU (um pedido preso por mais de 20 min). Quando algo cai, e quando volta, avisa no WhatsApp (no chat do próprio bot ou no privado dos admins: `ALERT_WHATSAPP`), no privado dos admins do Telegram (`ALERT_TELEGRAM`), na central de notificações do Mac (`ALERT_MAC`), no navegador (se você ligar) e numa faixa vermelha no topo de todas as abas. Tem um botão de aviso de teste e as últimas 50 ocorrências, em `data/painel-avisos.json`.
-- **Prompts:** a **Persona do bot** e a tarefa de cada comando de IA. A persona é o jeito do bot falar, escrita uma vez só: ela entra antes do prompt dos comandos que conversam com o grupo (!Pesquisa, !Resumo, !Zoa, !Duelo, !Decisão, !Piada, !Horóscopo, !Receita, !Drink, !Meme e !Figurinha), e o prompt de cada um diz só o que fazer e em que formato. Os técnicos (!Traduza, !Melhora, !Quiz, !Musica e !Video) não usam a persona. O **Testar** manda o texto, mesmo sem salvar, com uma mensagem de exemplo, para o modelo que você escolher; o teste entra na fila da GPU e não gasta a cota de ninguém. Nos prompts cuja resposta o bot lê em JSON (!Quiz, !Meme, !Musica, !Video com foto), o painel não deixa salvar sem os campos que o comando lê, e o teste avisa se a resposta veio fora do formato. As regras de segurança contra prompt injection entram sempre e não aparecem ali.
-- **Conectores:** serviços da internet que o bot consulta para responder melhor. O [Firecrawl](https://www.firecrawl.dev), a busca do `!Pesquisa`, já vem na lista; os outros entram no botão **Adicionar serviço** ([como funciona](#adicionar-um-serviço-mcp)). Cada um tem liga/desliga, a chave de acesso, os grupos em que vale, o consumo do mês e um teste que mostra o que a busca achou. **Todos começam desligados**, e antes de ligar o painel mostra o que sai do bot: no Firecrawl, só o texto da pergunta, sem o nome de quem perguntou, sem o grupo e sem menções ou telefones. A chave fica em `data/conectores.json` (ou no `.env`, em `FIRECRAWL_API_KEY`) e o painel nunca a mostra de volta. Se um serviço falhar ou os créditos acabarem, o bot procura a resposta de outro jeito e o motivo aparece nesta aba.
+- **Prompts:** a **Persona do bot** e a tarefa de cada comando de IA. A persona é o jeito do bot falar, escrita uma vez só: ela entra antes do prompt dos comandos que conversam com o grupo (!Pesquisa, !Resumo, !Zoa, !Duelo, !Decisão, !Piada, !Horóscopo, !Receita, !Drink, !Meme e !Figurinha), e o prompt de cada um diz só o que fazer e em que formato. Os técnicos (!Traduza, !Melhora, !Quiz, !Musica e !Video) não usam a persona. O **Testar** manda o texto, mesmo sem salvar, com uma mensagem de exemplo, para o modelo que você escolher, local ou da internet; o teste não gasta a cota de ninguém (com um modelo local, ele entra na fila da GPU). Nos prompts cuja resposta o bot lê em JSON (!Quiz, !Meme, !Musica, !Video com foto), o painel não deixa salvar sem os campos que o comando lê, e o teste avisa se a resposta veio fora do formato. As regras de segurança contra prompt injection entram sempre e não aparecem ali.
+- **Conectores:** os serviços da internet que o bot usa. Em cima, os de **inteligência artificial** (Anthropic, OpenAI, Gemini e os que você adicionar): cole a chave aqui e escolha o modelo na aba Modelos ([como funciona](#usar-modelos-pagos-claude-gpt-gemini-e-outros)). Embaixo, os de **consulta**, que ajudam o bot a responder melhor. O [Firecrawl](https://www.firecrawl.dev), a busca do `!Pesquisa`, já vem na lista; os outros entram no botão **Adicionar serviço** ([como funciona](#adicionar-um-serviço-mcp)). Cada um tem liga/desliga, a chave de acesso, os grupos em que vale, o consumo do mês e um teste que mostra o que a busca achou. **Todos começam desligados**, e antes de ligar o painel mostra o que sai do bot: no Firecrawl, só o texto da pergunta, sem o nome de quem perguntou, sem o grupo e sem menções ou telefones. A chave fica em `data/conectores.json` (ou no `.env`, em `FIRECRAWL_API_KEY`) e o painel nunca a mostra de volta. Se um serviço falhar ou os créditos acabarem, o bot procura a resposta de outro jeito e o motivo aparece nesta aba.
 
 O que você muda no painel vale na hora, sem reiniciar o bot, e fica em `data/painel.json` (opções) e `data/painel-prompts.json` (prompts), por cima do `.env` e do padrão do código. Cada opção e cada prompt mostram de onde vem o valor; "voltar ao .env" ou "restaurar o padrão" apagam o valor do painel. Na partida, o terminal avisa o que está vindo do painel.
 
@@ -185,7 +185,7 @@ O que você muda no painel vale na hora, sem reiniciar o bot, e fica em `data/pa
 
 ## Configuração (.env)
 
-Grupos, comandos por grupo, nomes dos comandos (`*_COMMAND`), admins, cota, chave PIX, conversas diretas, boas-vindas, duração dos jogos (`*_WINDOW_SEC`), `RESUMO_MAX_MESSAGES`, `HISTORIA_MAX_MESSAGES`, `VERBOSE`, avisos (`ALERT_WHATSAPP`, `ALERT_TELEGRAM`, `ALERT_MAC`), `GALERIA_DIAS`, modelos (`AI_MODEL`, `AI_TEMPERATURE`, `AI_REASONING`, `AI_MAX_TOKENS`, `AI_TIMEOUT_MS`, `AI_WARMUP_AFTER_MEDIA`, `IMAGE_MODEL`, `IMAGE_ASPECT_RATIO`, `MUSIC_MODEL`, `MUSICA_DURATION_SEC`, `VIDEO_FAST_MODE`, `VIDEO_FORMAT`, `VIDEO_DURATION_SEC`, `VIDEO_PHOTO_MODEL`) e prompts (`SYSTEM_PROMPT`, `SYSTEM_PROMPT_RESUMO` e os dos outros comandos) também mudam pelo [painel](#painel), sem reiniciar.
+Grupos, comandos por grupo, nomes dos comandos (`*_COMMAND`), admins, cota, chave PIX, conversas diretas, boas-vindas, duração dos jogos (`*_WINDOW_SEC`), `RESUMO_MAX_MESSAGES`, `HISTORIA_MAX_MESSAGES`, `VERBOSE`, avisos (`ALERT_WHATSAPP`, `ALERT_TELEGRAM`, `ALERT_MAC`), `GALERIA_DIAS`, modelos (`AI_MODEL`, `AI_CLOUD_MODEL`, `AI_CLOUD_LIMIT_USD`, `AI_CLOUD_GROUP_MESSAGES`, `AI_TEMPERATURE`, `AI_REASONING`, `AI_MAX_TOKENS`, `AI_TIMEOUT_MS`, `AI_WARMUP_AFTER_MEDIA`, `IMAGE_MODEL`, `IMAGE_ASPECT_RATIO`, `MUSIC_MODEL`, `MUSICA_DURATION_SEC`, `VIDEO_FAST_MODE`, `VIDEO_FORMAT`, `VIDEO_DURATION_SEC`, `VIDEO_PHOTO_MODEL`) e prompts (`SYSTEM_PROMPT`, `SYSTEM_PROMPT_RESUMO` e os dos outros comandos) também mudam pelo [painel](#painel), sem reiniciar.
 
 Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por exemplo: um comando com nome errado no `GROUP_COMMANDS` (que ficaria bloqueado sem aviso), um grupo que não termina em `@g.us`, dois comandos com o mesmo nome ou texto no lugar de número. Uma URL inválida no `AI_BASE_URL` ou `COMFYUI_BASE_URL` impede o bot de subir, com a explicação. Também avisa se faltar a `AI_API_KEY` do llama-swap.
 
@@ -240,6 +240,10 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `AI_MODEL` | *(vazio)* | Modelo de texto (`qwen3.8-27b` \| `qwen3.8-27b-uncensored` \| `qwen3.8-flash-next`) |
 | `AI_REASONING` | `true` | `false` = a IA de texto responde sem raciocinar antes (mais rápido). A letra do `!Musica` e a cena do `!Video` sempre raciocinam |
 | `AI_MAX_TOKENS` / `AI_TEMPERATURE` / `AI_TIMEOUT_MS` | `512` / `0.7` / `180000` | Teto de tokens, temperatura e prazo de cada resposta |
+| `AI_CLOUD_MODEL` | *(vazio)* | [Modelo pago](#usar-modelos-pagos-claude-gpt-gemini-e-outros) que responde os comandos de texto, como `serviço/modelo` (ex.: `anthropic/claude-opus-5-5`). Vazio = IA local. Com ele, o `AI_MODEL` vira a reserva |
+| `AI_CLOUD_LIMIT_USD` | `20` | Limite de gasto por mês com modelos pagos, em dólares (estimativa do bot). No limite, a IA local responde |
+| `AI_CLOUD_GROUP_MESSAGES` | `false` | `true` = o `!Resumo`, o `!Zoa`, o `!Duelo` e o `!Musica` sem tema também mandam a conversa do grupo para o serviço pago |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | *(vazio)* | Chaves dos serviços pagos (é mais simples colar na aba [Conectores](#painel)) |
 | `COMFYUI_BASE_URL` | `http://127.0.0.1:8188` | ComfyUI (Ubuntu: `http://meu-servidor:8188`) |
 | `AI_WARMUP_AFTER_MEDIA` | `true` | Depois de imagem/vídeo/música, com a fila vazia, já recarrega a IA de texto (o próximo pedido responde na hora em vez de esperar ~10s) |
 | `MAX_PENDING_PER_PERSON` | `1` | Pedidos de IA na fila ao mesmo tempo por pessoa (admin sem limite) |
@@ -281,6 +285,7 @@ src/core/                o que os comandos compartilham
   configCheck.js         conferência do .env ao iniciar; housekeeping.js (limpezas)
   settings.js            opções que o painel muda com o bot rodando (data/painel.json por cima do .env)
   prompts.js             prompts da IA: a persona do bot e a tarefa de cada comando; o painel edita (data/painel-prompts.json)
+  aiServices.js          IA paga: chaves, modelos, gasto do mês e pausa quando falha (data/ia-servicos.json)
   connectors.js          serviços da internet: liga/desliga, chave, grupos, ferramentas e consumo (data/conectores.json)
   tasks.js               registro de cada pedido para o painel (fila, etapa, tempos, logs); logBuffer.js (logs)
   stats.js               resumo de cada dia para as estatísticas; gallery.js (galeria de mídias)
@@ -289,7 +294,8 @@ src/core/                o que os comandos compartilham
   waGuard.js             reconecta o WhatsApp quando a aba dele morre; rateLimiter.js (contagem da cota)
   historia.js            !Top10 e !QuemDisse a partir do dia gravado por historiaFile.js
   botStatus.js           estado do WhatsApp e do Telegram; dnsCache.js (consultas de DNS simultâneas atrasavam 5 s no Tailscale)
-src/services/            serviços de fora: ai.js (llama-swap), comfyuiClient.js, warzone.js, climaMega.js
+src/services/            serviços de fora: ai.js (a IA de texto: local ou da internet), comfyuiClient.js, warzone.js, climaMega.js
+  cloud/                 um arquivo por formato de IA paga: anthropic.js, openai.js, chat.js (Gemini e os demais); prices.js (preços)
   firecrawl.js           busca na internet (conector); pesquisa.js (a resposta do !Pesquisa: serviços, busca ou memória)
   mcp.js                 conversa com os serviços MCP adicionados no painel
 src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme
@@ -311,6 +317,21 @@ test/                    os testes automáticos (veja abaixo)
 
 **Criar uma aba no painel:** um arquivo em `src/painel/pagina/js/abas/` que chama `addTab(nome, { title, desc, load })`, o `import` dele em `principal.js`, e no `index.html` o link do menu e a `<section id="view-nome">`. Se ela pede dados novos ao bot, a rota vai em `src/painel/routes/`, com o nome do assunto em `SUBJECTS` (`src/painel/server.js`).
 
+### Usar modelos pagos (Claude, GPT, Gemini e outros)
+
+1. Em **Conectores**, abra a Anthropic, a OpenAI ou o Google Gemini e cole a chave de acesso (a gaveta leva à página onde se cria uma). O bot confere a chave na hora e a guarda só no computador dele, em `data/ia-servicos.json`; o painel nunca a mostra de volta.
+2. Em **Modelos → Texto**, escolha um modelo da lista: eles aparecem abaixo dos locais, com o preço aproximado. Antes de trocar, o bot faz um pedido de teste.
+
+**Adicionar outra** conecta qualquer serviço "compatível com a OpenAI": OpenRouter, Groq, DeepSeek, Mistral e xAI já têm atalho, e para os demais basta o endereço (inclusive um segundo servidor seu, na rede de casa).
+
+- **O que usa:** todos os comandos de texto e a parte escrita do `!Meme`, do `!Musica` e do `!Video`. Imagem, música e vídeo continuam na sua GPU. Os comandos só de texto não entram na fila da GPU: respondem mesmo com um vídeo sendo gerado.
+- **Reserva:** se o serviço falhar, recusar o pedido ou ficar sem crédito, a IA local responde no lugar, e o motivo aparece no painel.
+- **Gasto:** o bot soma uma estimativa pelo preço de cada modelo e para no limite do mês (US$ 20, na gaveta do modelo). Modelo sem preço conhecido conta como caro (US$ 10 e 50 por milhão de tokens). O valor certo é o da conta no serviço: ponha um limite lá também.
+- **O que sai do bot:** o que a pessoa escreveu no comando e as instruções dele. Não vai quem pediu nem de que grupo, e a menção vira "@alguém". A conversa do grupo (`!Resumo`, `!Zoa`, `!Duelo` e `!Musica` sem tema) fica na IA local, a não ser que você ligue **Mandar a conversa do grupo**.
+- **Assinatura não é chave:** os planos do Claude, do ChatGPT e do Gemini não servem para o bot. Os planos Max, Ultra e Team do Claude dão um crédito mensal de API, que você resgata no claude.ai (Settings → Billing) e usa com uma chave.
+
+**Um serviço com formato próprio:** faça um arquivo em `src/services/cloud/` com `listModels` e `ask` (veja o `chat.js`) e acrescente-o à lista do `src/core/aiServices.js`.
+
 ### Adicionar um serviço MCP
 
 MCP é o padrão que os conectores do Claude usam: o serviço publica uma lista de ferramentas ("buscar voos", "previsão por hora") e a IA escolhe qual usar. No painel, em **Conectores → Adicionar serviço**, cole o endereço e, se o serviço pedir, a chave. O bot se conecta, lê as ferramentas e guarda o serviço **desligado**; confira o que está marcado, ligue e salve. O teste da gaveta mostra que ferramenta a IA escolheu, o que ela enviou e o que voltou.
@@ -330,7 +351,7 @@ Três que funcionam sem chave (estão no próprio formulário): voos `https://mc
 npm test
 ```
 
-Leva uns 20 segundos e pode rodar com o bot ligado: cada teste usa uma cópia temporária do projeto, com o Telegram, o WhatsApp, a IA, o ComfyUI, o Firecrawl e os serviços MCP de mentira. Nada lê o seu `.env`, escreve no seu `data/` ou usa a GPU. Para um assunto só: `node --test test/painel-pagina.test.js`.
+Leva uns 20 segundos e pode rodar com o bot ligado: cada teste usa uma cópia temporária do projeto, com o Telegram, o WhatsApp, a IA (a local e as pagas), o ComfyUI, o Firecrawl e os serviços MCP de mentira. Nada lê o seu `.env`, escreve no seu `data/` ou usa a GPU. Para um assunto só: `node --test test/painel-pagina.test.js`.
 
 ```
 test/comandos.test.js         o que o grupo manda e o que o bot responde, nos dois apps
@@ -338,6 +359,7 @@ test/quedas.test.js           um app cai e o outro continua: reconexão, avisos,
 test/prompts.test.js          a persona e o prompt de cada comando
 test/precisao.test.js         o que o bot faz para não inventar (!Pesquisa e !Quiz)
 test/firecrawl.test.js        a busca na internet; mcp.test.js e mcp-cliente.test.js (serviços MCP)
+test/ia-internet.test.js      os modelos pagos: conectar, escolher, reserva, limite e o que sai do bot
 test/painel-servidor.test.js  o servidor do painel: senha, pedidos hostis e cada rota
 test/painel-pagina.test.js    as 13 abas num navegador de verdade e texto malicioso vindo dos grupos
 test/helpers/                 o bot de teste e os serviços de mentira

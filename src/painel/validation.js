@@ -1,6 +1,7 @@
 'use strict';
 /** Confere cada opção que o painel quer mudar e descreve a mudança para o terminal. */
 const config = require('../config');
+const aiServices = require('../core/aiServices');
 const { ADMIN_ID_RE, GROUP_ID_RE } = require('../core/ids');
 const { GROUP_COMMAND_DEFS } = require('../core/permissions');
 const settings = require('../core/settings');
@@ -19,6 +20,7 @@ const NUMBER_LIMITS = {
   RESUMO_MAX_MESSAGES: [20, 1000, 'mensagens lidas pelo !Resumo'],
   HISTORIA_MAX_MESSAGES: [100, 5000, 'mensagens lidas pelo !Top10 e pelo !QuemDisse'],
   AI_TIMEOUT_MS: [5000, 900000, 'tempo máximo de espera pela IA (ms)'],
+  AI_CLOUD_LIMIT_USD: [1, 1000, 'limite de gasto por mês (US$)'],
   GALERIA_DIAS: [0, 90, 'dias na galeria'],
 };
 
@@ -69,6 +71,7 @@ function validate(key, raw, ctx = {}) {
     case 'WELCOME_GOODBYE':
     case 'AI_REASONING':
     case 'AI_WARMUP_AFTER_MEDIA':
+    case 'AI_CLOUD_GROUP_MESSAGES':
     case 'VIDEO_FAST_MODE':
       if (value !== 'true' && value !== 'false') throw new Error(`${key}: use true ou false`);
       return;
@@ -77,6 +80,9 @@ function validate(key, raw, ctx = {}) {
       if (ctx.serverModels && !ctx.serverModels.includes(value)) {
         throw new Error(`o modelo "${value}" não existe no servidor de IA`);
       }
+      return;
+    case 'AI_CLOUD_MODEL':
+      if (value && (!/^[\x21-\x7e]{3,200}$/.test(value) || !aiServices.parse(value))) throw new Error('escolha um modelo da lista');
       return;
     case 'AI_MAX_TOKENS':
       if (!/^\d+$/.test(value) || Number(value) < 64 || Number(value) > 32768) {
@@ -132,6 +138,7 @@ function describeChange(key, value) {
   if (key === 'GROUP_COMMANDS') return `comandos por grupo: ${value ? `${value.split(';').length} grupo(s) com regra` : 'sem regras'}`;
   if (key === 'ADMIN_IDS') return `admins: ${value ? `${value.split(',').length} número(s)` : 'só o dono do bot'}`;
   if (key === 'AI_MODEL') return `modelo de texto → ${value}`;
+  if (key === 'AI_CLOUD_MODEL') return value ? `modelo de texto na internet → ${value}` : 'modelo de texto: só a IA local';
   if (key === 'MUSICA_DURATION_SEC' && !value) return `${key} → automática`;
   if (key === 'PIX_KEY') return value ? 'chave Pix alterada' : 'chave Pix apagada';
   const cmd = settings.COMMANDS.find(([k]) => k === key);

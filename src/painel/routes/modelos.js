@@ -1,6 +1,7 @@
 'use strict';
 /** Aba Modelos: os modelos do servidor de IA e o ajuste de cada tarefa. */
 const ai = require('../../services/ai');
+const aiServices = require('../../core/aiServices');
 const config = require('../../config');
 const queue = require('../../core/queue');
 const settings = require('../../core/settings');
@@ -8,7 +9,8 @@ const tasks = require('../../core/tasks');
 const { cached, hostOf } = require('../util');
 
 const MODEL_KEYS = [
-  'AI_MODEL', 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA',
+  'AI_MODEL', 'AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES',
+  'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA',
   'IMAGE_MODEL', 'IMAGE_ASPECT_RATIO', 'MUSIC_MODEL', 'MUSICA_DURATION_SEC',
   'VIDEO_FAST_MODE', 'VIDEO_FORMAT', 'VIDEO_DURATION_SEC', 'VIDEO_PHOTO_MODEL',
 ];
@@ -58,6 +60,9 @@ const MEDIA_CHOICES = {
 function modelValues() {
   return {
     AI_MODEL: config.ai.model,
+    AI_CLOUD_MODEL: config.ai.cloudModel,
+    AI_CLOUD_LIMIT_USD: String(config.ai.cloudLimitUsd),
+    AI_CLOUD_GROUP_MESSAGES: String(config.ai.cloudGroupMessages),
     AI_TEMPERATURE: String(config.ai.temperature),
     AI_REASONING: String(config.ai.reasoning),
     AI_MAX_TOKENS: String(config.ai.maxTokens),
@@ -82,10 +87,24 @@ async function textModels() {
   }
 }
 
+/** Os modelos de cada serviço da internet conectado, do mais novo para o mais antigo. */
+async function cloudModels() {
+  const services = await Promise.all(
+    aiServices.list().filter((s) => s.connected).map(async (s) => {
+      const { models, error } = await aiServices.models(s.id);
+      const newest = [...models].sort((a, b) => (b.created || 0) - (a.created || 0) || b.id.localeCompare(a.id, 'en', { numeric: true }));
+      return { id: s.id, name: s.name, free: s.free, error, models: newest.map(({ id, name, context, price }) => ({ id, name, context, price })) };
+    })
+  );
+  return { services, spent: aiServices.spent(), status: aiServices.status(config.ai.cloudModel) };
+}
+
 async function buildModels() {
   const all = settings.describe();
+  const [text, cloud] = await Promise.all([textModels(), cloudModels()]);
   return {
-    text: { server: hostOf(config.ai.baseUrl), ...(await textModels()) },
+    text: { server: hostOf(config.ai.baseUrl), ...text },
+    cloud,
     comfyServer: hostOf(config.comfyui.baseUrl),
     values: modelValues(),
     options: Object.fromEntries(MODEL_KEYS.map((k) => [k, all[k]])),
@@ -106,4 +125,4 @@ function preloadTextModel() {
 
 const routes = { 'GET /api/modelos': buildModels };
 
-module.exports = { MEDIA_CHOICES, buildModels, preloadTextModel, routes, textModels };
+module.exports = { MEDIA_CHOICES, buildModels, cloudModels, preloadTextModel, routes, textModels };

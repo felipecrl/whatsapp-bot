@@ -1,0 +1,71 @@
+'use strict';
+/**
+ * Preço dos modelos, em dólares por milhão de tokens: [entrada, saída]. As listas dos serviços não trazem
+ * o preço (só a do OpenRouter), então ele fica aqui. Conferido em 21/12/2026 nas páginas de preço de cada um.
+ * Vale o começo mais comprido que casar: "claude-opus-4-5-20251101" usa o de "claude-opus-4-5".
+ */
+const PRICES = {
+  anthropic: {
+    'claude-fable-5-2': [8, 40],
+    'claude-fable-5-1': [10, 50],
+    'claude-fable-5': [10, 50],
+    'claude-opus-5': [5, 25],
+    'claude-opus-5-5': [4, 20],
+    'claude-opus-5-6': [4, 20],
+    'claude-opus-4-5': [5, 25],
+    'claude-opus-4-6': [5, 25],
+    'claude-opus-4-7': [5, 25],
+    'claude-opus-4-8': [5, 25],
+    'claude-sonnet-5': [2, 10],
+    'claude-sonnet-5-5': [2, 10],
+    'claude-sonnet-5-6': [2, 10],
+    'claude-sonnet-4-6': [3, 15],
+    'claude-haiku-5-5': [0.1, 0.5],
+    'claude-haiku-4-5': [1, 5],
+  },
+  openai: {
+    'gpt-6.3-astra': [8, 40],
+    'gpt-6.2-astra': [8, 40],
+    'gpt-6-astra': [10, 50],
+    'gpt-6.2-sol': [2, 10],
+    'gpt-6.1-sol': [2, 10],
+    'gpt-6-sol': [2, 10],
+    'gpt-6.1-terra': [1, 5],
+    'gpt-6-luna': [0.1, 0.5],
+    'gpt-5.6-sol': [5, 30],
+    'gpt-5.6-terra': [2, 12],
+    'gpt-5.6-luna': [0.2, 1.2],
+    'gpt-5.5': [5, 30],
+    'gpt-5.5-pro': [30, 180],
+    'gpt-5.4': [2.5, 15],
+    'gpt-5.4-pro': [30, 180],
+  },
+  gemini: {
+    'gemini-3.1-pro': [2, 12],
+    // até 31/12/2026 custam a metade
+    'gemini-3.8-flash': [1.5, 7.5],
+    'gemini-3.6-flash': [1.5, 7.5],
+    'gemini-3-flash': [0.5, 3],
+    'gemini-3.5-flash-lite': [0.3, 2.5],
+    'gemini-3.1-flash-lite': [0.25, 1.5],
+    'gemini-2.5-flash-lite': [0.1, 0.4],
+  },
+};
+
+// o que pode vir depois do nome sem ser outro modelo: a data ou o tipo da versão
+const VERSION = /^(-(\d{4,8}|\d{4}-\d{2}-\d{2}|\d{2}-\d{4}|preview|latest|exp))*$/;
+
+/** [entrada, saída] por milhão de tokens, ou null se não sabemos. */
+function lookup(service, model) {
+  const name = Object.keys(PRICES[service] || {})
+    .filter((known) => model.startsWith(known) && VERSION.test(model.slice(known.length)))
+    .sort((a, b) => b.length - a.length)[0];
+  return name ? PRICES[service][name] : null;
+}
+
+// sem preço conhecido, conta como um modelo caro: o limite do mês para antes, nunca depois
+const UNKNOWN = [10, 50];
+
+const costOf = (price, usage) => ((usage.in || 0) * price[0] + (usage.out || 0) * price[1]) / 1e6;
+
+module.exports = { UNKNOWN, costOf, lookup };

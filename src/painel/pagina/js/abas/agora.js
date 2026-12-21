@@ -123,8 +123,19 @@ function renderServices(st, now) {
       (st.controls.restart ? '' : '<span class="act-note">Para reiniciar pelo painel, ligue o bot com <span class="mono">npm run start:forever</span>.</span>')));
 
   const ia = st.ai;
-  $('ia-host').textContent = ia.server;
-  if (!ia.ok) {
+  const lastStats = ia.last ? [aiText(ia.last), ia.last.sec != null ? `${String(ia.last.sec).replace('.', ',')} s` : ''].filter(Boolean).join(' · ') : '';
+  const lastRow = ia.last && ['Última resposta', `${agoSpan(ia.last.at)}${lastStats ? `<div class="muted small">${esc(lastStats)}</div>` : ''}`];
+  $('ia-host').textContent = ia.cloud && ia.cloud.name ? ia.cloud.name : ia.server;
+  if (ia.cloud) { // um modelo da internet responde, e o do servidor é a reserva
+    const { model, ready, why } = ia.cloud;
+    const spare = !ia.ok ? `<span style="color:var(--err)">fora do ar</span><div class="muted small">${esc(ia.error)}</div>`
+      : `${esc(ia.configuredModel || 'nenhuma')}<div class="muted small">${ia.loaded.some((m) => m.model === ia.configuredModel && m.state === 'ready') ? 'na GPU' : 'sobe quando precisar'}</div>`;
+    setHTML($('card-ia'), `<div class="svc-top"><span class="svc-model">${esc(model)}</span><span class="pill ${ready ? 'ok' : 'err'}">${ready ? 'na internet' : 'parado'}</span></div>` + rowsHtml([
+      !ready && ['Por quê', esc(why)],
+      ['Reserva', spare],
+      lastRow,
+    ]) + (ia.ok && ia.loaded.some((m) => m.state !== 'stopped') ? cardActions(`<button data-acao="tirar-ia">${icon('eject')}Tirar a reserva da GPU</button>`) : ''));
+  } else if (!ia.ok) {
     setHTML($('card-ia'), `<div class="svc-top"><span class="pill err">fora do ar</span></div><p class="muted small" style="margin:0">${esc(ia.error)}</p>`);
   } else {
     const active = ia.loaded.filter((m) => m.state !== 'stopped');
@@ -132,12 +143,11 @@ function renderServices(st, now) {
     const top = active.length
       ? active.map((m) => `<span class="svc-model">${esc(m.model)}</span><span class="pill ${m.state === 'ready' ? 'ok' : 'run'}">${m.state === 'ready' ? 'na GPU' : 'subindo'}</span>`).join('')
       : '<span class="svc-model muted">Nenhum modelo na GPU</span>';
-    const lastStats = ia.last ? [aiText(ia.last), ia.last.sec != null ? `${String(ia.last.sec).replace('.', ',')} s` : ''].filter(Boolean).join(' · ') : '';
     setHTML($('card-ia'), `<div class="svc-top">${top}</div>` + rowsHtml([
       ['Modelo do bot', `${esc(ia.configuredModel || '(AI_MODEL vazio)')}${!mine && ia.configuredModel ? '<div class="muted small">sobe no próximo pedido</div>' : ''}`],
       ia.unloadAt && ['Sai da GPU', `em ~${dur(ia.unloadAt - now).replace(/ \d+ s$/, '')} sem uso`],
       ia.unloadedForMedia && !mine && ['Por quê', 'saiu para gerar mídia e volta quando a fila esvaziar'],
-      ia.last && ['Última resposta', `${agoSpan(ia.last.at)}${lastStats ? `<div class="muted small">${esc(lastStats)}</div>` : ''}`],
+      lastRow,
     ]) + (active.length ? cardActions(`<button data-acao="tirar-ia">${icon('eject')}Tirar da GPU</button>`) : ''));
   }
 

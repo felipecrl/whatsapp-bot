@@ -85,6 +85,8 @@ export const agoSpan = (ts) => (ts ? `<span data-ago="${Number(ts)}"></span>` : 
 // ---------- números e palavras ----------
 export const num = (n) => Number(n || 0).toLocaleString('pt-BR');
 export const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+/** Dólares. Uma resposta custa frações de centavo: abaixo de 1, só diz isso. */
+export const usd = (n) => (n > 0 && n < 0.01 ? 'menos de US$ 0,01' : `US$ ${Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 export const gb = (bytes) => (bytes / 1073741824).toFixed(1).replace('.', ',');
 export const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 export function pctText(p) {

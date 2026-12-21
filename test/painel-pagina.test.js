@@ -4,14 +4,20 @@ const { describe } = require('node:test');
 
 const { listen, withBot, GROUP, OTHER_GROUP, BIA } = require('./helpers/bot');
 const { openBrowser, openPanel } = require('./helpers/browser');
+const { KEYS, cloudEnv, createCloud } = require('./helpers/fake-cloud');
 const { NO_HINT, createMcp } = require('./helpers/fake-mcp');
 const { sleep, suite, waitFor } = require('./helpers/suite');
 
 const TABS = ['agora', 'historico', 'estatisticas', 'galeria', 'logs', 'grupos', 'comandos', 'cotas', 'jogos', 'modelos', 'prompts', 'conectores', 'avisos'];
 
-async function withPanel({ env, mcp, prepare }, script) {
+async function withPanel({ env, mcp, cloud, prepare }, script) {
   const browser = await openBrowser();
   if (mcp) mcp.url = `http://127.0.0.1:${await listen(mcp.server)}`;
+  if (cloud) {
+    const port = await listen(cloud.server);
+    cloud.url = `http://127.0.0.1:${port}/outro/v1`;
+    env = { ...cloudEnv(port), ...env };
+  }
   try {
     await withBot({ env }, async (bot) => {
       if (prepare) await prepare(bot);
@@ -19,9 +25,9 @@ async function withPanel({ env, mcp, prepare }, script) {
     });
   } finally {
     await browser.close();
-    if (mcp) {
-      mcp.server.closeAllConnections();
-      mcp.server.close();
+    for (const { server } of [mcp, cloud].filter(Boolean)) {
+      server.closeAllConnections();
+      server.close();
     }
   }
 }
@@ -58,7 +64,7 @@ async function visitAll(panel) {
     grupos: [['#groups [data-act=open]', '#gdlg']],
     comandos: [['#cmds [data-act=open]', '#kdlg']],
     modelos: [['#mod-list [data-act=open]', '#mdlg']],
-    conectores: [['#cn-list > :last-child [data-act=open]', '#cdlg']],
+    conectores: [['#ia-list > :last-child [data-act=open]', '#idlg'], ['#cn-list > :last-child [data-act=open]', '#cdlg']],
     galeria: [['#gallery .tile', '#viewer']],
   };
   const found = { injected: 0, shown: 0, opened: 0 };
@@ -208,6 +214,84 @@ describe('a página do painel', { concurrency: true }, () => {
     });
   });
 
+  suite('conectar uma IA paga e passar a usar um modelo dela', async ({ check }) => {
+    const cloud = createCloud();
+    for (let i = 0; i < 40; i++) cloud.models.outro.push({ id: `empresa/m${i}`, name: `Modelo ${i}` });
+    await withPanel({ cloud }, async (bot, open) => {
+      const panel = await open();
+      const { page } = panel;
+      const click = (selector) => page.$eval(selector, (el) => el.click());
+      const fill = (selector, value) => page.$eval(selector, (el, v) => {
+        el.value = v;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }, value);
+      const sees = (selector, pattern) => waitFor(async () => pattern.test(await panel.text(selector)), 6000);
+      const shown = () => page.$$eval('#md-list .mp', (list) => list.filter((el) => el.offsetParent).length);
+      const values = async () => (await bot.api('/api/modelos')).values;
+
+      await panel.open('conectores');
+      check('os três serviços, para conectar', /Anthropic[\s\S]*OpenAI[\s\S]*Gemini/.test(await panel.text('#ia-list')));
+      await panel.openDialog('#ia-list [data-ia=anthropic] [data-act=open]', '#idlg');
+      await fill('#id-key', 'errada');
+      await click('#id-foot [data-act=connect]');
+      check('a chave errada mostra o motivo', await sees('#id-foot', /não aceitou a chave/));
+      await fill('#id-key', KEYS.anthropic);
+      await click('#id-foot [data-act=connect]');
+      check('a certa conecta', await sees('#id-foot', /Conectado/), await panel.text('#id-foot'));
+      check('e some da página', !(await page.content()).includes(KEYS.anthropic) && (await page.$eval('#id-key', (el) => el.value)) === '');
+      await panel.closeDialog('#idlg');
+
+      await panel.openDialog('#ia-add', '#axdlg');
+      await click('#ax-which [value=Outro]');
+      await fill('#ax-url', cloud.url);
+      await fill('#ax-name', 'Minha IA');
+      await fill('#ax-key', KEYS.outro);
+      await click('#ax-go');
+      check('qualquer outro serviço entra pelo endereço', await sees('#id-body', /42 modelos/), await panel.text('#id-body'));
+      await panel.closeDialog('#idlg');
+
+      await panel.open('modelos');
+      await panel.openDialog('#mod-list [data-act=open]', '#mdlg');
+      check('os modelos vêm por serviço, com o preço', /No seu servidor[\s\S]*Anthropic[\s\S]*Claude Opus 5\.5[\s\S]*a cada 100 respostas[\s\S]*Minha IA/.test(await panel.text('#md-list')), await panel.text('#md-list'));
+      const few = await shown();
+      await click('#md-list [data-all]');
+      check('a lista comprida abre inteira', few === 10 && (await shown()) === 46, [few, await shown()]);
+      await fill('#md-q', 'opus');
+      check('a busca acha entre todos', (await shown()) === 1, await shown());
+      await click('#md-list input[value="internet:anthropic/claude-opus-5-5"]');
+      check('os ajustes da internet aparecem ao escolher', /Limite de gasto[\s\S]*conversa do grupo[\s\S]*Reserva/.test(await panel.text('#md-cloud')));
+      await fill('#md-cloud [data-cloud=AI_CLOUD_LIMIT_USD]', '7');
+      cloud.fail = () => 'credito';
+      await click('#md-foot [data-act=save]');
+      check('sem crédito não salva e diz por quê', (await sees('#md-foot', /sem crédito/)) && (await values()).AI_CLOUD_MODEL === '', await panel.text('#md-foot'));
+      cloud.fail = null;
+      await click('#md-foot [data-act=save]');
+      check('com crédito, salva', await waitFor(async () => { const v = await values(); return v.AI_CLOUD_MODEL === 'anthropic/claude-opus-5-5' && v.AI_CLOUD_LIMIT_USD === '7' && v.AI_MODEL === 'modelo'; }, 6000), await values());
+      await panel.closeDialog('#mdlg');
+      check('a linha do texto mostra o modelo e a reserva', await sees('#mod-list', /Claude Opus 5\.5[\s\S]*Anthropic[\s\S]*reserva: modelo/), await panel.text('#mod-list'));
+
+      await bot.ask('!piada', { until: /Resposta da internet/ });
+      await panel.open('agora');
+      check('Agora: quem respondeu e quanto custou', await sees('#card-ia', /claude-opus-5-5[\s\S]*na internet[\s\S]*US\$/), await panel.text('#card-ia'));
+      await panel.open('historico');
+      await panel.openDialog('#history tr[data-id]', '#dlg');
+      check('Histórico: o serviço e o custo', /claude-opus-5-5 · Anthropic[\s\S]*US\$ 0,01/.test(await panel.text('#dlg-body')), await panel.text('#dlg-body'));
+      await panel.closeDialog('#dlg');
+
+      await panel.open('prompts');
+      check('Prompts: o teste já vem com o modelo da internet', (await page.$eval('#pr-model', (el) => el.value)) === 'anthropic/claude-opus-5-5');
+
+      await panel.open('modelos');
+      await panel.openDialog('#mod-list [data-act=open]', '#mdlg');
+      await click('#md-list input[value="modelo-b"]');
+      await click('#md-foot [data-act=save]');
+      check('escolher um local volta para a IA de casa', await waitFor(async () => { const v = await values(); return v.AI_CLOUD_MODEL === '' && v.AI_MODEL === 'modelo-b'; }, 6000), await values());
+      const unexpected = panel.problems.filter((p) => !/400/.test(p)); // os dois erros de propósito
+      check('nenhum erro na página', unexpected.length === 0, panel.problems);
+    });
+  });
+
   suite('entrar com a senha', async ({ check }) => {
     await withPanel({ env: { PAINEL_SENHA: 'senha-de-teste' } }, async (bot, open) => {
       const panel = await open();
@@ -223,6 +307,8 @@ describe('a página do painel', { concurrency: true }, () => {
 
   suite('texto malicioso aparece escrito, nunca vira código', async ({ check }) => {
     const mcp = createMcp({ tools: [{ ...NO_HINT, description: EVIL }] });
+    const cloud = createCloud();
+    for (const model of cloud.models.outro) model.name += EVIL;
     const mau = { id: 777001, first_name: EVIL, username: 'mau' };
     const grupo = { ...GROUP, title: `Grupo ${EVIL}` };
     const prepare = async (bot) => {
@@ -233,12 +319,13 @@ describe('a página do painel', { concurrency: true }, () => {
       await waitFor(() => bot.telegram.sent.some((c) => c.method === 'sendPhoto'));
       await bot.ask(`!votação ${EVIL}`, { from: mau, chat: grupo, until: /abriu a votação/ });
       await bot.api('/api/conectores/adicionar', { url: `${mcp.url}/novo`, name: EVIL });
+      await bot.api('/api/ia/adicionar', { url: cloud.url, name: `IA ${EVIL}`, key: KEYS.outro });
       await bot.api('/api/prompts', { key: 'persona', text: EVIL });
     };
-    await withPanel({ mcp, prepare, env: { TEST_WA_GROUP: `Zap ${EVIL}` } }, async (bot, open) => {
+    await withPanel({ mcp, cloud, prepare, env: { TEST_WA_GROUP: `Zap ${EVIL}` } }, async (bot, open) => {
       let panel = await open();
       let found = await visitAll(panel);
-      check('vindo dos grupos: aparece como texto nas abas e gavetas', found.injected === 0 && found.shown >= 10 && found.opened === 6, found);
+      check('vindo dos grupos: aparece como texto nas abas e gavetas', found.injected === 0 && found.shown >= 10 && found.opened === 7, found);
 
       // e se o próprio bot respondesse com isso em qualquer campo de texto?
       panel = await open({
@@ -259,7 +346,7 @@ describe('a página do painel', { concurrency: true }, () => {
         }, EVIL),
       });
       found = await visitAll(panel);
-      check('vindo de qualquer resposta do bot: também', found.injected === 0 && found.shown >= 50 && found.opened >= 5, found);
+      check('vindo de qualquer resposta do bot: também', found.injected === 0 && found.shown >= 50 && found.opened >= 6, found);
 
       // prova de que o teste enxerga uma injeção: põe uma de propósito
       await panel.page.evaluate((evil) => { document.body.insertAdjacentHTML('beforeend', evil); }, EVIL);
