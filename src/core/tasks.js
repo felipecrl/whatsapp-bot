@@ -154,7 +154,8 @@ function interrupt(rec, note) {
 /** Anota a última chamada de IA do pedido (modelo, tokens, velocidade). O custo é a soma de todas. */
 function aiCall(info) {
   const rec = running();
-  if (rec) rec.ai = { ...info, cost: ((rec.ai && rec.ai.cost) || 0) + (info.cost || 0) };
+  const sum = (key) => ((rec.ai && rec.ai[key]) || 0) + (info[key] || 0); // um pedido pode ter várias respostas
+  if (rec) rec.ai = { ...info, cost: sum('cost'), searches: sum('searches') };
 }
 
 /** Linha de log escrita dentro de um pedido (o index.js chama a cada console.*). */

@@ -1,5 +1,5 @@
 /** Os pedidos feitos ao bot: a situação, os tempos, a tabela e a gaveta com os detalhes de um deles. */
-import { $, ago, cap, clamp, clock, dur, esc, serverNow, timeOf, usd } from './base.js';
+import { $, ago, cap, clamp, clock, dur, esc, plural, serverNow, timeOf, usd } from './base.js';
 import { toast } from './pecas.js';
 import { api } from './api.js';
 
@@ -27,6 +27,7 @@ export function aiText(ai) {
   if (ai.tokens) parts.push(`${ai.tokens} tokens`);
   if (ai.tps) parts.push(`${String(ai.tps).replace('.', ',')} tok/s`);
   if (ai.coldLoad) parts.push('carregou o modelo');
+  if (ai.searches) parts.push(plural(ai.searches, 'busca', 'buscas'));
   if (ai.cost) parts.push(usd(ai.cost));
   return parts.join(' · ');
 }

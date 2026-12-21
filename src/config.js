@@ -260,6 +260,7 @@ module.exports = {
     cloudModel: settings.build('AI_CLOUD_MODEL'),
     cloudLimitUsd: settings.build('AI_CLOUD_LIMIT_USD'),
     cloudGroupMessages: settings.build('AI_CLOUD_GROUP_MESSAGES'),
+    cloudSearch: settings.build('AI_CLOUD_SEARCH'),
   },
 
   // 🖥️ Painel no navegador (src/painel): o que o bot está fazendo, fila, histórico, logs e a

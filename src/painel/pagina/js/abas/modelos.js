@@ -22,7 +22,7 @@ const TASK_OPTS = {
   VIDEO_DURATION_SEC: { task: 'VIDEO_FAST_MODE', name: 'Duração em segundos', help: 'Vale também para o vídeo com foto. Acima de 5 s são dois trechos emendados, e demora mais.', row: (label) => `${label} s` },
 };
 
-const CLOUD_KEYS = ['AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_GROUP_MESSAGES'];
+const CLOUD_KEYS = ['AI_CLOUD_MODEL', 'AI_CLOUD_LIMIT_USD', 'AI_CLOUD_SEARCH', 'AI_CLOUD_GROUP_MESSAGES'];
 const MKEYS = ['AI_MODEL', ...CLOUD_KEYS, 'AI_TEMPERATURE', 'AI_REASONING', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL', ...Object.keys(TASK_OPTS)];
 const VIDEO_SPEED = [
   { value: 'true', label: 'Rápido', help: '4 passos, ~1 min a cada 5 s' },
@@ -259,11 +259,12 @@ function renderCloudOpts() {
   md.redraw = false;
   const local = [...new Set([mdraft.AI_MODEL, ...mods.text.models.map((m) => m.id)])].filter(Boolean);
   const row = (key, name, help, control) => `<div class="option"><div class="text"><b>${name}</b><div class="muted small">${help}</div>${key === 'AI_MODEL' ? '' : `<div class="source muted">${sourceText(key, mods.options)}</div>`}</div>${control}</div>`;
+  const toggle = (key, name, help) => (!hasOpt(key) ? '' : row(key, name, help, `<label class="switch"><input type="checkbox" data-cloud="${key}" aria-label="${name}" ${mdraft[key] === 'true' ? 'checked' : ''}><span></span></label>`));
   box.innerHTML = !on ? '' : `<div class="mp-opts"><div class="mp-sec">Ajustes</div>` +
     row('AI_CLOUD_LIMIT_USD', 'Limite de gasto por mês', `Já foram ${usd(mods.cloud.spent)} neste mês, pela estimativa do bot. No limite, a IA local responde.`,
       `<span class="num-unit"><span>US$</span><input type="number" data-cloud="AI_CLOUD_LIMIT_USD" min="1" max="1000" step="1" value="${esc(mdraft.AI_CLOUD_LIMIT_USD)}" aria-label="Limite de gasto por mês, em dólares"></span>`) +
-    row('AI_CLOUD_GROUP_MESSAGES', 'Mandar a conversa do grupo', 'O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema leem as mensagens de hoje, com os nomes. Desligado, eles ficam na IA local.',
-      `<label class="switch"><input type="checkbox" data-cloud="AI_CLOUD_GROUP_MESSAGES" aria-label="Mandar a conversa do grupo" ${mdraft.AI_CLOUD_GROUP_MESSAGES === 'true' ? 'checked' : ''}><span></span></label>`) +
+    toggle('AI_CLOUD_SEARCH', 'Buscar na internet no !Pesquisa', 'O Claude e o GPT buscam antes de responder e citam a fonte. Cada busca custa cerca de US$ 0,01. Se o Firecrawl estiver ligado, ele vem primeiro.') +
+    toggle('AI_CLOUD_GROUP_MESSAGES', 'Mandar a conversa do grupo', 'O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema leem as mensagens de hoje, com os nomes. Desligado, eles ficam na IA local.') +
     row('AI_MODEL', 'Reserva', 'O modelo do seu servidor que responde quando o da internet falha ou não quer responder.',
       `<select data-cloud="AI_MODEL" aria-label="Modelo reserva">${local.map((id) => `<option ${id === mdraft.AI_MODEL ? 'selected' : ''}>${esc(id)}</option>`).join('')}</select>`) + `</div>`;
 }

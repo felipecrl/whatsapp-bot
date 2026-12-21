@@ -174,14 +174,15 @@ const hideNumbers = (text) => String(text).replace(/@\d{6,}/g, '@alguém');
 const toChatFormat = (text) => text.replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '*$1*').replace(/^#{1,6}\s+(.+)$/gm, '*$1*');
 
 /** Faz o pedido a um serviço da internet. Lança se ele falhar, recusar ou não escrever nada. */
-async function askCloud(target, question, { systemPrompt, maxTokens, effort, timeoutMs, guard, tools = null }) {
+async function askCloud(target, question, { systemPrompt, maxTokens, effort, timeoutMs, guard, tools = null, search = false }) {
   const { name } = aiServices.info(target.service);
   const startedAt = Date.now();
-  tasks.stage(`${name} (${target.model})`);
+  tasks.stage(search ? `${name} buscando na internet` : `${name} (${target.model})`);
   const answer = await aiServices.ask(target, {
     system: [systemPrompt, guard, ...(tools ? [] : [REFUSAL_RULE])].join('\n\n'),
     question: hideNumbers(question),
     tools,
+    search,
     effort: cloudEffort(effort),
     maxTokens: Math.max(CLOUD_MIN_TOKENS, maxTokens),
     timeoutMs: Math.min(timeoutMs, CLOUD_TIMEOUT_MS),
@@ -194,11 +195,30 @@ async function askCloud(target, question, { systemPrompt, maxTokens, effort, tim
     tps: null,
     sec: Math.round((Date.now() - startedAt) / 100) / 10,
     cost: answer.cost,
+    searches: answer.searches || 0,
   };
   tasks.aiCall(lastResult);
-  if (answer.stop === 'refused' || new RegExp(`^\\W*${REFUSED}\\W*$`, 'i').test(answer.text)) throw new Error('o modelo não quis responder a isso');
+  if (answer.stop === 'refused' || new RegExp(`^\\W*${REFUSED}\\W*$`, 'i').test(answer.text)) throw Object.assign(new Error('o modelo não quis responder a isso'), { refused: true });
   if (!tools && !answer.text) throw new Error(answer.stop === 'cut' ? 'o modelo gastou o teto de tokens pensando' : 'a resposta veio vazia');
   return { ...answer, text: toChatFormat(answer.text) };
+}
+
+/**
+ * Pergunta com a busca na internet do próprio serviço (a Anthropic e a OpenAI têm). Devolve { text, sources, searches },
+ * { refused: true } se o modelo não quis responder, ou null: é a IA local, o serviço não tem busca, ela está desligada
+ * no painel ou não funcionou.
+ */
+async function askWithSearch(question, { systemPrompt, maxTokens = config.ai.maxTokens, timeoutMs = config.ai.timeoutMs, model = null }) {
+  const target = cloudFor({ model });
+  if (!target || !config.ai.cloudSearch || !aiServices.canSearch(target.service)) return null;
+  try {
+    const answer = await askCloud(target, question, { systemPrompt, maxTokens, timeoutMs, effort: effortFor(null), guard: SECURITY_GUARD, search: true });
+    const sources = [...new Set(answer.sources)].filter((url) => /^https?:\/\//i.test(url));
+    return { text: answer.text, sources, searches: answer.searches };
+  } catch (err) {
+    console.warn(`⚠️  Busca na internet pelo serviço (${aiServices.info(target.service).name}) falhou: ${err.message}`);
+    return err.refused ? { refused: true } : null;
+  }
 }
 
 // Um pedido que roda fora da fila (core/queue.js) guarda aqui como chegar na GPU, para o caso de a reserva responder
@@ -621,6 +641,7 @@ function getActivity() {
 
 module.exports = {
   askAI,
+  askWithSearch,
   chooseTool,
   cloudFor,
   outsideQueue,

@@ -172,11 +172,16 @@ suite('modelos pagos: reserva, limite e privacidade', ({ check }) => withCloud(a
   check('com a permissão, o !resumo vai para o serviço', cloud.calls.length === 1 && /cofre/.test(questionOf(cloud.calls[0].body)) && r.ai.length === 0, r);
   await bot.api('/api/config', { changes: { AI_CLOUD_GROUP_MESSAGES: 'false' } });
 
-  // !pesquisa: as conferências da memória ao mesmo tempo
+  // !pesquisa sem a busca do serviço: as conferências da memória ao mesmo tempo
+  await bot.api('/api/config', { changes: { AI_CLOUD_SEARCH: 'false' } });
   let now = 0, most = 0;
   cloud.reply = async () => { now++; most = Math.max(most, now); await sleep(150); now--; return 'Resposta da internet'; };
-  r = await ask('!pesquisa quem descobriu o Brasil?', { until: CLOUD });
-  check('!pesquisa confere a memória em paralelo', cloud.calls.length === 4 && most === 2 && r.ai.length === 0, { most, calls: cloud.calls.length });
+  r = await ask('!pesquisa quem foi campeão em 2099?', { until: CLOUD });
+  check('sem a busca, o !pesquisa confere a memória em paralelo', cloud.calls.length === 4 && most === 2 && r.ai.length === 0 && cloud.calls.every((c) => !c.body.tools), { most, calls: cloud.calls.length });
+  check('um ano que ainda não passou também leva a data de hoje', cloud.calls.every((c) => /^Agora é/.test(questionOf(c.body))), questionOf(cloud.calls[0].body));
+  r = await ask('!pesquisa quem foi campeão em 1998?', { until: CLOUD });
+  check('um ano passado não leva', cloud.calls.every((c) => !/Agora é/.test(questionOf(c.body))), questionOf(cloud.calls[0].body));
+  await bot.api('/api/config', { changes: { AI_CLOUD_SEARCH: 'true' } });
 
   // fora da fila da GPU: um pedido de texto não espera a IA local
   cloud.reply = () => 'Resposta da internet';
@@ -227,6 +232,52 @@ suite('modelos pagos: reserva, limite e privacidade', ({ check }) => withCloud(a
   await bot.api('/api/config', { changes: { AI_CLOUD_LIMIT_USD: '50' } });
   check('com um limite maior, volta', CLOUD.test((await ask()).text));
 }), { timeout: 120000 });
+
+suite('modelos pagos: a busca na internet do próprio serviço', ({ check }) => withCloud(async (bot, cloud) => {
+  for (const id of ['anthropic', 'openai', 'gemini']) await bot.api('/api/ia/conectar', { id, key: KEYS[id] });
+  const FOUND = { text: 'Deu Palmeiras', sources: ['https://a.com/1', 'https://a.com/1', 'javascript:alert(1)', 'https://b.com/2', 'https://c.com/3', 'https://d.com/4'] };
+  const ask = async (text = '!pesquisa quem foi o campeão brasileiro de 2026?', until = /Palmeiras/) => {
+    cloud.calls.length = 0;
+    const r = await bot.ask(text, { until });
+    await sleep(100);
+    return { ...r, record: (await bot.api('/api/historico')).records[0] };
+  };
+  let r;
+  const tools = { anthropic: 'web_search_20260318', openai: 'web_search' };
+  for (const [model, service, cost] of [['anthropic/claude-opus-5-5', 'anthropic', 0.024], ['openai/gpt-6.2-sol', 'openai', 0.017]]) {
+    await useModel(bot, model);
+    check(`${service}: conferir o modelo não busca nada`, cloud.calls.every((c) => !c.body.tools));
+    cloud.reply = () => FOUND;
+    r = await ask();
+    const { body } = cloud.calls[0];
+    check(`${service}: uma pergunta, um pedido, com a busca e a data`, cloud.calls.length === 1 && body.tools.length === 1 && body.tools[0].type === tools[service] && /^Agora é/.test(questionOf(body)) && r.ai.length === 0, cloud.calls);
+    check(`${service}: as regras mandam buscar antes de afirmar`, /busque ANTES/.test(systemOf(body)) && !/de memória, sem internet/.test(systemOf(body)));
+    check(`${service}: responde com as fontes, sem repetir nem passar de três`, ['a.com/1', 'b.com/2', 'c.com/3'].every((u) => r.text.split(u).length === 2) && !/d\.com|javascript|Vou buscar/.test(r.text), r.text);
+    check(`${service}: a busca entra no custo e no histórico`, r.record.ai.searches === 1 && Math.abs(r.record.ai.cost - cost) < 1e-9, r.record.ai);
+    cloud.reply = () => 'Resposta da internet';
+    r = await ask('!piada gato', CLOUD);
+    check(`${service}: os outros comandos não buscam`, cloud.calls.length === 1 && !cloud.calls[0].body.tools, cloud.calls[0].body);
+  }
+
+  await useModel(bot, 'anthropic/claude-opus-5-5');
+  cloud.reply = ({ body }) => (body.messages.length === 1 ? { text: 'Continuo já', sources: ['https://z.com'], stop: 'pause' } : FOUND);
+  r = await ask();
+  check('busca longa: o bot devolve o que veio e o serviço termina', cloud.calls.length === 2 && cloud.calls[1].body.messages[1].role === 'assistant' && !!cloud.calls[1].body.tools && !/Continuo já/.test(r.text), r.text);
+  check('e o custo soma as duas partes', r.record.ai.searches === 2 && Math.abs(r.record.ai.cost - 0.048) < 1e-9, r.record.ai);
+
+  cloud.reply = ({ body }) => (body.tools ? { stop: 'refused' } : 'Resposta da internet');
+  r = await ask(undefined, LOCAL);
+  check('recusou: a IA local responde, sem pagar por mais pedidos', cloud.calls.length === 1 && r.ai.length === 4, { cloud: cloud.calls.length, local: r.ai.length });
+  cloud.reply = () => 'Resposta da internet';
+  cloud.fail = (service, body) => (body.tools ? 'pedido' : null);
+  r = await ask(undefined, CLOUD);
+  check('busca desligada na conta: responde de memória, com o mesmo modelo', r.ai.length === 0 && cloud.calls.filter((c) => !c.body.tools).length === 4 && /Busca na internet pelo serviço \(Anthropic\) falhou/.test(r.logs), r.logs);
+  cloud.fail = null;
+
+  await useModel(bot, 'gemini/gemini-3.8-flash');
+  r = await ask(undefined, CLOUD);
+  check('serviço sem busca própria: de memória', cloud.calls.length === 4 && cloud.calls.every((c) => !c.body.tools), cloud.calls.length);
+}));
 
 suite('modelos pagos: ferramentas, chave do .env e testes do painel', ({ check }) => withCloud(async (bot, cloud) => {
   const [first] = (await bot.api('/api/ia')).services;

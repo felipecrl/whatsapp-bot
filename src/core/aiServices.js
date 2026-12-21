@@ -239,6 +239,7 @@ function status(ref) {
  * Faz um pedido. Devolve { text, call, stop, usage, cost, name }:
  * - stop: 'ok' | 'cut' (parou no teto de tokens) | 'refused' (o serviço não quis responder)
  * - call: { name, args } quando a IA escolheu uma das tools ([{ name, description, parameters }])
+ * - com search: true (só onde canSearch), o serviço busca na internet: searches (quantas) e sources (os links citados)
  * Falhou? Lança CloudError com a explicação e, conforme o motivo, deixa o serviço em pausa.
  */
 async function ask({ service, model }, { timeoutMs, ...question }) {
@@ -262,7 +263,7 @@ async function ask({ service, model }, { timeoutMs, ...question }) {
       answer = await send(true);
       essentials.add(ref);
     }
-    const cost = typeof answer.cost === 'number' ? answer.cost : prices.costOf(priceOf(def, known || { id: model }) || prices.UNKNOWN, answer.usage);
+    const cost = typeof answer.cost === 'number' ? answer.cost : prices.costOf(priceOf(def, known || { id: model }) || prices.UNKNOWN, answer.usage) + (answer.searches || 0) * prices.SEARCH;
     note(service, cost, null);
     paused.delete(service);
     return { ...answer, cost, name: def.name };
@@ -305,4 +306,7 @@ function list() {
   });
 }
 
-module.exports = { add, ask, check, connect, connected: (id) => connected(info(id)), disconnect, info, list, models, overLimit, parse, ready, spent, status };
+/** O serviço tem uma busca própria na internet? */
+const canSearch = (id) => Boolean(info(id).driver.canSearch);
+
+module.exports = { add, ask, canSearch, check, connect, connected: (id) => connected(info(id)), disconnect, info, list, models, overLimit, parse, ready, spent, status };

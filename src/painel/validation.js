@@ -72,6 +72,7 @@ function validate(key, raw, ctx = {}) {
     case 'AI_REASONING':
     case 'AI_WARMUP_AFTER_MEDIA':
     case 'AI_CLOUD_GROUP_MESSAGES':
+    case 'AI_CLOUD_SEARCH':
     case 'VIDEO_FAST_MODE':
       if (value !== 'true' && value !== 'false') throw new Error(`${key}: use true ou false`);
       return;

@@ -19,7 +19,7 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
 
 | Comando | Quem usa | O que faz |
 |---|---|---|
-| `!Pesquisa <pergunta>` | Todos | A IA local responde no grupo. Com serviços ligados na aba [Conectores](#painel), ela consulta antes: primeiro o serviço que serve para a pergunta (tempo, voos, hotéis...), depois a busca na internet, e a resposta diz de onde veio. Sem eles, ou se não trouxerem a resposta, usa a memória: consulta a si mesma 3 vezes, em separado, e só afirma os fatos em que as três concordam; no resto, diz que não tem certeza |
+| `!Pesquisa <pergunta>` | Todos | A IA local responde no grupo. Com serviços ligados na aba [Conectores](#painel), ela consulta antes: primeiro o serviço que serve para a pergunta (tempo, voos, hotéis...), depois a busca na internet, e a resposta diz de onde veio. Com o Claude ou o GPT, a busca é a do próprio serviço. Sem nada disso, ou se não trouxerem a resposta, usa a memória: consulta a si mesma 3 vezes, em separado, e só afirma os fatos em que as três concordam; no resto, diz que não tem certeza |
 | `!Resumo` | Todos | Resumão do dia em tom engraçado, com zoeira leve dos envolvidos (usa as últimas `RESUMO_MAX_MESSAGES` mensagens de hoje) |
 | `!Meta [jogo]` | Todos | **Top 5 do momento** (tier, build e loadout code) — via MetaRadar; enviado em **cards separados** (🥇–5º), uma mensagem por arma. Jogos: `warzone` (padrão), `mw4`, `bo7` — ex.: `!Meta mw4` |
 | `!Arma <nome> [jogo]` | Todos | **Build de uma arma** (ex.: `!Arma axion`, `!Arma kg7 mw4`); `!Arma` sem nome = top 5 (mesmos cards do `!Meta`) |
@@ -243,6 +243,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `AI_CLOUD_MODEL` | *(vazio)* | [Modelo pago](#usar-modelos-pagos-claude-gpt-gemini-e-outros) que responde os comandos de texto, como `serviço/modelo` (ex.: `anthropic/claude-opus-5-5`). Vazio = IA local. Com ele, o `AI_MODEL` vira a reserva |
 | `AI_CLOUD_LIMIT_USD` | `20` | Limite de gasto por mês com modelos pagos, em dólares (estimativa do bot). No limite, a IA local responde |
 | `AI_CLOUD_GROUP_MESSAGES` | `false` | `true` = o `!Resumo`, o `!Zoa`, o `!Duelo` e o `!Musica` sem tema também mandam a conversa do grupo para o serviço pago |
+| `AI_CLOUD_SEARCH` | `true` | No `!Pesquisa`, o Claude e o GPT buscam na internet antes de responder e citam a fonte (cerca de US$ 0,01 por busca, até 5 por pergunta). O Firecrawl, se estiver ligado, vem antes |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | *(vazio)* | Chaves dos serviços pagos (é mais simples colar na aba [Conectores](#painel)) |
 | `COMFYUI_BASE_URL` | `http://127.0.0.1:8188` | ComfyUI (Ubuntu: `http://meu-servidor:8188`) |
 | `AI_WARMUP_AFTER_MEDIA` | `true` | Depois de imagem/vídeo/música, com a fila vazia, já recarrega a IA de texto (o próximo pedido responde na hora em vez de esperar ~10s) |
@@ -325,6 +326,7 @@ test/                    os testes automáticos (veja abaixo)
 **Adicionar outra** conecta qualquer serviço "compatível com a OpenAI": OpenRouter, Groq, DeepSeek, Mistral e xAI já têm atalho, e para os demais basta o endereço (inclusive um segundo servidor seu, na rede de casa).
 
 - **O que usa:** todos os comandos de texto e a parte escrita do `!Meme`, do `!Musica` e do `!Video`. Imagem, música e vídeo continuam na sua GPU. Os comandos só de texto não entram na fila da GPU: respondem mesmo com um vídeo sendo gerado.
+- **Internet no `!Pesquisa`:** o Claude e o GPT usam a busca do próprio serviço antes de responder e citam a fonte, sem precisar do Firecrawl. Custa cerca de US$ 0,01 por busca, mais o texto lido, e se desliga na gaveta do modelo. Nos outros serviços, use o Firecrawl; sem ele, a resposta vem da memória do modelo.
 - **Reserva:** se o serviço falhar, recusar o pedido ou ficar sem crédito, a IA local responde no lugar, e o motivo aparece no painel.
 - **Gasto:** o bot soma uma estimativa pelo preço de cada modelo e para no limite do mês (US$ 20, na gaveta do modelo). Modelo sem preço conhecido conta como caro (US$ 10 e 50 por milhão de tokens). O valor certo é o da conta no serviço: ponha um limite lá também.
 - **O que sai do bot:** o que a pessoa escreveu no comando e as instruções dele. Não vai quem pediu nem de que grupo, e a menção vira "@alguém". A conversa do grupo (`!Resumo`, `!Zoa`, `!Duelo` e `!Musica` sem tema) fica na IA local, a não ser que você ligue **Mandar a conversa do grupo**.

@@ -206,6 +206,13 @@ const DEFS = {
       c.ai.cloudGroupMessages = v;
     },
   },
+  // no !Pesquisa, o serviço da internet pode usar a busca dele? (cobrada à parte)
+  AI_CLOUD_SEARCH: {
+    build: (raw) => bool(raw, true),
+    assign: (c, v) => {
+      c.ai.cloudSearch = v;
+    },
+  },
   AI_MAX_TOKENS: {
     build: (raw) => Math.max(64, parseInt(raw || '512', 10) || 512),
     assign: (c, v) => {
