@@ -128,14 +128,15 @@ prompts.define('drink', {
  * Comandos "IA fofa" — IA local com personalidade (consome cota).
  * `aliases` = grafias alternativas aceitas (ex.: !Decisão também como !decisao).
  */
+// cmd é lido na hora: o nome do comando pode mudar pelo painel com o bot rodando
 const FUN_COMMANDS = {
-  traduza: { cmd: config.traduzaCommand, aliases: [] },
-  melhora: { cmd: config.melhoraCommand, aliases: [] },
-  decisao: { cmd: config.decisaoCommand, aliases: ['!decisao'] },
-  piada: { cmd: config.piadaCommand, aliases: [] },
-  horoscopo: { cmd: config.horoscopoCommand, aliases: ['!horoscopo'] },
-  receita: { cmd: config.receitaCommand, aliases: [] },
-  drink: { cmd: config.drinkCommand, aliases: [] },
+  traduza: { get cmd() { return config.traduzaCommand; }, aliases: [] },
+  melhora: { get cmd() { return config.melhoraCommand; }, aliases: [] },
+  decisao: { get cmd() { return config.decisaoCommand; }, aliases: ['!decisao'] },
+  piada: { get cmd() { return config.piadaCommand; }, aliases: [] },
+  horoscopo: { get cmd() { return config.horoscopoCommand; }, aliases: ['!horoscopo'] },
+  receita: { get cmd() { return config.receitaCommand; }, aliases: [] },
+  drink: { get cmd() { return config.drinkCommand; }, aliases: [] },
 };
 
 /** Feedback "pensando" de cada comando (mostrado na hora). */

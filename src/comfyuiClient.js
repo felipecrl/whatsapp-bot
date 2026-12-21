@@ -297,6 +297,21 @@ async function waitForPrompt(promptId, timeoutMs, label = 'ComfyUI') {
  * Enfileira um workflow na API /api/prompt, aguarda a conclusão no /api/history,
  * extrai o primeiro arquivo de `outputField` ('images' | 'audio') e baixa via /api/view.
  */
+// Job do bot rodando agora no ComfyUI (o painel interrompe por aqui): { promptId, recId }
+let activeJob = null;
+function currentJob() {
+  return activeJob;
+}
+
+/** Interrompe pelo painel o job do bot que está no ComfyUI (o pedido falha e o grupo é avisado). */
+async function interruptJob(recId) {
+  const job = activeJob;
+  if (!job || (recId && job.recId !== Number(recId))) return false;
+  job.interrupted = true;
+  await cancelPrompt(job.promptId);
+  return true;
+}
+
 async function runWorkflowAndDownload({
   workflow,
   outputField = 'images',
@@ -317,6 +332,9 @@ async function runWorkflowAndDownload({
 
   // id escolhido aqui: dá para cancelar o job mesmo se a resposta do POST se perder
   const promptId = crypto.randomUUID();
+  const rec = tasks.current();
+  const job = { promptId, recId: rec ? rec.id : null, interrupted: false };
+  activeJob = job;
   let entry;
   try {
     const { ok, status, body } = await httpJSON(
@@ -337,8 +355,11 @@ async function runWorkflowAndDownload({
     entry = await waitForPrompt(promptId, timeoutMs, stageLabel);
   } catch (err) {
     // job que falhou/estourou o tempo não pode continuar ocupando a GPU (nem travar os próximos)
-    if (!err.jobGone) await cancelPrompt(promptId);
+    if (!err.jobGone && !job.interrupted) await cancelPrompt(promptId);
+    if (job.interrupted) throw new Error('interrompido no painel');
     throw err;
+  } finally {
+    if (activeJob === job) activeJob = null;
   }
 
   let fileMeta = null;
@@ -442,6 +463,8 @@ module.exports = {
   isAvailable,
   assertAvailable,
   freeMemory,
+  currentJob,
+  interruptJob,
   uploadImage,
   __prepareWorkflowForBot: prepareWorkflowForBot, // para testes
   runWorkflowAndDownload,

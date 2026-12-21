@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { AsyncLocalStorage } = require('async_hooks');
+const stats = require('./stats');
 
 const FILE = path.join(__dirname, '..', '..', 'data', 'painel-historico.json');
 const MAX_KEEP = 300; // registros guardados (memória e arquivo)
@@ -36,6 +37,7 @@ function load() {
   }
 }
 load();
+stats.backfill(records); // primeiro uso das estatísticas: começa com o que o histórico já tem
 
 let saveTimer = null;
 function scheduleSave() {
@@ -94,6 +96,7 @@ function finish(rec, error = null) {
     rec.state = 'ok';
   }
   scheduleSave();
+  stats.note(rec);
 }
 
 /** Registro do pedido em andamento neste fluxo (ou null fora de um pedido). */
@@ -138,9 +141,14 @@ function refuse(note) {
 /** O pedido falhou, mesmo que o handler termine normalmente (ele já avisou o grupo). */
 function fail(note) {
   const rec = running();
-  if (rec && (!rec.outcome || rec.outcome.state !== 'refused')) {
+  if (rec && (!rec.outcome || (rec.outcome.state !== 'refused' && rec.outcome.state !== 'interrupted'))) {
     rec.outcome = { state: 'failed', note: String(note || '').slice(0, 200) };
   }
+}
+
+/** O painel cancelou ou interrompeu o pedido: aparece como "interrompido", com o motivo. */
+function interrupt(rec, note) {
+  if (rec && rec.state === 'running') rec.outcome = { state: 'interrupted', note: String(note).slice(0, 200) };
 }
 
 /** Anota a última chamada de IA do pedido (modelo, tokens, velocidade). */
@@ -253,6 +261,7 @@ module.exports = {
   stage,
   refuse,
   fail,
+  interrupt,
   aiCall,
   attachLog,
   gpuQueued,

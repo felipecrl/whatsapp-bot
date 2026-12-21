@@ -20,6 +20,8 @@ const { chatId, isOwnListGroups, neutralizeOutgoingCommands, resolveAdminIds, se
 const { dispatch } = require('./commands');
 const { assertConfig } = require('./core/configCheck');
 const botStatus = require('./core/botStatus');
+const health = require('./core/health');
+const gallery = require('./core/gallery');
 const prompts = require('./core/prompts');
 const settings = require('./core/settings');
 const { startPainel } = require('./painel/server');
@@ -75,11 +77,17 @@ function createBot() {
   });
   const wa = setWa(createWaGuard(client));
   neutralizeOutgoingCommands(client);
-  startPainel(client); // http://localhost:3210 (PAINEL_PORT): status, fila, histórico, logs e configuração
+  startPainel(client, wa); // http://localhost:3210 (PAINEL_PORT): status, fila, histórico, logs e configuração
+  // 🔔 avisa (WhatsApp, Mac e painel) quando a IA, o ComfyUI ou o WhatsApp caem e quando voltam
+  health.start({
+    send: (jid, text) => wa.run('mandar o aviso', () => client.sendMessage(jid, text)),
+    own: () => (client.info && client.info.wid ? client.info.wid._serialized : null),
+  });
 
   client.on('qr', (qr) => {
     // escreve direto no terminal: o horário que o index.js põe nos logs desalinharia o QR
-    botStatus.setWhatsapp('aguardando QR', 'escaneie o QR code no terminal do bot');
+    botStatus.setWhatsapp('aguardando QR', 'escaneie o QR code no terminal do bot ou no painel');
+    botStatus.setQr(qr);
     qrcode.generate(qr, { small: true }, (code) => process.stdout.write(`${code}\n`));
     console.log('\n📱 Escaneie o QR code acima com o WhatsApp do seu número\n   (WhatsApp > Aparelhos conectados > Conectar aparelho)\n');
   });
@@ -109,6 +117,9 @@ function createBot() {
       })
       .catch(() => {});
     // 🧹 cópias do WhatsApp Web: uma por versão nova (~1,5 MB, várias por semana); fica com as 3 últimas
+    // 🖼️ galeria do painel: tira o que passou de GALERIA_DIAS
+    const galeriaLimpa = gallery.prune();
+    if (galeriaLimpa) console.log(`🧹 ${galeriaLimpa} item(ns) antigo(s) removido(s) da galeria`);
     const versoesLimpas = pruneWebVersionCache(3);
     if (versoesLimpas) console.log(`🧹 ${versoesLimpas} versão(ões) antiga(s) do WhatsApp Web removida(s) do cache`);
 
@@ -155,6 +166,7 @@ function createBot() {
   client.on('ready', () => {
     console.log('✅ Bot conectado e pronto!');
     botStatus.setWhatsapp('conectado');
+    botStatus.setQr(null);
     botStatus.setAccount(client.info);
     resolveAdminIds(client).catch(() => {});
     historyBackfilled.clear(); // reconectou: o arquivo do dia pode ter perdido mensagens do intervalo
@@ -344,17 +356,16 @@ async function handleMessage(msg) {
   }
   const chatName = chat.name || 'conversa direta';
 
-  // ===== Entrada de jogo (!10seg / !Quiz / !Votação) — ANTES do roteamento de comandos =====
-  // Dentro da janela, mensagens comuns do grupo valem como resposta; comandos (!...) seguem normais.
+  // ===== Entrada de jogo (!10seg / !Quiz / !Votação / !Impostor) — ANTES do roteamento de comandos =====
+  // Dentro da janela, mensagens comuns do chat valem como resposta; comandos (!...) seguem normais.
+  // Vale também na conversa direta (com ALLOW_DIRECT): antes o jogo começava e ninguém conseguia responder.
   // handleGameInput retorna: 'end' (consumiu e o jogo acabou) | 'keep' (consumiu, jogo continua)
   // | false (não era resposta do jogo → devolve o jogo e segue o roteamento normal).
-  if (isGroup) {
-    const game = jogos.getGame(chat.id._serialized);
-    if (game) {
-      const result = await handleGameInput(game, { msg, text, userName, chat });
-      if (result === 'end' || result === 'keep') return; // a mensagem era do jogo
-      // false: não era resposta do jogo (comando ou do próprio host) → segue o roteamento
-    }
+  const game = jogos.getGame(chat.id._serialized);
+  if (game) {
+    const result = await handleGameInput(game, { msg, text, userName, chat });
+    if (result === 'end' || result === 'keep') return; // a mensagem era do jogo
+    // false: não era resposta do jogo (comando ou do próprio host) → segue o roteamento
   }
 
   return dispatch({ msg, text, lower, chat, isGroup, userName, chatName });

@@ -1,7 +1,8 @@
 'use strict';
 /**
  * ⚙️ Opções que o painel muda com o bot rodando: grupos, comandos por grupo, admins, cota,
- * conversas diretas, boas-vindas e os modelos de IA (texto, imagem, música e vídeo).
+ * conversas diretas, boas-vindas, os modelos de IA (texto, imagem, música e vídeo), o nome de
+ * cada comando, o tempo dos jogos, os avisos e a galeria.
  *
  * O valor salvo no painel fica em data/painel.json e vale por cima do .env; "voltar ao .env"
  * apaga o valor do painel. config.js monta essas opções por aqui (build), então o .env e o
@@ -27,6 +28,14 @@ function list(raw) {
 
 function positiveInt(raw, fallback) {
   return Math.max(1, parseInt(raw || String(fallback), 10) || fallback);
+}
+
+/** Número inteiro de no mínimo `min` (texto vazio ou inválido = padrão). */
+function intAtLeast(min, fallback) {
+  return (raw) => {
+    const n = parseInt(String(raw ?? '').trim() || String(fallback), 10);
+    return Math.max(min, Number.isFinite(n) ? n : fallback);
+  };
 }
 
 /** Texto minúsculo e sem espaços nas pontas, com padrão quando vazio (nomes de modelo). */
@@ -68,6 +77,54 @@ function parseGroupCommands(raw) {
 function formatGroupCommands(map) {
   return [...map.entries()].map(([id, cmds]) => `${id}:${[...cmds].join(',')}`).join(';');
 }
+
+/**
+ * O nome de cada comando: [opção do .env, campo do config, nome padrão, chave em GROUP_COMMANDS].
+ * O config guarda minúsculo (a comparação ignora maiúsculas); o painel mostra como foi escrito.
+ */
+const COMMANDS = [
+  ['COMMAND', 'command', '!Pesquisa', 'pesquisa'],
+  ['RESUMO_COMMAND', 'resumoCommand', '!Resumo', 'resumo'],
+  ['ZOA_COMMAND', 'zoaCommand', '!Zoa', 'zoa'],
+  ['DUELO_COMMAND', 'dueloCommand', '!Duelo', 'duelo'],
+  ['TRADUZA_COMMAND', 'traduzaCommand', '!Traduza', 'traduza'],
+  ['MELHORA_COMMAND', 'melhoraCommand', '!Melhora', 'melhora'],
+  ['DECISAO_COMMAND', 'decisaoCommand', '!Decisão', 'decisao'],
+  ['PIADA_COMMAND', 'piadaCommand', '!Piada', 'piada'],
+  ['HOROSCOPO_COMMAND', 'horoscopoCommand', '!Horóscopo', 'horoscopo'],
+  ['RECEITA_COMMAND', 'receitaCommand', '!Receita', 'receita'],
+  ['DRINK_COMMAND', 'drinkCommand', '!Drink', 'drink'],
+  ['MEME_COMMAND', 'memeCommand', '!Meme', 'meme'],
+  ['FIGURINHA_COMMAND', 'figurinhaCommand', '!Figurinha', 'figurinha'],
+  ['MUSICA_COMMAND', 'musicaCommand', '!Musica', 'musica'],
+  ['VIDEO_COMMAND', 'videoCommand', '!Video', 'video'],
+  ['SEG10_COMMAND', 'seg10Command', '!10seg', 'seg10'],
+  ['QUIZ_COMMAND', 'quizCommand', '!Quiz', 'quiz'],
+  ['VOTACAO_COMMAND', 'votacaoCommand', '!Votação', 'votacao'],
+  ['IMPOSTOR_COMMAND', 'impostorCommand', '!Impostor', 'impostor'],
+  ['META_COMMAND', 'metaCommand', '!Meta', 'meta'],
+  ['ARMA_COMMAND', 'armaCommand', '!Arma', 'arma'],
+  ['DIFF_COMMAND', 'diffCommand', '!Diff', 'diff'],
+  ['TOP10_COMMAND', 'top10Command', '!Top10', 'top10'],
+  ['QUEMDISSE_COMMAND', 'quemDisseCommand', '!QuemDisse', 'quemdisse'],
+  ['CLIMA_COMMAND', 'climaCommand', '!Clima', 'clima'],
+  ['MEGA_COMMAND', 'megaCommand', '!Mega', 'mega'],
+  ['DOLAR_COMMAND', 'dolarCommand', '!Dolar', 'dolar'],
+  ['HELP_COMMAND', 'helpCommand', '!Comandos', null],
+  ['LIST_GROUPS_COMMAND', 'listGroupsCommand', '!Grupos', null],
+];
+
+/** Opções de número inteiro: [opção, mínimo, padrão, onde fica no config]. */
+const NUMBERS = [
+  ['SEG10_WINDOW_SEC', 3, 10, (c, v) => { c.seg10WindowSec = v; }],
+  ['QUIZ_WINDOW_SEC', 5, 60, (c, v) => { c.quizWindowSec = v; }],
+  ['VOTACAO_WINDOW_SEC', 10, 300, (c, v) => { c.votacaoWindowSec = v; }],
+  ['IMPOSTOR_WINDOW_SEC', 10, 45, (c, v) => { c.impostorWindowSec = v; }],
+  ['RESUMO_MAX_MESSAGES', 20, 150, (c, v) => { c.resumoMaxMessages = v; }],
+  ['HISTORIA_MAX_MESSAGES', 100, 5000, (c, v) => { c.historiaMaxMessages = v; }],
+  ['AI_TIMEOUT_MS', 5000, 180000, (c, v) => { c.ai.timeoutMs = v; }],
+  ['GALERIA_DIAS', 0, 7, (c, v) => { c.galeria.days = v; }],
+];
 
 // ===== As opções =====
 // build: texto → valor | assign: põe o valor no objeto de config (o código lê na hora do uso)
@@ -166,7 +223,46 @@ const DEFS = {
       c.video.photoModel = v;
     },
   },
+  // ===== Diversos =====
+  PIX_KEY: {
+    build: (raw) => String(raw || '').trim(),
+    assign: (c, v) => {
+      c.pixKey = v;
+    },
+  },
+  VERBOSE: {
+    build: (raw) => bool(raw, false),
+    assign: (c, v) => {
+      c.verbose = v;
+    },
+  },
+  // ===== Avisos quando algo cai (core/health.js) =====
+  // off | bot (conversa do próprio número do bot) | admins (cada admin no privado)
+  ALERT_WHATSAPP: {
+    build: (raw) => {
+      const v = String(raw || '').trim().toLowerCase();
+      return ['off', 'bot', 'admins'].includes(v) ? v : 'bot';
+    },
+    assign: (c, v) => {
+      c.alerts.whatsapp = v;
+    },
+  },
+  ALERT_MAC: {
+    build: (raw) => bool(raw, true),
+    assign: (c, v) => {
+      c.alerts.mac = v;
+    },
+  },
 };
+for (const [key, min, fallback, assign] of NUMBERS) DEFS[key] = { build: intAtLeast(min, fallback), assign };
+for (const [key, field, fallback] of COMMANDS) {
+  DEFS[key] = {
+    build: (raw) => (String(raw || '').trim() || fallback).toLowerCase(),
+    assign: (c, v) => {
+      c[field] = v;
+    },
+  };
+}
 
 // ===== Valores salvos pelo painel =====
 function load() {
@@ -268,6 +364,7 @@ function overriddenKeys() {
 
 module.exports = {
   KEYS: Object.keys(DEFS),
+  COMMANDS,
   bool,
   build,
   describe,

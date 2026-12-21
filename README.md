@@ -107,11 +107,11 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
    ```bash
    npm run start:forever
    ```
-   Mantém o bot no ar: se ele cair, religa sozinho em 5s, e o Mac não dorme enquanto ele roda. `Ctrl+C` encerra de vez.
+   Mantém o bot no ar: se ele cair, religa sozinho em 5s, e o Mac não dorme enquanto ele roda. `Ctrl+C` encerra de vez. É também o que libera o botão **Reiniciar o bot** do [painel](#painel).
    Para rodar uma vez só (sem religar), use `npm start`.
 
 5. **Escanear o QR code**
-   - Aparece no terminal
+   - Aparece no terminal e na aba **Agora** do [painel](#painel) (o painel troca o código sozinho quando o WhatsApp gera outro)
    - No celular: WhatsApp → **Aparelhos conectados** → **Conectar aparelho**
    - O login fica salvo em `.wwebjs_auth` — nas próximas vezes não precisa escanear
 
@@ -135,12 +135,20 @@ Pelo WhatsApp: mande `!Grupos` (como **dono**) em qualquer grupo e o bot manda *
 
 Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. As abas ficam no menu lateral (no celular, no botão ☰), e o tema segue o sistema ou fica claro ou escuro pelo botão no pé do menu. O painel mostra:
 
-- **Agora:** o que o bot está fazendo, os números do dia, a GPU e a RAM do servidor (ícones que se enchem conforme o uso, a VRAM dividida entre a IA de texto e o ComfyUI e um gráfico dos últimos 30 min), qual modelo está na GPU (e quando sai dela), a fila de pedidos com a etapa de cada um (ex.: "ComfyUI: gerando") e os pedidos por hora e por comando.
+- **Agora:** o que o bot está fazendo, os números do dia, a GPU e a RAM do servidor (ícones que se enchem conforme o uso, a VRAM dividida entre a IA de texto e o ComfyUI e um gráfico dos últimos 30 min), qual modelo está na GPU (e quando sai dela), a fila de pedidos com a etapa de cada um (ex.: "ComfyUI: gerando") e os pedidos por hora e por comando. Quando o WhatsApp pede login, o QR code aparece aqui. Os controles:
+  - **Reconectar** o WhatsApp (com a sessão salva, sem QR) e **Reiniciar o bot** (só com `npm run start:forever`, que religa o processo);
+  - **Tirar da GPU** a IA de texto e **Liberar a VRAM** do ComfyUI;
+  - na fila, **Cancelar** um pedido que espera e **Interromper** a geração no ComfyUI. Quem pediu recebe o aviso e a cota não é gasta.
 - **Histórico:** os últimos 300 pedidos (quem pediu, onde, quanto esperou na fila, quanto usou a GPU, a velocidade da IA e se deu certo). Clique num pedido para ver a linha do tempo (quanto esperou na fila e quanto ficou na GPU) e as linhas de log dele. Fica guardado em `data/painel-historico.json`.
-- **Logs:** o terminal do bot ao vivo, com filtro de avisos e erros.
+- **Estatísticas:** 7, 30 ou 90 dias de uso: pedidos por dia (concluídos, falhas e recusas), cada comando (taxa de acerto, tempo médio, GPU gasta), horários de pico, quem mais usa e os grupos mais ativos. Fica em `data/painel-estatisticas.json` (um resumo por dia, até 120 dias).
+- **Galeria:** os memes, figurinhas, músicas e vídeos que o bot mandou, com filtro e busca. Abre cada um com quem pediu, onde e o pedido, baixa ou apaga. Guarda 7 dias (`GALERIA_DIAS`, muda na própria aba) em `data/galeria/`, até 400 itens e 3 GB.
+- **Logs:** o terminal do bot ao vivo, com filtro de avisos e erros e o modo **detalhado** (`VERBOSE`), que mostra cada mensagem que chega.
 - **Grupos:** onde o bot responde e quais comandos cada grupo pode usar, pelo nome do grupo; conversas diretas e boas-vindas.
-- **Cotas e admins:** a cota diária, quanto cada pessoa usou hoje (com "zerar a cota de hoje") e os admins.
-- **Modelos:** o modelo de texto (escolhido da lista do servidor, com contexto e se está na GPU), a temperatura, o teto de tokens, a recarga depois de mídia e os modelos padrão de imagem, música e vídeo. Ao trocar o modelo de texto com a fila vazia, o bot já o carrega na GPU.
+- **Comandos:** o nome de cada comando (ex.: trocar `!Piada` por `!Piadinha`), que vale na hora nos grupos e no `!Comandos`, e quantas mensagens o `!Resumo` lê e o `!Top10`/`!QuemDisse` buscam. O painel recusa nome repetido ou igual a um atalho fixo (`!vote`, `!sticker`…).
+- **Cotas e admins:** a cota diária, os pedidos na fila por pessoa, a chave PIX (com a prévia da mensagem de cota esgotada), quanto cada pessoa usou hoje (com "zerar a cota de hoje") e os admins.
+- **Jogos:** os jogos rolando agora em cada grupo (tempo que falta, votos, a resposta do quiz), com **Encerrar** (o bot manda o resultado no grupo, como no fim do tempo), e quanto tempo cada jogo dura.
+- **Modelos:** o modelo de texto (escolhido da lista do servidor, com contexto e se está na GPU), a temperatura, o teto de tokens, o tempo máximo esperando a IA, a recarga depois de mídia e os modelos padrão de imagem, música e vídeo. Ao trocar o modelo de texto com a fila vazia, o bot já o carrega na GPU.
+- **Avisos:** o painel confere a cada 20 s o servidor de IA, o ComfyUI, o WhatsApp e a fila da GPU (um pedido preso por mais de 20 min). Quando algo cai, e quando volta, avisa no WhatsApp (no chat do próprio bot ou no privado dos admins: `ALERT_WHATSAPP`), na central de notificações do Mac (`ALERT_MAC`), no navegador (se você ligar) e numa faixa vermelha no topo de todas as abas. Tem um botão de aviso de teste e as últimas 50 ocorrências, em `data/painel-avisos.json`.
 - **Prompts:** o texto de cada comando de IA (!Pesquisa, !Resumo, !Zoa, !Piada, !Meme, !Musica, !Video…). O **Testar** manda o texto, mesmo sem salvar, com uma mensagem de exemplo, para o modelo que você escolher; o teste entra na fila da GPU e não gasta a cota de ninguém. Nos prompts cuja resposta o bot lê em JSON (!Quiz, !Meme, !Musica, !Video com foto), o painel não deixa salvar sem os campos que o comando lê, e o teste avisa se a resposta veio fora do formato. As regras de segurança contra prompt injection entram sempre e não aparecem ali.
 
 O que você muda no painel vale na hora, sem reiniciar o bot, e fica em `data/painel.json` (opções) e `data/painel-prompts.json` (prompts), por cima do `.env` e do padrão do código. Cada opção e cada prompt mostram de onde vem o valor; "voltar ao .env" ou "restaurar o padrão" apagam o valor do painel. Na partida, o terminal avisa o que está vindo do painel.
@@ -149,7 +157,7 @@ O que você muda no painel vale na hora, sem reiniciar o bot, e fica em `data/pa
 
 ## Configuração (.env)
 
-Grupos, comandos por grupo, admins, cota, conversas diretas, boas-vindas, modelos (`AI_MODEL`, `AI_TEMPERATURE`, `AI_MAX_TOKENS`, `AI_WARMUP_AFTER_MEDIA`, `IMAGE_MODEL`, `MUSIC_MODEL`, `VIDEO_FAST_MODE`, `VIDEO_PHOTO_MODEL`) e prompts (`SYSTEM_PROMPT`, `SYSTEM_PROMPT_RESUMO` e os dos outros comandos) também mudam pelo [painel](#painel), sem reiniciar.
+Grupos, comandos por grupo, nomes dos comandos (`*_COMMAND`), admins, cota, chave PIX, conversas diretas, boas-vindas, duração dos jogos (`*_WINDOW_SEC`), `RESUMO_MAX_MESSAGES`, `HISTORIA_MAX_MESSAGES`, `VERBOSE`, avisos (`ALERT_WHATSAPP`, `ALERT_MAC`), `GALERIA_DIAS`, modelos (`AI_MODEL`, `AI_TEMPERATURE`, `AI_MAX_TOKENS`, `AI_TIMEOUT_MS`, `AI_WARMUP_AFTER_MEDIA`, `IMAGE_MODEL`, `MUSIC_MODEL`, `VIDEO_FAST_MODE`, `VIDEO_PHOTO_MODEL`) e prompts (`SYSTEM_PROMPT`, `SYSTEM_PROMPT_RESUMO` e os dos outros comandos) também mudam pelo [painel](#painel), sem reiniciar.
 
 Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por exemplo: um comando com nome errado no `GROUP_COMMANDS` (que ficaria bloqueado sem aviso), um grupo que não termina em `@g.us`, dois comandos com o mesmo nome ou texto no lugar de número. Uma URL inválida no `AI_BASE_URL` ou `COMFYUI_BASE_URL` impede o bot de subir, com a explicação. Também avisa se faltar a `AI_API_KEY` do llama-swap.
 
@@ -206,6 +214,11 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `PAINEL_PORT` | `3210` | Porta do [painel](#painel) (`0` desliga) |
 | `PAINEL_HOST` | `127.0.0.1` | Onde o painel escuta. `127.0.0.1` = só este Mac; `0.0.0.0` = também pela rede/Tailscale (exige `PAINEL_SENHA`) |
 | `PAINEL_SENHA` | *(vazio)* | Senha do painel. Obrigatória quando `PAINEL_HOST` não é o próprio Mac |
+| `ALERT_WHATSAPP` | `bot` | Onde os [avisos](#painel) de queda chegam no WhatsApp: `off` \| `bot` (chat do próprio bot) \| `admins` (privado de cada `ADMIN_IDS`) |
+| `ALERT_MAC` | `true` | Avisos de queda também na central de notificações do Mac |
+| `GALERIA_DIAS` | `7` | Dias que as mídias geradas ficam na galeria do painel (`0` = não guarda) |
+| `PIX_KEY` | *(vazio)* | Chave PIX mostrada quando a cota acaba (vazio = só a piada) |
+| `VERBOSE` | `false` | Log detalhado de cada mensagem que chega (depuração) |
 
 > 🩺 **Auto-recuperação:** se a aba do WhatsApp Web morrer (log `Frame principal ... desconectado` / `detached Frame`), o bot reinicia o cliente sozinho com a sessão salva (sem QR) e reenvia a mídia que estava saindo. Só encerra se não conseguir reconectar após 3 tentativas.
 
@@ -228,6 +241,8 @@ src/core/                o que os comandos compartilham
   settings.js            opções que o painel muda com o bot rodando (data/painel.json por cima do .env)
   prompts.js             prompts da IA: cada comando registra o seu; o painel edita (data/painel-prompts.json)
   tasks.js               registro de cada pedido para o painel (fila, etapa, tempos, logs); logBuffer.js (logs)
+  stats.js               resumo de cada dia para as estatísticas; gallery.js (galeria de mídias)
+  health.js              confere a IA, o ComfyUI, o WhatsApp e a fila e avisa quando algo cai
   botStatus.js           estado do WhatsApp; dnsCache.js (consultas de DNS simultâneas atrasavam 5 s no Tailscale)
 src/painel/              o painel: server.js (servidor HTTP e API) e pagina.html (a página)
 src/*.js                 integrações: ai (llama-swap), comfyuiClient, memeComfyui, video, musica, warzone...

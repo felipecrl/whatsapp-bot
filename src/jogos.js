@@ -42,4 +42,38 @@ function endGame(chatJid, game) {
   return true;
 }
 
-module.exports = { startGame, getGame, activeGame, endGame };
+/** Jogos ainda dentro do tempo, para o painel (sem os ids das pessoas). */
+function list() {
+  const now = Date.now();
+  const out = [];
+  for (const [chatJid, g] of games) {
+    if (now > g.expiresAt) continue;
+    const votes = g.votos ? Object.values(g.votos) : [];
+    out.push({
+      chatJid,
+      chatName: g.chatName || '',
+      type: g.type,
+      hostName: g.hostName || '',
+      startedAt: g.startedAt,
+      expiresAt: g.expiresAt,
+      tema: g.tema || '',
+      pergunta: g.pergunta || '',
+      resposta: g.resposta || '',
+      frase: g.quoteText || '',
+      alvo: g.targetNome || '',
+      votos: g.type === 'votacao' ? { sim: votes.filter((v) => v === 'sim').length, nao: votes.filter((v) => v === 'nao').length } : null,
+      canFinish: typeof g.finish === 'function',
+    });
+  }
+  return out.sort((a, b) => a.startedAt - b.startedAt);
+}
+
+/** Encerra o jogo do chat pelo painel, com a mesma mensagem de quando o tempo acaba. */
+async function finishNow(chatJid) {
+  const g = getGame(chatJid);
+  if (!g) return false;
+  if (typeof g.finish === 'function') return (await g.finish()) !== false;
+  return endGame(chatJid, g);
+}
+
+module.exports = { startGame, getGame, activeGame, endGame, list, finishNow };

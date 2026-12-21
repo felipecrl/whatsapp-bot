@@ -217,7 +217,8 @@ async function handleGameInput(game, { msg, text, userName, chat }) {
     return 'end';
   }
 
-  if (senderId(msg) === game.host) return false;
+  // no grupo, quem lançou o jogo não responde; na conversa direta ele é o único jogador
+  if (chat.isGroup && senderId(msg) === game.host) return false;
 
   if (game.type === 'seg10') {
     if (!jogos.endGame(chatJid, game)) return 'end';
@@ -267,13 +268,24 @@ const commands = [
       const { msg, chat, userName, chatName } = ctx;
       if (await refuseBlocked(ctx, 'seg10', config.seg10Command)) return;
       console.log(`🤖 [${chatName}] ${userName}: ${config.seg10Command}`);
+      if (!ctx.isGroup) {
+        await replyWithMention(msg, `⏱️ ${userName}, *${config.seg10Command}* só funciona em grupo (aqui só tem você pra pagar a rodada).`);
+        return;
+      }
       if (await refuseIfGameActive(msg, chat, userName)) return;
-      jogos.startGame(chat.id._serialized, {
+      const chatJid = chat.id._serialized;
+      const game = jogos.startGame(chatJid, {
         type: 'seg10',
         host: senderId(msg),
         hostName: userName,
+        chatName,
         expiresAt: Date.now() + config.seg10WindowSec * 1000,
       });
+      // encerrar pelo painel: ninguém pagou
+      game.finish = () => {
+        if (!jogos.endGame(chatJid, game)) return Promise.resolve(false);
+        return sendToChat(chat, '⏰ Desafio encerrado. Ninguém pagou a rodada desta vez.', 'encerrar o !10seg').then(() => true);
+      };
       await replyWithMention(
         msg,
         `⏱️ ${userName} lançou o desafio: quem mandar qualquer coisa nos próximos ${config.seg10WindowSec}s *PAGA A RODADA* 🍻`
@@ -324,28 +336,31 @@ const commands = [
       consumeQuota(msg); // só cobra quando o quiz começa de fato
       const chatJid = chat.id._serialized;
       const quizId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      jogos.startGame(chatJid, {
+      const game = jogos.startGame(chatJid, {
         type: 'quiz',
         host: sender,
         hostName: userName,
+        chatName,
+        pergunta: result.pergunta,
         resposta: result.resposta,
         quizId,
         expiresAt: Date.now() + config.quizWindowSec * 1000,
       });
+      // fim do tempo (o timer ou o painel): revela a resposta
+      const timeUp = () => {
+        const g = jogos.getGame(chatJid);
+        if (!g || g.type !== 'quiz' || g.quizId !== quizId) return Promise.resolve(false); // já acertaram
+        clearQuizTimer(chatJid);
+        if (!jogos.endGame(chatJid, g)) return Promise.resolve(false);
+        return sendToChat(chat, quizTimeUpText(g), 'avisar o fim do !Quiz').then(
+          () => true,
+          (err) => console.error('⚠️ Falha ao encerrar o !Quiz:', err.message)
+        );
+      };
+      game.finish = timeUp;
       // anuncia o fim na hora (antes só aparecia na próxima mensagem do grupo, às vezes horas depois)
       clearQuizTimer(chatJid);
-      quizTimers.set(
-        chatJid,
-        setTimeout(() => {
-          quizTimers.delete(chatJid);
-          const g = jogos.getGame(chatJid);
-          if (!g || g.type !== 'quiz' || g.quizId !== quizId) return; // já acertaram
-          if (!jogos.endGame(chatJid, g)) return;
-          sendToChat(chat, quizTimeUpText(g), 'avisar o fim do !Quiz').catch((err) =>
-            console.error('⚠️ Falha ao encerrar o !Quiz:', err.message)
-          );
-        }, config.quizWindowSec * 1000)
-      );
+      quizTimers.set(chatJid, setTimeout(timeUp, config.quizWindowSec * 1000));
       await replyWithMention(
         msg,
         `🧠 *QUIZ* (${userName}):\n\n❓ ${result.pergunta}\n\n_${config.quizWindowSec}s. Vamos ver se alguém acerta sem apelar pro Google._`
@@ -375,27 +390,31 @@ const commands = [
       if (await refuseIfGameActive(msg, chat, userName)) return;
       const chatJid = chat.id._serialized;
       const voteId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      jogos.startGame(chatJid, {
+      const game = jogos.startGame(chatJid, {
         type: 'votacao',
         host: senderId(msg),
         hostName: userName,
+        chatName,
         tema,
         votos: {},
         voteId,
         expiresAt: Date.now() + config.votacaoWindowSec * 1000,
       });
+      // fim da votação (o timer ou o painel): apura e mostra o placar
+      const timeUp = () => {
+        const g = jogos.getGame(chatJid);
+        if (!g || g.type !== 'votacao' || g.voteId !== voteId) return Promise.resolve(false); // já apurada
+        clearVotacaoTimer(chatJid);
+        if (!jogos.endGame(chatJid, g)) return Promise.resolve(false);
+        // timer: erro aqui não pode virar rejeição solta (derrubava o processo)
+        return finalizeVotacao(chat, g).then(
+          () => true,
+          (err) => console.error('⚠️ Falha ao apurar a votação:', err.message)
+        );
+      };
+      game.finish = timeUp;
       clearVotacaoTimer(chatJid);
-      votacaoTimers.set(
-        chatJid,
-        setTimeout(() => {
-          votacaoTimers.delete(chatJid);
-          const g = jogos.getGame(chatJid);
-          if (!g || g.type !== 'votacao' || g.voteId !== voteId) return; // já apurada
-          if (!jogos.endGame(chatJid, g)) return;
-          // timer: erro aqui não pode virar rejeição solta (derrubava o processo)
-          finalizeVotacao(chat, g).catch((err) => console.error('⚠️ Falha ao apurar a votação:', err.message));
-        }, config.votacaoWindowSec * 1000)
-      );
+      votacaoTimers.set(chatJid, setTimeout(timeUp, config.votacaoWindowSec * 1000));
       await replyWithMention(
         msg,
         `🗳️ ${userName} abriu a votação: "${tema}"\n\n` +
@@ -471,10 +490,11 @@ const commands = [
 
       const { quote } = picked;
       const roundId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      jogos.startGame(chatJid, {
+      const game = jogos.startGame(chatJid, {
         type: 'impostor',
         host: senderId(msg),
         hostName: userName,
+        chatName,
         targetAutor: quote.autor,
         targetNome: quote.nome,
         quoteText: quote.texto,
@@ -483,21 +503,24 @@ const commands = [
         roundId,
         expiresAt: Date.now() + config.impostorWindowSec * 1000,
       });
+      // fim do tempo (o timer ou o painel): revela quem disse
+      const timeUp = () => {
+        const g = jogos.getGame(chatJid);
+        if (!g || g.type !== 'impostor' || g.roundId !== roundId) return Promise.resolve(false); // já acertaram
+        clearImpostorTimer(chatJid);
+        if (!jogos.endGame(chatJid, g)) return Promise.resolve(false);
+        return sendToChat(
+          chat,
+          `⏰ Tempo esgotado. Quem soltou essa pérola foi *${g.targetNome}*.\nMemória de peixe desse grupo.`,
+          'avisar o fim do !Impostor'
+        ).then(
+          () => true,
+          (err) => console.error('⚠️ Falha ao encerrar o !Impostor:', err.message)
+        );
+      };
+      game.finish = timeUp;
       clearImpostorTimer(chatJid);
-      impostorTimers.set(
-        chatJid,
-        setTimeout(() => {
-          impostorTimers.delete(chatJid);
-          const g = jogos.getGame(chatJid);
-          if (!g || g.type !== 'impostor' || g.roundId !== roundId) return; // já acertaram
-          if (!jogos.endGame(chatJid, g)) return;
-          sendToChat(
-            chat,
-            `⏰ Tempo esgotado. Quem soltou essa pérola foi *${g.targetNome}*.\nMemória de peixe desse grupo.`,
-            'avisar o fim do !Impostor'
-          ).catch((err) => console.error('⚠️ Falha ao encerrar o !Impostor:', err.message));
-        }, config.impostorWindowSec * 1000)
-      );
+      impostorTimers.set(chatJid, setTimeout(timeUp, config.impostorWindowSec * 1000));
       console.log(`🕵️ [${chatName}] !Impostor iniciado (alvo: ${quote.nome})`);
       await sendToChat(chat,
         `🕵️ *QUEM DISSE ISSO HOJE?*\n\n` +

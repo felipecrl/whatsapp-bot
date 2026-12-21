@@ -10,22 +10,43 @@ const tasks = require('./tasks');
 let queue = Promise.resolve();
 
 let queuedJobs = 0; // pedidos na fila (inclusive o que está rodando)
+const waiting = new Map(); // id do registro → pedido ainda esperando a vez (o painel cancela)
 
 /**
  * Põe uma tarefa na fila da GPU. O painel acompanha a tarefa pelo registro do pedido em
  * andamento (core/tasks.js); `meta` ({ label, system: true }) cria um registro próprio para
  * tarefas internas, como recarregar a IA de texto.
+ *
+ * Um pedido cancelado no painel enquanto espera sai da fila na hora e devolve null (o mesmo
+ * que um comando devolve quando falha): o comando avisa quem pediu, sem gastar a cota.
  */
 function enqueue(task, meta = null) {
   const job = tasks.gpuQueued(meta);
   queuedJobs++;
-  const run = queue
-    .then(() =>
-      tasks.runInRecord(job.rec, () => {
-        tasks.gpuStarted(job);
-        return task();
-      })
-    )
+  let cancelNow;
+  const cancelled = new Promise((resolve) => {
+    cancelNow = resolve;
+  });
+  job.cancel = () => {
+    if (job.started || job.cancelled) return false;
+    job.cancelled = true;
+    waiting.delete(job.rec.id);
+    tasks.interrupt(job.rec, 'cancelado no painel');
+    cancelNow(null);
+    return true;
+  };
+  waiting.set(job.rec.id, job);
+
+  const turn = queue.then(() => {
+    waiting.delete(job.rec.id);
+    if (job.cancelled) return null; // cancelado enquanto esperava: a vez passa direto
+    job.started = true;
+    return tasks.runInRecord(job.rec, () => {
+      tasks.gpuStarted(job);
+      return task();
+    });
+  });
+  const run = Promise.race([turn, cancelled])
     .then(
       (result) => {
         tasks.gpuEnded(job, { result });
@@ -44,8 +65,14 @@ function enqueue(task, meta = null) {
         enqueue(() => ai.warmUp(), { label: 'Recarregar a IA de texto', system: true }).catch(() => {});
       }
     });
-  queue = run.catch(() => {});
+  queue = turn.catch(() => {});
   return run;
 }
 
-module.exports = { enqueue };
+/** Cancela pelo painel um pedido que ainda espera a vez na fila da GPU. */
+function cancel(recId) {
+  const job = waiting.get(Number(recId));
+  return job ? job.cancel() : false;
+}
+
+module.exports = { enqueue, cancel };

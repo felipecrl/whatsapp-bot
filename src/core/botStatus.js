@@ -21,8 +21,18 @@ function setAccount(info) {
   state.account = info && info.wid ? { name: info.pushname || '', number: info.wid.user || '' } : null;
 }
 
+// O QR code de login (só enquanto o WhatsApp pede): o painel desenha para escanear de lá.
+// Fica fora do snapshot: o painel só pede quando o estado é "aguardando QR".
+let qr = null;
+function setQr(value) {
+  qr = value ? { text: String(value), at: Date.now() } : null;
+}
+function currentQr() {
+  return state.whatsapp === 'aguardando QR' ? qr : null;
+}
+
 function snapshot() {
   return { ...state };
 }
 
-module.exports = { setWhatsapp, setAccount, snapshot };
+module.exports = { setWhatsapp, setAccount, setQr, currentQr, snapshot };

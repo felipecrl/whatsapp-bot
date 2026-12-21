@@ -240,7 +240,7 @@
   /* ===== Agora: serviços, fila e hoje ===== */
   .svc-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; min-height: 26px; }
   .svc-model { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-  .queue-item { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 6px; margin: 0 -6px; border-top: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .queue-item { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 6px; margin: 0 -6px; border-top: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
   .queue-item:first-child { border-top: 0; }
   .queue-item:hover { background: var(--hover); }
   .queue-pos { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-weight: 650; font-size: 12.5px; background: var(--card-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
@@ -545,6 +545,113 @@
   .dlg-logs .error, .logs .error { background: color-mix(in srgb, var(--err-dot) 9%, transparent); border-left-color: var(--err-dot); color: var(--err); }
   .dlg-logs .none { display: block; color: var(--muted); padding: 10px 12px; font-family: var(--sans); }
 
+  /* ===== Operação: avisos, QR code, controles ===== */
+  .choices.fit { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
+  .seg { scrollbar-width: none; }
+  .seg::-webkit-scrollbar { display: none; }
+  .nav-count.err { background: var(--err-dot); }
+  #alert-banner { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  .banner { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; border-radius: 10px; background: color-mix(in srgb, var(--err-dot) 9%, var(--card)); border: 1px solid color-mix(in srgb, var(--err-dot) 32%, transparent); font-size: 13px; }
+  .banner > .ic { color: var(--err); margin-top: 2px; }
+  .banner-main { flex: 1; min-width: 0; }
+  .banner-main b { color: var(--err); font-weight: 600; }
+  .banner a { white-space: nowrap; font-size: 12.5px; }
+  .qr-card { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; border-color: color-mix(in srgb, var(--warn-dot) 50%, var(--line)); }
+  .qr-art { width: 236px; flex: none; border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+  .qr-art svg { display: block; width: 100%; height: auto; }
+  .qr-text { flex: 1 1 260px; min-width: 0; }
+  .qr-text h2 { margin-bottom: 6px; }
+  .qr-text ol { margin: 6px 0 10px; padding-left: 20px; line-height: 1.75; }
+  .card.svc { display: flex; flex-direction: column; }
+  .card.svc > div:last-child { flex: 1; display: flex; flex-direction: column; }
+  .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 14px; }
+  .card-actions::before { content: ""; flex-basis: 100%; border-top: 1px solid var(--line); margin-bottom: 4px; }
+  .card-actions button { height: 30px; padding: 0 11px; font-size: 12.5px; }
+  .card-actions .act-note { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+  .q-act { height: 28px !important; padding: 0 9px !important; font-size: 12px !important; }
+  dialog.confirm { width: min(440px, 92vw); }
+  .confirm-body { padding: 20px 22px 4px; }
+  .confirm-body h3 { margin: 0 0 6px; font-size: 15.5px; font-weight: 650; overflow-wrap: anywhere; }
+  .confirm-body p { margin: 0; color: var(--muted); }
+  .confirm-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 18px 22px 18px; }
+  button.danger-solid { background: var(--err-dot); border-color: var(--err-dot); color: #fff; }
+  button.danger-solid:hover { background: var(--err-dot); opacity: .88; }
+
+  /* Estatísticas */
+  .range-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+  .days { display: grid; gap: 3px; height: 150px; align-items: end; margin-top: 6px; border-bottom: 1px solid var(--line-2); }
+  .dcol { height: 100%; display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; border-radius: 4px 4px 0 0; outline: none; }
+  .dcol:hover, .dcol:focus-visible { background: var(--hover); }
+  .dcol > span { display: block; flex: none; width: 100%; max-width: 30px; }
+  .dcol > span:last-child { border-radius: 3px 3px 0 0; }
+  .dcol .ok { background: var(--ok-dot); }
+  .dcol .fa { background: var(--err-dot); }
+  .dcol .re { background: var(--warn-dot); }
+  .dcol .zero { height: 2px; background: var(--line-2); border-radius: 1px !important; }
+  .daxis { display: grid; gap: 3px; margin-top: 5px; font-size: 11px; color: var(--faint); }
+  .daxis > span { display: flex; justify-content: center; white-space: nowrap; min-width: 0; }
+  .daxis > span:last-child { justify-content: flex-end; }
+  .hours.flat .hcol > span { background: var(--accent); }
+  .rank { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(40px, 90px) 34px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .rank:first-child { border-top: 0; padding-top: 0; }
+  .rank .avatar { width: 28px; height: 28px; font-size: 10.5px; }
+  .rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .rank b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* Galeria */
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(168px, 40vw), 1fr)); gap: 14px; padding: 16px 18px 18px; }
+  .gallery > .empty { grid-column: 1 / -1; text-align: center; padding: 40px 0; }
+  .tile { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; height: auto; padding: 0; gap: 0; border-radius: 12px; overflow: hidden; text-align: left; white-space: normal; font-weight: inherit; }
+  .tile:hover { background: var(--card); border-color: var(--faint); }
+  .tile-media { position: relative; display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; background: var(--card-2); border-bottom: 1px solid var(--line); }
+  .tile-media img, .tile-media video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .tile-media.figurinha, .viewer-media.figurinha { background: repeating-conic-gradient(var(--card-2) 0 25%, var(--card) 0 50%) 0 0 / 16px 16px; }
+  .tile-media.figurinha img { object-fit: contain; padding: 10px; }
+  .tile-play { position: absolute; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; }
+  .tile-play .ic { width: 17px; height: 17px; margin-left: 2px; fill: currentColor; stroke: none; }
+  .tile-kind { position: absolute; top: 8px; left: 8px; background: color-mix(in srgb, var(--card) 88%, transparent); }
+  .tile-audio, .viewer-audio { --h: 220; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 14px; color: #fff; text-align: center; background: linear-gradient(140deg, hsl(var(--h) 62% 56%), hsl(calc(var(--h) + 45) 58% 36%)); }
+  .tile-audio .ic { width: 34px; height: 34px; stroke-width: 1.5; }
+  .tile-audio span { font-size: 12.5px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .tile-cap { display: block; padding: 9px 11px 10px; min-width: 0; }
+  .tile-cap b { display: block; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile-cap .muted { display: block; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  dialog.viewer { width: min(1000px, 96vw); max-height: 94vh; }
+  dialog.viewer[open] { display: flex; flex-direction: column; }
+  .viewer-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; min-height: 0; flex: 1; }
+  .viewer-media { display: grid; place-items: center; min-height: 320px; max-height: calc(94vh - 130px); overflow: hidden; background: #0b0b0d; }
+  .viewer-media img, .viewer-media video { display: block; max-width: 100%; max-height: calc(94vh - 130px); }
+  .viewer-media.figurinha img { padding: 18px; }
+  .viewer-audio { min-height: 340px; gap: 16px; }
+  .viewer-audio > .ic { width: 64px; height: 64px; stroke-width: 1.3; }
+  .viewer-audio b { font-size: 17px; max-width: 90%; }
+  .viewer-audio audio { width: min(420px, 90%); }
+  .viewer-side { padding: 16px 18px; border-left: 1px solid var(--line); overflow: auto; }
+  .viewer-side .facts { grid-template-columns: 1fr; }
+  .viewer-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+  .viewer-foot .grow { flex: 1; font-size: 12.5px; color: var(--muted); }
+
+  /* Comandos */
+  .cmd-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(430px, 100%), 1fr)); align-items: start; }
+  .cmd-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 4px 18px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+  .cmd-row:first-of-type { border-top: 0; padding-top: 2px; }
+  .cmd-row b { font-weight: 550; }
+  .cmd-row input { width: 100%; font-family: var(--mono); font-size: 13px; }
+  .cmd-row input.bad { border-color: var(--err-dot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err-dot) 18%, transparent); }
+  .cmd-row .err-text { grid-column: 2; font-size: 12px; color: var(--err); }
+
+  /* Jogos */
+  .game { display: grid; grid-template-columns: 36px minmax(0, 1fr) 170px auto; gap: 10px 16px; align-items: center; padding: 14px 18px; border-top: 1px solid var(--line); }
+  .game:first-child { border-top: 0; }
+  .game-type { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .game-title { font-weight: 600; }
+  .game-sub, .game-detail { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .game-detail { color: var(--text); margin-top: 3px; }
+  .game-detail details { margin-top: 3px; color: var(--muted); }
+  .game-time { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .game-time .meter { margin-top: 6px; }
+  .votes { display: flex; gap: 6px; margin-top: 6px; }
+
   /* ===== Telas menores ===== */
   @media (max-width: 1100px) {
     .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -582,6 +689,12 @@
     .card-body { padding: 14px; }
     .card-head > .right { margin-left: 0; width: 100%; }
     .card-head > .right .search { width: auto !important; flex: 1; }
+    .game { grid-template-columns: 36px minmax(0, 1fr) auto; padding-left: 14px; padding-right: 14px; }
+    .game-time { grid-area: 2 / 2 / 3 / 4; }
+    .viewer-body { grid-template-columns: 1fr; overflow: auto; }
+    .viewer-side { border-left: 0; border-top: 1px solid var(--line); }
+    .viewer-media, .viewer-media img, .viewer-media video { max-height: 60vh; }
+    .gallery { padding: 14px; gap: 10px; }
     .logs { height: 60vh; }
   }
   @media (max-width: 560px) {
@@ -599,6 +712,11 @@
     .hero-meta > div:nth-child(2) { grid-column: 1 / -1; order: 3; }
     .hero-meta b { max-width: none; }
     .live span { display: none; }
+    .q-act span { display: none; }
+    .cmd-row { grid-template-columns: 1fr; }
+    .cmd-row .err-text { grid-column: 1; }
+    .qr-art { width: 100%; max-width: 280px; margin: 0 auto; }
+    .viewer-foot { flex-wrap: wrap; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -644,6 +762,18 @@
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 3.9-5.8 7.5-5.8s6.5 2 7.5 5.8"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.8a2.1 2.1 0 0 0 4 0"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3.5 17 9 11.5l3.5 3.5 8-8"/><path d="M15 7h5.5v5.5"/></symbol>
+  <symbol id="i-gallery" viewBox="0 0 24 24"><rect x="7" y="3.5" width="13.5" height="13.5" rx="2.5"/><path d="M3.5 7.5v10a3 3 0 0 0 3 3h10"/><circle cx="12" cy="8.6" r="1.4"/><path d="m7.5 15 3.5-3.5 2.5 2.5 2-2 4.5 4"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="8.7" cy="8.7" r="1.1" fill="currentColor"/><circle cx="15.3" cy="8.7" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="8.7" cy="15.3" r="1.1" fill="currentColor"/><circle cx="15.3" cy="15.3" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-cmd" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9 8.5v4.7M9 16v.1M12.8 15.8h4"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M7.2 6.4a7.5 7.5 0 1 0 9.6 0"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.2"/></symbol>
+  <symbol id="i-eject" viewBox="0 0 24 24"><path d="M12 5.5 5 13.5h14z"/><path d="M5 18.5h14"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
 </svg>
 
 <div class="app" id="app">
@@ -657,12 +787,17 @@
       <div class="sb-label">Monitoramento</div>
       <a href="#agora" data-tab="agora"><svg class="ic"><use href="#i-activity"/></svg>Agora<span class="nav-count" id="nav-agora" title="pedidos na fila da GPU" hidden></span></a>
       <a href="#historico" data-tab="historico"><svg class="ic"><use href="#i-history"/></svg>Histórico</a>
+      <a href="#estatisticas" data-tab="estatisticas"><svg class="ic"><use href="#i-trend"/></svg>Estatísticas</a>
+      <a href="#galeria" data-tab="galeria"><svg class="ic"><use href="#i-gallery"/></svg>Galeria</a>
       <a href="#logs" data-tab="logs"><svg class="ic"><use href="#i-terminal"/></svg>Logs</a>
       <div class="sb-label">Configuração</div>
       <a href="#grupos" data-tab="grupos"><svg class="ic"><use href="#i-users"/></svg>Grupos</a>
+      <a href="#comandos" data-tab="comandos"><svg class="ic"><use href="#i-cmd"/></svg>Comandos</a>
       <a href="#cotas" data-tab="cotas"><svg class="ic"><use href="#i-gauge"/></svg>Cotas e admins</a>
+      <a href="#jogos" data-tab="jogos"><svg class="ic"><use href="#i-dice"/></svg>Jogos<span class="nav-count" id="nav-jogos" title="jogos rolando agora" hidden></span></a>
       <a href="#modelos" data-tab="modelos"><svg class="ic"><use href="#i-cpu"/></svg>Modelos</a>
       <a href="#prompts" data-tab="prompts"><svg class="ic"><use href="#i-prompt"/></svg>Prompts</a>
+      <a href="#avisos" data-tab="avisos"><svg class="ic"><use href="#i-bell"/></svg>Avisos<span class="nav-count err" id="nav-avisos" title="avisos em aberto" hidden></span></a>
     </nav>
     <div class="sb-foot">
       <div class="sb-row">
@@ -687,6 +822,7 @@
 
 <main>
   <div class="page-head"><h1 id="page-title">Agora</h1><p id="page-desc"></p></div>
+  <div id="alert-banner" hidden></div>
 
   <!-- ===== Login (só com PAINEL_SENHA) ===== -->
   <section id="view-login" hidden>
@@ -701,6 +837,7 @@
 
   <!-- ===== Agora ===== -->
   <section id="view-agora" class="stack" hidden>
+    <div class="card qr-card" id="qr-card" hidden></div>
     <div class="card hero" id="hero"><div class="hero-icon"><span class="spin"></span></div><div class="hero-main"><div class="hero-title">Carregando…</div></div></div>
     <div class="kpis" id="kpis"></div>
     <div class="card">
@@ -709,9 +846,9 @@
       <div class="hw-grid" id="hw-grid"></div>
     </div>
     <div class="grid3">
-      <div class="card"><h2><svg class="ic"><use href="#i-chat"/></svg>WhatsApp</h2><div id="card-wa"></div></div>
-      <div class="card"><h2><svg class="ic"><use href="#i-sparkles"/></svg>IA de texto <span class="right" id="ia-host"></span></h2><div id="card-ia"></div></div>
-      <div class="card"><h2><svg class="ic"><use href="#i-image"/></svg>ComfyUI <span class="right" id="comfy-host"></span></h2><div id="card-comfy"></div></div>
+      <div class="card svc"><h2><svg class="ic"><use href="#i-chat"/></svg>WhatsApp e bot</h2><div id="card-wa"></div></div>
+      <div class="card svc"><h2><svg class="ic"><use href="#i-sparkles"/></svg>IA de texto <span class="right" id="ia-host"></span></h2><div id="card-ia"></div></div>
+      <div class="card svc"><h2><svg class="ic"><use href="#i-image"/></svg>ComfyUI <span class="right" id="comfy-host"></span></h2><div id="card-comfy"></div></div>
     </div>
     <div class="grid2">
       <div class="card"><h2><svg class="ic"><use href="#i-list"/></svg>Fila da GPU <span class="right">um pedido de IA por vez</span></h2><div id="queue"></div></div>
@@ -744,6 +881,7 @@
         <div class="seg" id="l-level" role="group" aria-label="Nível"></div>
         <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="l-search" placeholder="Filtrar texto" aria-label="Filtrar os logs"></label>
         <label class="switch-label"><span class="switch sm"><input type="checkbox" id="l-follow" checked><span></span></span>seguir o fim</label>
+        <label class="switch-label" data-tip="Mostra cada mensagem que chega e por que o bot ignorou. Ajuda a investigar, mas enche o log."><span class="switch sm"><input type="checkbox" id="l-verbose"><span></span></span>detalhado</label>
         <button id="l-pause"><svg class="ic"><use href="#i-pause"/></svg><span>Pausar</span></button>
       </div>
       <div class="volume">
@@ -817,6 +955,13 @@
           </div>
           <span class="num-unit"><input type="number" id="opt-pending" min="1" max="20" aria-label="Pedidos na fila por pessoa"><span>por pessoa</span></span>
         </div>
+        <div class="setting">
+          <div class="setting-head"><b>Chave PIX quando a cota acaba</b></div>
+          <div class="muted small">Vai no fim da mensagem de cota esgotada. Vazio = só a piada.</div>
+          <input type="text" id="opt-pix" maxlength="140" placeholder="E-mail, celular, CPF/CNPJ ou chave aleatória" aria-label="Chave PIX" style="width:100%; margin-top:10px">
+          <div class="source muted" id="src-PIX_KEY"></div>
+          <div class="chat"><span class="avatar bot"><svg class="ic"><use href="#i-bot"/></svg></span><div class="bubble small" id="pix-preview"></div></div>
+        </div>
       </div>
       <div class="card">
         <h2><svg class="ic"><use href="#i-shield"/></svg>Admins</h2>
@@ -873,6 +1018,14 @@
         <span class="num-unit"><input type="number" id="opt-AI_MAX_TOKENS" min="64" max="32768" step="64" aria-label="Teto de tokens"><span>tokens</span></span>
       </div>
       <div class="option">
+        <div class="text">
+          <b>Tempo máximo esperando a IA</b>
+          <div class="muted small">Se a IA de texto não terminar nesse tempo (contando o carregamento do modelo), o comando desiste e avisa o grupo.</div>
+          <div class="source muted" id="src-AI_TIMEOUT_MS"></div>
+        </div>
+        <span class="num-unit"><input type="number" id="opt-AI_TIMEOUT_MS" min="5" max="900" step="5" aria-label="Tempo máximo esperando a IA"><span>segundos</span></span>
+      </div>
+      <div class="option">
         <label class="switch"><input type="checkbox" id="opt-AI_WARMUP_AFTER_MEDIA" aria-label="Recarregar depois de mídia"><span></span></label>
         <div class="text">
           <b>Recarregar depois de imagem, vídeo ou música</b>
@@ -920,6 +1073,151 @@
       <div class="stack" id="pr-editor"><div class="card empty">Carregando…</div></div>
     </div>
   </section>
+
+  <!-- ===== Estatísticas ===== -->
+  <section id="view-estatisticas" class="stack" hidden>
+    <div id="s-error"></div>
+    <div class="range-bar"><div class="seg" id="s-range" role="group" aria-label="Período"></div><span class="muted small" id="s-since"></span></div>
+    <div class="kpis" id="s-kpis"></div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-trend"/></svg>Pedidos por dia <span class="right" id="s-peak"></span></h2>
+      <div class="days" id="s-days" role="img"></div>
+      <div class="daxis" id="s-axis"></div>
+      <div class="legend"><span><i style="background:var(--ok-dot)"></i>concluídos</span><span><i style="background:var(--err-dot)"></i>falharam</span><span><i style="background:var(--warn-dot)"></i>recusados</span></div>
+    </div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-cmd"/></svg>Por comando</h2><span class="right" id="s-wait"></span></div>
+      <div class="table-wrap" id="s-cmds"></div>
+    </div>
+    <div class="grid3">
+      <div class="card"><h2><svg class="ic"><use href="#i-clock"/></svg>Horários de pico <span class="right" id="s-hpeak"></span></h2><div id="s-hours"></div></div>
+      <div class="card"><h2><svg class="ic"><use href="#i-user"/></svg>Quem mais usa</h2><div id="s-users"></div></div>
+      <div class="card"><h2><svg class="ic"><use href="#i-users"/></svg>Grupos mais ativos</h2><div id="s-chats"></div></div>
+    </div>
+  </section>
+
+  <!-- ===== Galeria ===== -->
+  <section id="view-galeria" class="stack" hidden>
+    <div id="gal-error"></div>
+    <div id="gal-off"></div>
+    <div class="card flush">
+      <div class="card-head">
+        <div class="seg" id="g-kind" role="group" aria-label="Tipo"></div>
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="g-search" placeholder="Buscar pessoa, grupo ou tema" aria-label="Buscar na galeria"></label>
+      </div>
+      <div class="gallery" id="gallery"></div>
+      <div class="card-foot"><span id="g-foot"></span><button class="ghost small danger" id="g-clear" style="margin-left:auto"><svg class="ic"><use href="#i-trash"/></svg>Apagar tudo</button></div>
+    </div>
+    <div class="card">
+      <div class="option">
+        <div class="text">
+          <b>Guardar as mídias por</b>
+          <div class="muted small">Cópias do que o bot mandou, só neste computador (pasta data/galeria), até 400 itens ou 3 GB. 0 desliga a galeria e apaga o que está guardado.</div>
+          <div class="source muted" id="src-GALERIA_DIAS"></div>
+        </div>
+        <span class="num-unit"><input type="number" id="opt-GALERIA_DIAS" min="0" max="90" aria-label="Dias que a galeria guarda"><span>dias</span></span>
+        <button class="primary" id="g-keep-save" hidden>Salvar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Comandos ===== -->
+  <section id="view-comandos" class="stack" hidden>
+    <div id="cfg-error3"></div>
+    <div class="hint"><svg class="ic"><use href="#i-cmd"/></svg><span>O nome novo vale na hora, nos grupos e no menu do <span class="mono" id="k-help">!comandos</span>. Maiúsculas não importam. Atalhos fixos que sempre funcionam: <span class="mono">!vote, !voto, !sticker, !música, !vídeo, !dólar, !decisao, !horoscopo</span>.</span></div>
+    <div class="cmd-grid" id="cmd-cats"></div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-chat"/></svg>Leitura das conversas</h2>
+      <div class="option">
+        <div class="text">
+          <b>Mensagens que o !Resumo lê</b>
+          <div class="muted small">As últimas mensagens de hoje que vão para a IA. Mais mensagens deixam o resumo mais completo e mais lento; o limite é o contexto do modelo.</div>
+          <div class="source muted" id="src-RESUMO_MAX_MESSAGES"></div>
+        </div>
+        <span class="num-unit"><input type="number" id="opt-RESUMO_MAX_MESSAGES" min="20" max="1000" step="10" aria-label="Mensagens que o resumo lê"><span>mensagens</span></span>
+      </div>
+      <div class="option">
+        <div class="text">
+          <b>Mensagens buscadas no WhatsApp para o histórico do dia</b>
+          <div class="muted small">Na primeira leitura do grupo no dia, o bot completa o histórico com o WhatsApp. Usado pelo !Top10, !QuemDisse, !Zoa, !Duelo e !Impostor. Máximo de 5000.</div>
+          <div class="source muted" id="src-HISTORIA_MAX_MESSAGES"></div>
+        </div>
+        <span class="num-unit"><input type="number" id="opt-HISTORIA_MAX_MESSAGES" min="100" max="5000" step="100" aria-label="Mensagens buscadas para o histórico"><span>mensagens</span></span>
+      </div>
+    </div>
+    <div class="savebar" id="savebar-comandos" hidden>
+      <span class="muted" id="savebar-comandos-text"></span>
+      <button id="k-discard">Descartar</button>
+      <button class="primary" id="k-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Jogos ===== -->
+  <section id="view-jogos" class="stack" hidden>
+    <div id="j-error"></div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-dice"/></svg>Jogos rolando agora</h2><span class="right" id="j-count"></span></div>
+      <div id="games"></div>
+    </div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-clock"/></svg>Quanto tempo cada jogo dura</h2>
+      <p class="muted small lead">Vale para os próximos jogos. Com conversas diretas ligadas, o quiz e a votação também funcionam no privado; o desafio e o impostor só em grupo.</p>
+      <div class="option">
+        <div class="text"><b><span class="mono" id="jn-seg10">!10seg</span> · desafio</b><div class="muted small">Tempo para alguém responder. Quem responder primeiro paga a rodada.</div><div class="source muted" id="src-SEG10_WINDOW_SEC"></div></div>
+        <span class="num-unit"><input type="number" id="opt-SEG10_WINDOW_SEC" min="3" max="300" aria-label="Tempo do desafio"><span>segundos</span></span>
+      </div>
+      <div class="option">
+        <div class="text"><b><span class="mono" id="jn-quiz">!quiz</span> · quiz</b><div class="muted small">Tempo para acertar a resposta.</div><div class="source muted" id="src-QUIZ_WINDOW_SEC"></div></div>
+        <span class="num-unit"><input type="number" id="opt-QUIZ_WINDOW_SEC" min="5" max="600" aria-label="Tempo do quiz"><span>segundos</span></span>
+      </div>
+      <div class="option">
+        <div class="text"><b><span class="mono" id="jn-votacao">!votação</span> · votação</b><div class="muted small">Tempo de votação. No fim o bot conta os sim e os não.</div><div class="source muted" id="src-VOTACAO_WINDOW_SEC"></div></div>
+        <span class="num-unit"><input type="number" id="opt-VOTACAO_WINDOW_SEC" min="10" max="3600" aria-label="Tempo da votação"><span>segundos</span></span>
+      </div>
+      <div class="option">
+        <div class="text"><b><span class="mono" id="jn-impostor">!impostor</span> · impostor</b><div class="muted small">Tempo para adivinhar quem mandou a frase.</div><div class="source muted" id="src-IMPOSTOR_WINDOW_SEC"></div></div>
+        <span class="num-unit"><input type="number" id="opt-IMPOSTOR_WINDOW_SEC" min="10" max="600" aria-label="Tempo do impostor"><span>segundos</span></span>
+      </div>
+    </div>
+    <div class="savebar" id="savebar-jogos" hidden>
+      <span class="muted" id="savebar-jogos-text"></span>
+      <button id="j-discard">Descartar</button>
+      <button class="primary" id="j-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Avisos ===== -->
+  <section id="view-avisos" class="stack" hidden>
+    <div id="a-error"></div>
+    <div class="kpis k4" id="a-checks"></div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-bell"/></svg>Onde avisar <span class="right">confere tudo a cada 20 s</span></h2>
+      <div class="setting">
+        <div class="setting-head"><b>No WhatsApp</b></div>
+        <div class="muted small">Quando algo cai e quando volta. Se o próprio WhatsApp cair, o aviso sai quando ele reconectar.</div>
+        <div class="choices fit" id="opt-ALERT_WHATSAPP"></div>
+        <div class="source muted" id="src-ALERT_WHATSAPP" style="margin-top:8px"></div>
+      </div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="opt-ALERT_MAC" aria-label="Notificação no Mac"><span></span></label>
+        <div class="text"><b>Notificação no Mac</b><div class="muted small" id="a-mac-note">Aparece na central de notificações do Mac onde o bot roda.</div><div class="source muted" id="src-ALERT_MAC"></div></div>
+      </div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="a-browser" aria-label="Notificação neste navegador"><span></span></label>
+        <div class="text"><b>Notificação neste navegador</b><div class="muted small" id="a-browser-note"></div></div>
+      </div>
+      <div class="row" style="margin-top:6px"><button id="a-test"><svg class="ic"><use href="#i-bell"/></svg>Mandar um aviso de teste</button><span class="muted small" id="a-test-res"></span></div>
+    </div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-history"/></svg>Últimos avisos</h2><span class="right">guarda os 50 últimos</span></div>
+      <div class="table-wrap" id="a-recent"></div>
+    </div>
+    <div class="savebar" id="savebar-avisos" hidden>
+      <span class="muted" id="savebar-avisos-text"></span>
+      <button id="a-discard">Descartar</button>
+      <button class="primary" id="a-save">Salvar</button>
+    </div>
+  </section>
 </main>
   </div>
 </div>
@@ -930,6 +1228,26 @@
     <button class="ghost" id="dlg-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button>
   </div>
   <div class="dlg-body" id="dlg-body" tabindex="-1" autofocus></div>
+</dialog>
+<dialog id="confirm" class="confirm" aria-labelledby="cf-title" aria-describedby="cf-text">
+  <form method="dialog">
+    <div class="confirm-body"><h3 id="cf-title"></h3><p id="cf-text"></p></div>
+    <div class="confirm-foot"><button value="cancel" id="cf-cancel">Cancelar</button><button value="ok" id="cf-ok" class="primary">Confirmar</button></div>
+  </form>
+</dialog>
+<dialog id="viewer" class="viewer" aria-labelledby="v-title">
+  <div class="dlg-head">
+    <div class="dlg-headmain"><div class="dlg-kicker" id="v-kind"></div><div class="dlg-title" id="v-title" style="margin-bottom:0"></div></div>
+    <button class="ghost" id="v-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="viewer-body"><div class="viewer-media" id="v-media"></div><div class="viewer-side"><dl class="facts" id="v-facts"></dl></div></div>
+  <div class="viewer-foot">
+    <button id="v-prev" aria-label="Anterior"><svg class="ic"><use href="#i-left"/></svg></button>
+    <button id="v-next" aria-label="Próximo"><svg class="ic"><use href="#i-right"/></svg></button>
+    <span class="grow" id="v-pos"></span>
+    <button id="v-download"><svg class="ic"><use href="#i-download"/></svg>Baixar</button>
+    <button class="danger" id="v-delete"><svg class="ic"><use href="#i-trash"/></svg>Apagar</button>
+  </div>
 </dialog>
 <div id="toast" hidden></div>
 <div class="tip" id="tip" role="tooltip" hidden></div>
@@ -967,11 +1285,26 @@ function clock(ts) {
   return d.toDateString() === now.toDateString() ? hm : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm}`;
 }
 const gb = (bytes) => (bytes / 1073741824).toFixed(1).replace('.', ',');
-function toast(text, isErr = false) {
+function toast(text, isErr = false, ms = 0) {
   const t = $('toast');
   t.textContent = text; t.className = isErr ? 'err' : ''; t.hidden = false;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { t.hidden = true; }, isErr ? 6000 : 2500);
+  toast.timer = setTimeout(() => { t.hidden = true; }, ms || (isErr ? 6000 : 2500));
+}
+// confirmação com a cara do painel (no lugar do confirm() do navegador); devolve true ou false
+function confirmDlg({ title, text = '', ok = 'Confirmar', cancel = 'Cancelar', danger = false }) {
+  const d = $('confirm');
+  $('cf-title').textContent = title;
+  $('cf-text').textContent = text;
+  $('cf-ok').textContent = ok;
+  $('cf-ok').className = danger ? 'danger-solid' : 'primary';
+  $('cf-cancel').textContent = cancel;
+  return new Promise((resolve) => {
+    d.returnValue = '';
+    d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true });
+    d.showModal();
+    $('cf-cancel').focus();
+  });
 }
 
 // pedidos ao bot
@@ -1046,10 +1379,15 @@ function initials(name) {
 const avatar = (name, key, cls = '') => `<span class="avatar ${cls}" style="--h:${hueOf(key || name)}" aria-hidden="true">${esc(initials(name))}</span>`;
 
 // ===================== abas, menu e tema =====================
-const TABS = ['agora', 'historico', 'logs', 'grupos', 'cotas', 'modelos', 'prompts'];
+const TABS = ['agora', 'historico', 'estatisticas', 'galeria', 'logs', 'grupos', 'comandos', 'cotas', 'jogos', 'modelos', 'prompts', 'avisos'];
 const PAGES = {
   agora: ['Agora', 'O que o bot está fazendo, a GPU e a memória do servidor e os números de hoje.'],
   historico: ['Histórico', 'Os últimos 300 pedidos, com a espera na fila, o uso da GPU e a velocidade da IA.'],
+  estatisticas: ['Estatísticas', 'Quanto o bot foi usado: pedidos por dia, comandos, horários de pico e quem mais usa.'],
+  galeria: ['Galeria', 'Os memes, figurinhas, músicas e vídeos que o bot mandou nos últimos dias.'],
+  comandos: ['Comandos', 'O nome de cada comando e quantas mensagens o bot lê para resumir e buscar.'],
+  jogos: ['Jogos', 'Os jogos rolando agora e quanto tempo cada um dura.'],
+  avisos: ['Avisos', 'O que o painel vigia e onde ele avisa quando algo cai.'],
   logs: ['Logs', 'O terminal do bot, ao vivo.'],
   grupos: ['Grupos', 'Onde o bot responde e quais comandos cada grupo pode usar.'],
   cotas: ['Cotas e admins', 'A cota diária, quanto cada pessoa usou hoje e quem é admin.'],
@@ -1081,9 +1419,14 @@ function showTab() {
   if (tab === 'agora') loadState();
   if (tab === 'historico') loadHistory();
   if (tab === 'logs') loadLogs();
-  if (tab === 'grupos' || tab === 'cotas') loadConfig();
+  if (tab === 'grupos' || tab === 'cotas' || tab === 'comandos') loadConfig();
   if (tab === 'modelos') loadModels();
   if (tab === 'prompts') loadPrompts();
+  if (tab === 'estatisticas') loadStats();
+  if (tab === 'galeria') loadGallery();
+  if (tab === 'jogos') loadGames();
+  if (tab === 'avisos') loadAlerts();
+  if (lastState) renderAlertBanner(lastState);
 }
 window.addEventListener('hashchange', showTab);
 
@@ -1181,6 +1524,16 @@ function tickTimers(root = document) {
   const now = serverNow();
   for (const el of root.querySelectorAll('[data-since]')) el.textContent = dur(now - Number(el.dataset.since));
   for (const el of root.querySelectorAll('[data-ago]')) el.textContent = ago(Number(el.dataset.ago));
+  for (const el of root.querySelectorAll('[data-left]')) {
+    const ms = Number(el.dataset.left) - now;
+    el.textContent = ms > 0 ? dur(ms) : 'acabando';
+  }
+  for (const el of root.querySelectorAll('[data-bar-to]')) {
+    const a = Number(el.dataset.barFrom), b = Number(el.dataset.barTo);
+    const left = Math.min(1, Math.max(0, (b - now) / Math.max(1, b - a)));
+    el.style.width = `${(left * 100).toFixed(1)}%`;
+    el.parentElement.classList.toggle('warn', left < 0.2);
+  }
 }
 setInterval(() => tickTimers(), 1000);
 
@@ -1192,10 +1545,40 @@ function renderHeader(st) {
   $('nav-agora').hidden = !n;
   $('nav-agora').textContent = n;
   $('sb-meta').textContent = `bot v${st.bot.version} · Node ${String(st.bot.node).replace(/^v/, '')}`;
+  $('nav-jogos').hidden = !st.games;
+  $('nav-jogos').textContent = st.games || '';
+  if (document.activeElement !== $('l-verbose')) $('l-verbose').checked = !!st.verbose;
+  renderAlertBanner(st);
+}
+
+// --- avisos: faixa no topo de todas as abas e notificação do navegador (se ligada na aba Avisos)
+let alertSeen = null; // ocorrências abertas na última leitura (null = primeira leitura)
+function notifyOn() {
+  try { return localStorage.getItem('painel-notificar') === '1'; } catch { return false; }
+}
+function browserNotify(title, body, tag) {
+  if (!notifyOn() || !('Notification' in window) || Notification.permission !== 'granted') return;
+  try { new Notification(title, { body, tag }); } catch { /* navegador sem suporte */ }
+}
+function renderAlertBanner(st) {
+  const list = st.alerts || [];
+  const box = $('alert-banner');
+  box.hidden = !list.length || needLogin || tab === 'avisos';
+  setHTML(box, list.map((a) => `<div class="banner" role="alert">${icon('alert')}<div class="banner-main"><b>${esc(a.name)} ${esc(a.state)}</b> há ${since(a.startedAt)}. ${esc(a.impact)}` +
+    `${a.detail ? `<div class="muted small">${esc(a.detail)}</div>` : ''}</div><a href="#avisos">ver avisos</a></div>`).join(''));
+  $('nav-avisos').hidden = !list.length;
+  $('nav-avisos').textContent = list.length || '';
+  const now = new Map(list.map((a) => [a.id, a]));
+  if (alertSeen) { // só o que abriu ou fechou com o painel aberto
+    for (const [id, a] of now) if (!alertSeen.has(id)) browserNotify(`${a.name} ${a.state}`, a.impact, `aviso-${id}`);
+    for (const [id, a] of alertSeen) if (!now.has(id)) browserNotify(`${a.name}: voltou ao normal`, `Durou ${dur(serverNow() - a.startedAt)}.`, `aviso-${id}`);
+  }
+  alertSeen = now;
 }
 
 function renderState(st) {
   const now = serverNow();
+  renderQr(st);
   renderHero(st, now);
   renderKpis(st.today);
   renderHardware(st);
@@ -1235,6 +1618,20 @@ function renderHero(st, now) {
     `<div><span>ComfyUI</span><b>${st.comfy.ok ? 'no ar' : 'fora do ar'}</b></div>` +
     `</div>` +
     (running ? '<div class="hero-progress"></div>' : ''));
+}
+
+// --- QR code para conectar o WhatsApp (só enquanto ele pede)
+function renderQr(st) {
+  const box = $('qr-card');
+  box.hidden = !st.qr;
+  if (!st.qr) return;
+  const q = st.qr, m = 4, n = q.size + m * 2;
+  setHTML(box,
+    `<div class="qr-art"><svg viewBox="${-m} ${-m} ${n} ${n}" shape-rendering="crispEdges" role="img" aria-label="QR code para conectar o WhatsApp do bot">` +
+    `<rect x="${-m}" y="${-m}" width="${n}" height="${n}" fill="#fff"/><path fill="#111" d="${q.path}"/></svg></div>` +
+    `<div class="qr-text"><h2>${icon('chat')}Conecte o WhatsApp do bot</h2>` +
+    `<ol><li>Abra o WhatsApp no celular com o número do bot.</li><li>Toque em <b>Aparelhos conectados</b> (no menu ⋮ ou em Configurações) e em <b>Conectar um aparelho</b>.</li><li>Aponte a câmera para este código.</li></ol>` +
+    `<p class="muted small" style="margin:0">O WhatsApp troca o código a cada 20 segundos, mais ou menos, e o painel acompanha sozinho. Código de ${agoSpan(q.at)}.</p></div>`);
 }
 
 // --- números do dia
@@ -1519,7 +1916,10 @@ function renderServices(st, now) {
       ['Bot ligado', agoSpan(b.startedAt)],
       ['Reconexões', num(b.reconnects)],
       ['Memória do bot', `${num(b.memoryMB)} MB`],
-    ]));
+    ]) + cardActions(
+      `<button data-acao="reconectar">${icon('link')}Reconectar</button>` +
+      `<button data-acao="reiniciar" ${st.controls.restart ? '' : 'disabled'}>${icon('power')}Reiniciar o bot</button>` +
+      (st.controls.restart ? '' : '<span class="act-note">Para reiniciar pelo painel, ligue o bot com <span class="mono">npm run start:forever</span>.</span>')));
 
   const ia = st.ai;
   $('ia-host').textContent = ia.server;
@@ -1537,7 +1937,7 @@ function renderServices(st, now) {
       ia.unloadAt && ['Sai da GPU', `em ~${dur(ia.unloadAt - now).replace(/ \d+ s$/, '')} sem uso`],
       ia.unloadedForMedia && !mine && ['Por quê', 'saiu para gerar mídia e volta quando a fila esvaziar'],
       ia.last && ['Última resposta', `${agoSpan(ia.last.at)}${lastStats ? `<div class="muted small">${esc(lastStats)}</div>` : ''}`],
-    ]));
+    ]) + (active.length ? cardActions(`<button data-acao="tirar-ia">${icon('eject')}Tirar da GPU</button>`) : ''));
   }
 
   const c = st.comfy;
@@ -1556,23 +1956,29 @@ function renderServices(st, now) {
         others && ['De fora do bot', `<span style="color:var(--warn)">${others} pedido(s)</span>`],
         c.gpu && ['VRAM reservada', `${gb(c.gpu.vramComfy || 0)} GB`],
         ['Usado por', '!Meme, !Figurinha, !Video e !Musica'],
-      ]));
+      ]) + cardActions(`<button data-acao="liberar-comfy">${icon('eject')}Liberar a VRAM</button>`));
   }
 }
 
 // --- fila da GPU
+const cardActions = (html) => `<div class="card-actions">${html}</div>`;
 function renderQueue(st) {
   const items = [];
-  st.queue.running.forEach((r) => items.push(queueItem(r, 'now')));
-  st.queue.waiting.forEach((r, i) => items.push(queueItem(r, i + 1)));
+  const job = st.controls.comfyJob;
+  st.queue.running.forEach((r) => items.push(queueItem(r, 'now', job)));
+  st.queue.waiting.forEach((r, i) => items.push(queueItem(r, i + 1, job)));
   let html = items.length ? items.join('') : '<div class="empty">Fila vazia. O próximo pedido de IA começa na hora.</div>';
   if (st.active.length) {
     html += `<div class="muted small" style="margin-top:10px">Respondendo fora da fila: ${st.active.map((r) => `${esc(r.command)} (${esc(r.user || '?')})`).join(', ')}</div>`;
   }
   setHTML($('queue'), html);
 }
-function queueItem(r, pos) {
+function queueItem(r, pos, job) {
   const isNow = pos === 'now';
+  const what = `${r.command} de ${r.user || (r.system ? 'bot' : '?')}`;
+  let act = '<span></span>';
+  if (!isNow) act = `<button class="ghost small danger q-act" data-acao="cancelar" data-rid="${esc(r.id)}" data-what="${esc(what)}" aria-label="${esc(`Cancelar ${what}`)}">${icon('x')}<span>Cancelar</span></button>`;
+  else if (job != null && job === r.id) act = `<button class="ghost small danger q-act" data-acao="interromper" data-rid="${esc(r.id)}" data-what="${esc(what)}" aria-label="${esc(`Interromper ${what}`)}">${icon('stop')}<span>Interromper</span></button>`;
   const time = isNow
     ? `<div class="small">${esc(r.stage || 'na GPU')}</div><div class="muted small">${since(r.gpu.startedAt)} na GPU</div>`
     : `<div class="muted small">esperando há ${since(r.gpu.queuedAt)}</div>`;
@@ -1580,8 +1986,31 @@ function queueItem(r, pos) {
     `<div class="queue-pos ${isNow ? 'now' : ''}">${isNow ? '<span class="spin sm"></span>' : pos}</div>` +
     `<div style="min-width:0"><div><span class="cmd">${esc(r.command)}</span> <span class="muted">· ${esc(r.user || (r.system ? 'bot' : '?'))}${r.chat ? ` · ${esc(r.chat)}` : ''}</span></div>` +
     (r.args ? `<div class="args small">${esc(r.args)}</div>` : '') + `</div>` +
-    `<div style="text-align:right">${time}</div></div>`;
+    `<div style="text-align:right">${time}</div>${act}</div>`;
 }
+
+// --- botões de controle (cartões e fila): confirmam antes e mostram o que o bot respondeu
+const ACTIONS = {
+  reconectar: { title: 'Reconectar o WhatsApp?', text: 'O bot fecha e abre a conexão de novo. Leva uns 30 segundos; mensagens que chegarem nesse meio-tempo podem ficar sem resposta.', ok: 'Reconectar' },
+  reiniciar: { title: 'Reiniciar o bot?', text: 'O bot fecha tudo e liga de novo em uns 15 segundos. Pedidos em andamento se perdem.', ok: 'Reiniciar', danger: true },
+  'tirar-ia': { title: 'Tirar a IA de texto da GPU?', text: 'Libera a VRAM agora. O próximo comando de IA carrega o modelo de novo e por isso demora mais.', ok: 'Tirar da GPU' },
+  'liberar-comfy': { title: 'Liberar a VRAM do ComfyUI?', text: 'O ComfyUI descarrega os modelos de imagem, música e vídeo. A próxima mídia demora mais para começar.', ok: 'Liberar' },
+  cancelar: { title: 'Cancelar o pedido {o}?', text: 'Ele sai da fila. Quem pediu recebe o aviso de que não deu, e a cota não é gasta.', ok: 'Cancelar o pedido', cancel: 'Voltar', danger: true },
+  interromper: { title: 'Interromper {o}?', text: 'O ComfyUI para o que está gerando agora. Quem pediu recebe o aviso de que não deu, e a cota não é gasta.', ok: 'Interromper', cancel: 'Voltar', danger: true },
+};
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button[data-acao]');
+  if (!b || b.disabled) return;
+  const a = ACTIONS[b.dataset.acao];
+  if (!a || !(await confirmDlg({ ...a, title: a.title.replace('{o}', b.dataset.what || '') }))) return;
+  b.disabled = true;
+  try {
+    const r = await api('/api/controle', { acao: b.dataset.acao, id: b.dataset.rid ? Number(b.dataset.rid) : undefined });
+    toast(r.message, false, 6000);
+  } catch (err) { toast(err.message, true); }
+  b.disabled = false;
+  loadState();
+});
 
 // --- hoje: pedidos por hora e por comando
 function renderToday(t) {
@@ -1800,6 +2229,14 @@ $('l-level').addEventListener('click', (ev) => {
   logLevel = b.dataset.level; renderLogs();
 });
 $('l-search').addEventListener('input', renderLogs);
+$('l-verbose').addEventListener('change', async (ev) => {
+  const on = ev.target.checked;
+  try {
+    await api('/api/config', { changes: { VERBOSE: String(on) } });
+    toast(on ? 'Logs detalhados ligados.' : 'Logs detalhados desligados.');
+    loadState();
+  } catch (err) { ev.target.checked = !on; toast(`Não salvei: ${err.message}`, true); }
+});
 $('l-pause').addEventListener('click', () => {
   logPaused = !logPaused;
   $('l-pause').innerHTML = `${icon(logPaused ? 'play' : 'pause')}<span>${logPaused ? 'Continuar' : 'Pausar'}</span>`;
@@ -1833,6 +2270,10 @@ function draftFrom(c) {
     maxPerDay: String(c.quota.maxPerDay),
     maxPending: String(c.quota.maxPending),
     admins: splitList(o.ADMIN_IDS.value),
+    pix: c.pixKey || '',
+    cmds: Object.fromEntries(c.commandNames.map((x) => [x.key, x.value])),
+    resumo: String(c.limits.RESUMO_MAX_MESSAGES),
+    historia: String(c.limits.HISTORIA_MAX_MESSAGES),
   };
 }
 // rascunho → texto no formato do .env (só o que mudou vai para o bot)
@@ -1845,10 +2286,15 @@ function serialize(d) {
     MAX_PER_DAY: String(d.maxPerDay).trim(),
     MAX_PENDING_PER_PERSON: String(d.maxPending).trim(),
     ADMIN_IDS: d.admins.join(','),
+    PIX_KEY: String(d.pix).trim(),
+    RESUMO_MAX_MESSAGES: String(d.resumo).trim(),
+    HISTORIA_MAX_MESSAGES: String(d.historia).trim(),
+    ...Object.fromEntries(Object.entries(d.cmds).map(([k, v]) => [k, String(v).trim().toLowerCase()])),
   };
 }
 const GROUP_KEYS = ['ALLOWED_GROUPS', 'GROUP_COMMANDS', 'ALLOW_DIRECT', 'WELCOME_GOODBYE'];
-const QUOTA_KEYS = ['MAX_PER_DAY', 'MAX_PENDING_PER_PERSON', 'ADMIN_IDS'];
+const QUOTA_KEYS = ['MAX_PER_DAY', 'MAX_PENDING_PER_PERSON', 'ADMIN_IDS', 'PIX_KEY'];
+let CMD_KEYS = []; // os nomes dos comandos (vêm do bot) e as duas opções de leitura
 function changedKeys(keys) {
   if (!cfg || !draft) return [];
   const now = serialize(draftFrom(cfg)), next = serialize(draft);
@@ -1858,13 +2304,14 @@ function changedKeys(keys) {
 async function loadConfig(refresh = false) {
   try {
     const c = await api(`/api/config${refresh ? '?atualizar=1' : ''}`);
-    const keepDraft = draft && cfg && (changedKeys(GROUP_KEYS).length || changedKeys(QUOTA_KEYS).length);
+    const keepDraft = draft && cfg && (changedKeys(GROUP_KEYS).length || changedKeys(QUOTA_KEYS).length || changedKeys(CMD_KEYS).length);
     cfg = c;
+    CMD_KEYS = [...c.commandNames.map((x) => x.key), 'RESUMO_MAX_MESSAGES', 'HISTORIA_MAX_MESSAGES'];
     if (!keepDraft) draft = draftFrom(c);
-    $('cfg-error').innerHTML = $('cfg-error2').innerHTML = '';
+    $('cfg-error').innerHTML = $('cfg-error2').innerHTML = $('cfg-error3').innerHTML = '';
     renderConfig();
   } catch (err) {
-    $('cfg-error').innerHTML = $('cfg-error2').innerHTML = `<div class="notice err">${esc(err.message)}</div>`;
+    $('cfg-error').innerHTML = $('cfg-error2').innerHTML = $('cfg-error3').innerHTML = `<div class="notice err">${esc(err.message)}</div>`;
   }
 }
 
@@ -1880,7 +2327,7 @@ function sourceText(key, options = cfg.options) {
 function renderConfig() {
   if (!cfg) return;
   for (const key of [...GROUP_KEYS, ...QUOTA_KEYS]) { const el = $(`src-${key}`); if (el) el.innerHTML = sourceText(key); }
-  renderGroups(); renderQuota(); updateSaveBars();
+  renderGroups(); renderQuota(); renderCommands(); updateSaveBars();
 }
 
 function renderGroups() {
@@ -1998,9 +2445,16 @@ function formatPhone(id) {
   return digits ? `+${digits}` : s;
 }
 
+function renderPixPreview() {
+  const key = String(draft.pix).trim();
+  $('pix-preview').textContent = `🚫 Fulano, torrou suas ${String(draft.maxPerDay).trim() || cfg.quota.maxPerDay} consultas do dia.\nVai fazer alguma coisa útil até meia-noite.` +
+    (key ? `\n\nQuer mais? Faz o PIX: ${key}` : '');
+}
 function renderQuota() {
   $('opt-max').value = draft.maxPerDay;
   $('opt-pending').value = draft.maxPending;
+  $('opt-pix').value = draft.pix;
+  renderPixPreview();
   const o = cfg.owner;
   $('owner').innerHTML = o
     ? `<div class="member"><span class="avatar bot">${icon('bot')}</span><div class="member-main"><b>${esc(o.name || 'número do bot')}</b><div class="small muted">+${esc(o.number)}</div></div><span class="pill plain ok">dono · sempre admin</span></div>`
@@ -2042,6 +2496,8 @@ function renderQuotaKpis() {
 }
 $('opt-max').addEventListener('input', (ev) => { draft.maxPerDay = ev.target.value; updateSaveBars(); });
 $('opt-pending').addEventListener('input', (ev) => { draft.maxPending = ev.target.value; updateSaveBars(); });
+$('opt-max').addEventListener('input', renderPixPreview);
+$('opt-pix').addEventListener('input', (ev) => { draft.pix = ev.target.value; renderPixPreview(); updateSaveBars(); });
 $('admin-add').addEventListener('click', () => {
   const raw = $('admin-new').value.trim();
   const id = /@(c\.us|lid)$/.test(raw) ? raw : raw.replace(/\D/g, '');
@@ -2059,12 +2515,16 @@ document.addEventListener('click', async (ev) => {
     draft.admins = draft.admins.filter((x) => x !== t.dataset.adminDel);
     renderQuota(); updateSaveBars();
   } else if (t.dataset.resetQuota) {
-    if (!confirm('Zerar a cota de hoje desta pessoa? Ela volta a ter todos os pedidos do dia.')) return;
+    if (!(await confirmDlg({ title: 'Zerar a cota de hoje desta pessoa?', text: 'Ela volta a ter todos os pedidos do dia.', ok: 'Zerar' }))) return;
     try { cfg = await api('/api/cota/zerar', { id: t.dataset.resetQuota }); renderQuota(); toast('Cota zerada.'); } catch (err) { toast(err.message, true); }
   } else if (t.dataset.reset) {
-    if (!confirm(`Voltar ${t.dataset.reset} ao valor do .env? O valor do painel é apagado.`)) return;
-    if (MKEYS.includes(t.dataset.reset)) await saveModels({ [t.dataset.reset]: null });
-    else await save({ [t.dataset.reset]: null });
+    const key = t.dataset.reset;
+    if (!(await confirmDlg({ title: `Voltar ${key} ao valor do .env?`, text: 'O valor salvo no painel é apagado e volta a valer o do .env (ou o padrão, se o .env não tiver).', ok: 'Voltar ao .env' }))) return;
+    if (MKEYS.includes(key)) await saveModels({ [key]: null });
+    else if (GAME_KEYS.includes(key)) await saveGames({ [key]: null });
+    else if (ALERT_KEYS.includes(key)) await saveAlerts({ [key]: null });
+    else if (key === 'GALERIA_DIAS') await saveGalleryDays(null);
+    else await save({ [key]: null });
   }
 });
 
@@ -2076,6 +2536,10 @@ function updateSaveBars() {
   $('savebar-cotas-text').textContent = `${q.length} opção(ões) alterada(s), ainda não salva(s)`;
   markDirty('grupos', g.length);
   markDirty('cotas', q.length);
+  const k = changedKeys(CMD_KEYS);
+  $('savebar-comandos').hidden = !k.length;
+  $('savebar-comandos-text').textContent = `${k.length} opção(ões) alterada(s), ainda não salva(s)`;
+  markDirty('comandos', k.length);
   if (cfg && draft) { renderGroupKpis(); renderQuotaKpis(); }
 }
 
@@ -2104,13 +2568,14 @@ $('c-save').addEventListener('click', () => saveKeys(QUOTA_KEYS));
 $('g-discard').addEventListener('click', () => { draft = draftFrom(cfg); renderConfig(); });
 $('c-discard').addEventListener('click', () => { draft = draftFrom(cfg); renderConfig(); });
 window.addEventListener('beforeunload', (ev) => {
-  if (changedKeys(GROUP_KEYS).length || changedKeys(QUOTA_KEYS).length || modelChanges().length || dirtyPrompts().length) {
+  if (changedKeys(GROUP_KEYS).length || changedKeys(QUOTA_KEYS).length || changedKeys(CMD_KEYS).length || modelChanges().length ||
+    dirtyPrompts().length || gameChanges().length || alertChanges().length || galleryDirty()) {
     ev.preventDefault(); ev.returnValue = '';
   }
 });
 
 // ===================== Modelos =====================
-const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL'];
+const MKEYS = ['AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA', 'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL'];
 const MEDIA_KEYS = ['IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_PHOTO_MODEL'];
 const VIDEO_SPEED = [
   { value: 'true', label: 'Rápido', help: '4 passos, ~1 min' },
@@ -2148,6 +2613,7 @@ function renderModels() {
   $('opt-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
   $('rng-AI_TEMPERATURE').value = mdraft.AI_TEMPERATURE;
   $('opt-AI_MAX_TOKENS').value = mdraft.AI_MAX_TOKENS;
+  $('opt-AI_TIMEOUT_MS').value = String(mdraft.AI_TIMEOUT_MS).trim() === '' ? '' : Math.round(Number(mdraft.AI_TIMEOUT_MS) / 1000);
   $('opt-AI_WARMUP_AFTER_MEDIA').checked = mdraft.AI_WARMUP_AFTER_MEDIA === 'true';
   for (const k of MEDIA_KEYS) $(`opt-${k}`).innerHTML = choiceCards(k, mods.choices[k], mdraft[k]);
   $('opt-VIDEO_FAST_MODE').innerHTML = choiceCards('VIDEO_FAST_MODE', VIDEO_SPEED, mdraft.VIDEO_FAST_MODE);
@@ -2195,7 +2661,8 @@ $('view-modelos').addEventListener('input', (ev) => {
   if (!mdraft) return;
   const key = el.type === 'radio' ? el.name : el.id === 'rng-AI_TEMPERATURE' ? 'AI_TEMPERATURE' : el.id && el.id.startsWith('opt-') ? el.id.slice(4) : '';
   if (!MKEYS.includes(key)) return;
-  mdraft[key] = el.type === 'checkbox' ? String(el.checked) : el.value;
+  if (key === 'AI_TIMEOUT_MS') mdraft[key] = el.value.trim() === '' ? '' : String(Math.round(Number(el.value) * 1000)); // a tela mostra segundos
+  else mdraft[key] = el.type === 'checkbox' ? String(el.checked) : el.value;
   if (key === 'AI_TEMPERATURE') $(el.type === 'range' ? 'opt-AI_TEMPERATURE' : 'rng-AI_TEMPERATURE').value = el.value;
   renderModelInfo(); updateModelBar();
 });
@@ -2350,7 +2817,7 @@ async function savePrompt() {
 async function restorePrompt() {
   const p = prOf(prSel); if (!p) return;
   const what = p.baseFromEnv ? 'o texto do .env' : 'o texto padrão';
-  if (!confirm(`Voltar o prompt do ${p.label} para ${what}? O texto do painel é apagado.`)) return;
+  if (!(await confirmDlg({ title: `Voltar o prompt do ${p.label} para ${what}?`, text: 'O texto salvo no painel é apagado.', ok: 'Voltar' }))) return;
   try {
     const d = await api('/api/prompts', { key: p.key, text: null });
     delete prDraft[p.key];
@@ -2408,16 +2875,557 @@ function renderTest() {
   setHTML(box, `<div class="row" style="margin-top:14px">${head}</div>${body}`);
 }
 
+// ===================== Estatísticas =====================
+let statsDays = 30, stats = null;
+const RANGES = [[7, '7 dias'], [30, '30 dias'], [90, '90 dias']];
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const dateBR = (key, opts = { day: '2-digit', month: '2-digit' }) => new Date(`${key}T12:00:00`).toLocaleDateString('pt-BR', opts);
+const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+function renderRange() {
+  setHTML($('s-range'), RANGES.map(([n, label]) => `<button data-days="${n}" aria-pressed="${n === statsDays}">${label}</button>`).join(''));
+}
+$('s-range').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-days]'); if (!b) return;
+  statsDays = Number(b.dataset.days); renderRange(); loadStats();
+});
+async function loadStats(quiet) {
+  renderRange();
+  try {
+    stats = await api(`/api/estatisticas?dias=${statsDays}`);
+    $('s-error').innerHTML = '';
+    renderStats();
+  } catch (err) { if (!quiet || !stats) $('s-error').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
+}
+const DAY_H = 140; // altura do gráfico de dias, em px
+function renderStats() {
+  const s = stats, n = s.days.length;
+  const perDay = s.total / n;
+  setHTML($('s-kpis'), kpiTiles([
+    ['', 'Pedidos', num(s.total), s.total ? `média de ${perDay < 10 ? perDay.toFixed(1).replace('.', ',') : num(Math.round(perDay))} por dia` : 'nenhum pedido no período'],
+    ['ok', 'Concluídos', num(s.ok), s.total ? `${pct(s.ok, s.total)}% dos pedidos` : '—'],
+    ['err', 'Falharam', num(s.failed), s.failed ? `${pct(s.failed, s.total)}% dos pedidos` : 'nenhuma falha'],
+    ['warn', 'Recusados', num(s.refused), 'cota, bloqueio ou recusa'],
+    ['run', 'GPU ocupada', dur(s.gpuMs), s.avgGpuMs != null ? `média de ${dur(s.avgGpuMs)} por pedido` : 'nenhum pedido usou a GPU'],
+  ]));
+  $('s-since').textContent = s.firstDay
+    ? `Contando desde ${dateBR(s.firstDay, { day: 'numeric', month: 'long', year: 'numeric' })} · ${plural(s.activeDays, 'dia', 'dias')} com pedidos no período`
+    : 'Ainda não tem pedido contado.';
+
+  // pedidos por dia: concluídos embaixo, falhas e recusas por cima, com 2 px entre as partes
+  const max = Math.max(1, ...s.days.map((d) => d.total));
+  const peak = s.days.reduce((a, d) => (d.total > a.total ? d : a), s.days[0]);
+  const cols = s.days.map((d, i) => {
+    const parts = [['ok', d.ok], ['fa', d.failed], ['re', d.refused]].filter(([, v]) => v > 0);
+    const room = (d.total / max) * DAY_H - 2 * Math.max(0, parts.length - 1);
+    const segs = parts.length
+      ? parts.map(([c, v]) => `<span class="${c}" style="height:${Math.max(2, (v / d.total) * room).toFixed(1)}px"></span>`).join('')
+      : '<span class="zero"></span>';
+    const day = cap(dateBR(d.date, { weekday: 'short', day: '2-digit', month: '2-digit' }));
+    const tip = d.total
+      ? `${i === n - 1 ? 'Hoje' : day}: ${plural(d.total, 'pedido', 'pedidos')} · ${plural(d.ok, 'concluído', 'concluídos')} · ${num(d.failed)} ${d.failed === 1 ? 'falhou' : 'falharam'} · ${plural(d.refused, 'recusado', 'recusados')}`
+      : `${i === n - 1 ? 'Hoje' : day}: nenhum pedido`;
+    return `<div class="dcol" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${segs}</div>`;
+  }).join('');
+  const grid = `grid-template-columns: repeat(${n}, minmax(0, 1fr))`;
+  $('s-days').setAttribute('style', grid);
+  $('s-axis').setAttribute('style', grid);
+  $('s-days').setAttribute('aria-label', `Pedidos por dia nos últimos ${n} dias`);
+  setHTML($('s-days'), cols);
+  const every = n <= 7 ? 1 : n <= 30 ? 5 : 15;
+  setHTML($('s-axis'), s.days.map((d, i) => {
+    if ((n - 1 - i) % every) return '<span></span>';
+    if (i === n - 1) return '<span>hoje</span>';
+    return `<span>${n <= 7 ? cap(dateBR(d.date, { weekday: 'short' }).replace('.', '')) : dateBR(d.date)}</span>`;
+  }).join(''));
+  $('s-peak').textContent = peak.total ? `pico: ${plural(peak.total, 'pedido', 'pedidos')} em ${dateBR(peak.date)}` : '';
+
+  // por comando
+  const most = s.commands.length ? s.commands[0].count : 1;
+  setHTML($('s-cmds'), s.commands.length
+    ? `<table><thead><tr><th>Comando</th><th>Pedidos</th><th>Concluídos</th><th>Falhas</th><th>Recusados</th><th>Tempo médio</th><th>GPU no total</th></tr></thead><tbody>` +
+      s.commands.map((c) => `<tr><td class="cmdcell"><span class="cmd">${esc(c.name)}</span></td>` +
+        `<td><div class="usage"><div class="meter"><span style="width:${((c.count / most) * 100).toFixed(1)}%"></span></div><b>${num(c.count)}</b></div></td>` +
+        `<td>${pct(c.ok, c.count)}%</td><td>${c.failed ? num(c.failed) : '<span class="muted">—</span>'}</td>` +
+        `<td>${c.refused ? num(c.refused) : '<span class="muted">—</span>'}</td>` +
+        `<td class="nowrap">${dur(c.avgMs)}</td><td class="nowrap">${c.gpuMs ? dur(c.gpuMs) : '<span class="muted">—</span>'}</td></tr>`).join('') +
+      `</tbody></table>`
+    : '<div class="empty" style="padding:22px 18px">Nenhum pedido no período.</div>');
+  $('s-wait').textContent = s.avgWaitMs != null ? `espera média na fila da GPU: ${dur(s.avgWaitMs)}` : '';
+
+  // horários de pico (o período inteiro somado)
+  const hmax = Math.max(1, ...s.hours);
+  const top = s.hours.indexOf(Math.max(...s.hours));
+  setHTML($('s-hours'),
+    `<div class="hours flat" role="img" aria-label="Pedidos por hora do dia, somando o período">${s.hours.map((v, h) => {
+      const label = `${h}h: ${plural(v, 'pedido', 'pedidos')} (${(v / n).toFixed(1).replace('.', ',')} por dia)`;
+      return `<div class="hcol" tabindex="0" data-tip="${label}" aria-label="${label}"><span style="height:${v ? Math.max(4, (v / hmax) * 100).toFixed(1) : 0}%"></span></div>`;
+    }).join('')}</div>` +
+    `<div class="haxis"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>` +
+    periodList(s.hours, s.total));
+  $('s-hpeak').textContent = s.total ? `mais movimento às ${top}h` : '';
+  setHTML($('s-users'), rankList(s.users, ''));
+  setHTML($('s-chats'), rankList(s.chats, 'sq'));
+}
+// os pedidos divididos em madrugada, manhã, tarde e noite
+function periodList(hours, total) {
+  const parts = [['Madrugada', 0, 6], ['Manhã', 6, 12], ['Tarde', 12, 18], ['Noite', 18, 24]]
+    .map(([name, a, b]) => [name, hours.slice(a, b).reduce((x, y) => x + y, 0), `${a}h às ${b === 24 ? 0 : b}h`]);
+  const most = Math.max(1, ...parts.map(([, v]) => v));
+  return `<div class="section-label" style="margin-top:18px"><span>Por período do dia</span></div><div class="barlist">` +
+    parts.map(([name, v, span]) => `<span class="bl-name" data-tip="${span}">${name}</span><span class="bl-track"><span style="width:${((v / most) * 100).toFixed(1)}%"></span></span>` +
+      `<b>${total ? `${pct(v, total)}%` : '—'}</b>`).join('') + `</div>`;
+}
+function rankList(list, cls) {
+  if (!list.length) return '<div class="empty" style="padding-bottom:0">Ninguém no período.</div>';
+  const most = list[0].count;
+  return list.map((x) => `<div class="rank">${avatar(x.name, x.name, cls)}<span class="rank-name" title="${esc(x.name)}">${esc(x.name)}</span>` +
+    `<span class="meter"><span style="width:${((x.count / most) * 100).toFixed(1)}%"></span></span><b>${num(x.count)}</b></div>`).join('');
+}
+
+// ===================== Galeria =====================
+let gal = null, galKind = 'all', galDraft = null, galOpen = null;
+const GAL_KINDS = [['all', 'Tudo'], ['meme', 'Memes'], ['figurinha', 'Figurinhas'], ['musica', 'Músicas'], ['video', 'Vídeos']];
+const fileUrl = (id) => `/api/galeria/arquivo?id=${encodeURIComponent(id)}`;
+const sizeText = (b) => (b >= 1073741824 ? `${gb(b)} GB` : `${Math.max(0.1, b / 1048576).toFixed(1).replace('.', ',')} MB`);
+const galleryDirty = () => galDraft !== null && gal !== null && galDraft.trim() !== String(gal.days);
+async function loadGallery(quiet) {
+  try {
+    applyGallery(await api('/api/galeria'));
+    $('gal-error').innerHTML = '';
+  } catch (err) { if (!quiet || !gal) $('gal-error').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
+}
+function applyGallery(g) {
+  gal = g;
+  if (galDraft === null) $('opt-GALERIA_DIAS').value = g.days;
+  $('src-GALERIA_DIAS').innerHTML = sourceText('GALERIA_DIAS', { GALERIA_DIAS: g.option });
+  renderGallery(); updateGalleryBar();
+}
+function galItems() {
+  const q = $('g-search').value.trim().toLowerCase();
+  return gal.items.filter((i) => (galKind === 'all' || i.kind === galKind) &&
+    (!q || [i.user, i.chat, i.args, i.title, i.command].some((v) => String(v || '').toLowerCase().includes(q))));
+}
+const galLabel = (i) => i.args || i.title || i.command || gal.kinds[i.kind];
+function tileHtml(i) {
+  const src = fileUrl(i.id);
+  let media;
+  if (i.kind === 'video') media = `<video src="${src}#t=0.5" preload="metadata" muted playsinline tabindex="-1"></video><span class="tile-play">${icon('play')}</span>`;
+  else if (i.kind === 'musica') media = `<span class="tile-audio" style="--h:${hueOf(i.title || i.args || i.id)}">${icon('music')}<span>${esc(i.title || i.args || 'Música')}</span></span>`;
+  else media = `<img src="${src}" loading="lazy" alt="">`;
+  return `<button class="tile" data-gal="${i.id}" aria-label="${esc(`${gal.kinds[i.kind]}: ${galLabel(i)}`)}">` +
+    `<span class="tile-media ${i.kind}">${media}</span>` +
+    `<span class="tile-cap"><b>${esc(galLabel(i))}</b><span class="muted">${esc(gal.kinds[i.kind])} · ${esc(i.user || '—')} · ${agoSpan(i.createdAt)}</span></span></button>`;
+}
+function renderGallery() {
+  const counts = { all: gal.items.length };
+  for (const i of gal.items) counts[i.kind] = (counts[i.kind] || 0) + 1;
+  setHTML($('g-kind'), GAL_KINDS.map(([k, label]) => `<button data-kind="${k}" aria-pressed="${k === galKind}">${label}<span class="n">${num(counts[k] || 0)}</span></button>`).join(''));
+  const off = !(gal.days > 0);
+  setHTML($('gal-off'), off ? '<div class="notice">A galeria está desligada e o bot não guarda cópias. Para ligar, escolha por quantos dias guardar no fim da página.</div>' : '');
+  const list = galItems();
+  setHTML($('gallery'), list.length ? list.map(tileHtml).join('')
+    : `<div class="empty">${gal.items.length ? 'Nada com esse filtro.' : off ? 'Nada guardado.' : 'Nada guardado ainda. Cada meme, figurinha, música ou vídeo que o bot mandar aparece aqui.'}</div>`);
+  $('g-foot').textContent = gal.items.length
+    ? `${plural(gal.items.length, 'item', 'itens')} · ${sizeText(gal.bytes)}${gal.days > 0 ? ` · cada um fica ${plural(gal.days, 'dia', 'dias')}` : ''}`
+    : '';
+  $('g-clear').disabled = !gal.items.length;
+}
+$('g-kind').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-kind]'); if (!b || !gal) return;
+  galKind = b.dataset.kind; renderGallery();
+});
+$('g-search').addEventListener('input', () => gal && renderGallery());
+$('gallery').addEventListener('click', (ev) => {
+  const t = ev.target.closest('[data-gal]');
+  if (t) openViewer(Number(t.dataset.gal));
+});
+function openViewer(id) {
+  const list = galItems();
+  const idx = list.findIndex((i) => i.id === id);
+  if (idx < 0) return;
+  const i = list[idx], src = fileUrl(i.id);
+  galOpen = id;
+  const box = $('v-media');
+  box.className = `viewer-media ${i.kind}`;
+  if (i.kind === 'video') box.innerHTML = `<video src="${src}" controls autoplay playsinline></video>`;
+  else if (i.kind === 'musica') box.innerHTML = `<div class="viewer-audio" style="--h:${hueOf(i.title || i.args || i.id)}">${icon('music')}<b>${esc(i.title || 'Música')}</b><audio src="${src}" controls autoplay></audio></div>`;
+  else box.innerHTML = `<img src="${src}" alt="${esc(galLabel(i))}">`;
+  $('v-kind').textContent = gal.kinds[i.kind];
+  $('v-title').textContent = galLabel(i);
+  const leaves = gal.days > 0 ? new Date(i.createdAt + gal.days * 86400000).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }) : '';
+  $('v-facts').innerHTML = [
+    ['Quem pediu', esc(i.user || '—')],
+    ['Onde', esc(i.chat || '—')],
+    ['Quando', `${clock(i.createdAt)} · ${ago(i.createdAt)}`],
+    ['Comando', `<span class="mono">${esc(i.command || '—')}</span>`],
+    i.kind === 'musica' && i.args ? ['Pedido', esc(i.args)] : null,
+    ['Tamanho', sizeText(i.size)],
+    leaves ? ['Sai da galeria', `em ${leaves}`] : null,
+  ].filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('v-prev').disabled = idx === 0;
+  $('v-next').disabled = idx === list.length - 1;
+  $('v-pos').textContent = `${idx + 1} de ${list.length}`;
+  if (!$('viewer').open) $('viewer').showModal();
+}
+function stepViewer(d) {
+  const list = galItems();
+  const next = list[list.findIndex((i) => i.id === galOpen) + d];
+  if (next) openViewer(next.id);
+}
+$('v-prev').addEventListener('click', () => stepViewer(-1));
+$('v-next').addEventListener('click', () => stepViewer(1));
+$('v-close').addEventListener('click', () => $('viewer').close());
+$('viewer').addEventListener('click', (ev) => { if (ev.target === $('viewer')) $('viewer').close(); });
+$('viewer').addEventListener('close', () => { $('v-media').innerHTML = ''; galOpen = null; }); // para o vídeo e a música
+$('viewer').addEventListener('keydown', (ev) => {
+  if (ev.target.closest('video, audio')) return;
+  if (ev.key === 'ArrowLeft') stepViewer(-1);
+  if (ev.key === 'ArrowRight') stepViewer(1);
+});
+$('v-download').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = `${fileUrl(galOpen)}&baixar=1`; a.download = '';
+  document.body.appendChild(a); a.click(); a.remove();
+});
+$('v-delete').addEventListener('click', async () => {
+  const id = galOpen;
+  if (!(await confirmDlg({ title: 'Apagar da galeria?', text: 'Só a cópia guardada neste computador é apagada. O que foi mandado no WhatsApp continua lá.', ok: 'Apagar', danger: true }))) return;
+  const list = galItems();
+  const idx = list.findIndex((i) => i.id === id);
+  const next = list[idx + 1] || list[idx - 1];
+  try { applyGallery(await api('/api/galeria/apagar', { id })); toast('Apagado da galeria.'); } catch (err) { return toast(err.message, true); }
+  if (next && galItems().some((i) => i.id === next.id)) openViewer(next.id); else $('viewer').close();
+});
+$('g-clear').addEventListener('click', async () => {
+  if (!(await confirmDlg({ title: `Apagar ${plural(gal.items.length, 'item', 'itens')} da galeria?`, text: 'As cópias guardadas neste computador são apagadas e não dá para desfazer. O que foi mandado no WhatsApp continua lá.', ok: 'Apagar tudo', danger: true }))) return;
+  try { applyGallery(await api('/api/galeria/apagar', { all: true })); toast('Galeria apagada.'); } catch (err) { toast(err.message, true); }
+});
+function updateGalleryBar() {
+  $('g-keep-save').hidden = !galleryDirty();
+  markDirty('galeria', galleryDirty());
+}
+$('opt-GALERIA_DIAS').addEventListener('input', (ev) => { galDraft = ev.target.value; updateGalleryBar(); });
+$('g-keep-save').addEventListener('click', () => saveGalleryDays(galDraft));
+async function saveGalleryDays(value) {
+  const v = value == null ? null : String(value).trim();
+  if (v !== null && gal) {
+    const days = Number(v);
+    const lost = days > 0 ? gal.items.filter((i) => i.createdAt < Date.now() - days * 86400000).length : gal.items.length;
+    if (lost && !(await confirmDlg({
+      title: days > 0 ? `Guardar só ${plural(days, 'dia', 'dias')}?` : 'Desligar a galeria?',
+      text: days > 0 ? `${plural(lost, 'item mais antigo que isso é apagado', 'itens mais antigos que isso são apagados')} agora.` : `O bot para de guardar cópias e ${plural(lost, 'item guardado é apagado', 'itens guardados são apagados')}.`,
+      ok: days > 0 ? 'Salvar e apagar' : 'Desligar e apagar', danger: true,
+    }))) return;
+  }
+  try {
+    const g = await api('/api/config', { changes: { GALERIA_DIAS: v }, view: 'galeria' });
+    galDraft = null;
+    applyGallery(g);
+    toast('Salvo. Já está valendo no bot.');
+  } catch (err) { toast(`Não salvei: ${err.message}`, true); }
+}
+
+// ===================== Comandos =====================
+const CMD_HELP = {
+  COMMAND: 'Pergunta qualquer coisa para a IA', RESUMO_COMMAND: 'Resume a conversa de hoje', TRADUZA_COMMAND: 'Traduz um texto',
+  MELHORA_COMMAND: 'Reescreve um texto melhor', DECISAO_COMMAND: 'Ajuda a decidir entre opções',
+  ZOA_COMMAND: 'Zoeira do dia com alguém', DUELO_COMMAND: 'Julga a discussão entre duas pessoas', PIADA_COMMAND: 'Piada rápida',
+  HOROSCOPO_COMMAND: 'Horóscopo do dia', RECEITA_COMMAND: 'Receita rápida', DRINK_COMMAND: 'Drink fácil',
+  MEME_COMMAND: 'Cria um meme (aceita foto)', FIGURINHA_COMMAND: 'Transforma em figurinha', MUSICA_COMMAND: 'Cria uma música', VIDEO_COMMAND: 'Cria um vídeo',
+  SEG10_COMMAND: 'Desafio: quem responder primeiro paga a rodada', QUIZ_COMMAND: 'Quiz valendo a coroa', VOTACAO_COMMAND: 'Votação de sim ou não',
+  IMPOSTOR_COMMAND: 'Adivinhe quem mandou a frase',
+  META_COMMAND: 'Top 5 armas e builds', ARMA_COMMAND: 'Build de uma arma', DIFF_COMMAND: 'Buffs e nerfs do patch',
+  CLIMA_COMMAND: 'Tempo agora e hoje', MEGA_COMMAND: 'Último resultado da Mega-Sena', DOLAR_COMMAND: 'Dólar, euro e bitcoin',
+  TOP10_COMMAND: 'Ranking de quem mais falou hoje', QUEMDISSE_COMMAND: 'Busca quem disse algo hoje',
+  HELP_COMMAND: 'Mostra o menu de comandos', LIST_GROUPS_COMMAND: 'Lista os grupos (só admins)',
+};
+const CMD_CATS = [
+  ['Pesquisa e IA', 'sparkles', ['COMMAND', 'RESUMO_COMMAND', 'TRADUZA_COMMAND', 'MELHORA_COMMAND', 'DECISAO_COMMAND']],
+  ['Zoeira', 'chat', ['ZOA_COMMAND', 'DUELO_COMMAND', 'PIADA_COMMAND', 'HOROSCOPO_COMMAND', 'RECEITA_COMMAND', 'DRINK_COMMAND']],
+  ['Mídia', 'image', ['MEME_COMMAND', 'FIGURINHA_COMMAND', 'MUSICA_COMMAND', 'VIDEO_COMMAND']],
+  ['Jogos do grupo', 'dice', ['SEG10_COMMAND', 'QUIZ_COMMAND', 'VOTACAO_COMMAND', 'IMPOSTOR_COMMAND']],
+  ['Consultas e histórico', 'search', ['CLIMA_COMMAND', 'MEGA_COMMAND', 'DOLAR_COMMAND', 'TOP10_COMMAND', 'QUEMDISSE_COMMAND']],
+  ['COD (MetaRadar)', 'globe', ['META_COMMAND', 'ARMA_COMMAND', 'DIFF_COMMAND']],
+  ['Menu e admin', 'list', ['HELP_COMMAND', 'LIST_GROUPS_COMMAND']],
+];
+const CMD_RE = /^![\p{L}\p{N}_-]{2,24}$/u;
+const FIXED_ALIASES = ['!vote', '!voto', '!sticker', '!música', '!vídeo', '!dólar', '!decisao', '!horoscopo'];
+const normCmd = (v) => String(v).trim().toLowerCase();
+// só confere o que mudou: um nome antigo fora da regra não trava o resto
+function commandErrors() {
+  const now = Object.fromEntries(cfg.commandNames.map((x) => [x.key, x.value]));
+  const errs = {};
+  for (const [k, raw] of Object.entries(draft.cmds)) {
+    const v = normCmd(raw);
+    if (v === normCmd(now[k])) continue;
+    if (!CMD_RE.test(v)) errs[k] = 'Comece com ! e use de 2 a 24 letras, números, - ou _, sem espaço.';
+    else if (FIXED_ALIASES.includes(v)) errs[k] = `${v} já é um atalho fixo do bot.`;
+    else {
+      const other = Object.keys(draft.cmds).find((o) => o !== k && normCmd(draft.cmds[o]) === v);
+      if (other) errs[k] = `Já é o nome de “${CMD_HELP[other] || other}”.`;
+    }
+  }
+  return errs;
+}
+function renderCommands() {
+  if (!cfg || !draft) return;
+  const byKey = Object.fromEntries(cfg.commandNames.map((x) => [x.key, x]));
+  const listed = new Set(CMD_CATS.flatMap(([, , keys]) => keys));
+  const cats = [...CMD_CATS, ['Outros', 'list', cfg.commandNames.map((x) => x.key).filter((k) => !listed.has(k))]]
+    .map(([name, ic, keys]) => [name, ic, keys.filter((k) => byKey[k])]).filter(([, , keys]) => keys.length);
+  $('cmd-cats').innerHTML = cats.map(([name, ic, keys]) => `<div class="card"><h2>${icon(ic)}${esc(name)}</h2>` +
+    keys.map((k) => `<div class="cmd-row"><div><b>${esc(CMD_HELP[k] || k)}</b><div class="source muted" id="src-${k}">${sourceText(k)}</div></div>` +
+      `<input type="text" data-cmdkey="${k}" value="${esc(draft.cmds[k])}" placeholder="${esc(byKey[k].fallback.toLowerCase())}" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="25" aria-label="${esc(`Nome do comando: ${CMD_HELP[k] || k}`)}">` +
+      `<div class="err-text" id="cmd-err-${k}" hidden></div></div>`).join('') + `</div>`).join('');
+  const help = byKey.HELP_COMMAND;
+  $('k-help').textContent = help ? help.value : '!comandos';
+  $('opt-RESUMO_MAX_MESSAGES').value = draft.resumo;
+  $('opt-HISTORIA_MAX_MESSAGES').value = draft.historia;
+  for (const k of ['RESUMO_MAX_MESSAGES', 'HISTORIA_MAX_MESSAGES']) $(`src-${k}`).innerHTML = sourceText(k);
+  showCommandErrors();
+}
+function showCommandErrors() {
+  const errs = commandErrors();
+  for (const input of document.querySelectorAll('[data-cmdkey]')) {
+    const k = input.dataset.cmdkey, e = errs[k];
+    input.classList.toggle('bad', !!e);
+    input.setAttribute('aria-invalid', e ? 'true' : 'false');
+    const box = $(`cmd-err-${k}`);
+    box.hidden = !e; box.textContent = e || '';
+  }
+  return errs;
+}
+$('cmd-cats').addEventListener('input', (ev) => {
+  const k = ev.target.dataset && ev.target.dataset.cmdkey;
+  if (!k || !draft) return;
+  draft.cmds[k] = ev.target.value; showCommandErrors(); updateSaveBars();
+});
+$('opt-RESUMO_MAX_MESSAGES').addEventListener('input', (ev) => { draft.resumo = ev.target.value; updateSaveBars(); });
+$('opt-HISTORIA_MAX_MESSAGES').addEventListener('input', (ev) => { draft.historia = ev.target.value; updateSaveBars(); });
+$('k-save').addEventListener('click', () => {
+  if (Object.keys(showCommandErrors()).length) {
+    const first = document.querySelector('[data-cmdkey].bad');
+    if (first) first.focus();
+    return toast('Corrija os nomes marcados em vermelho.', true);
+  }
+  saveKeys(CMD_KEYS);
+});
+$('k-discard').addEventListener('click', () => { draft = draftFrom(cfg); renderConfig(); });
+
+// ===================== Jogos =====================
+const GAME_KEYS = ['SEG10_WINDOW_SEC', 'QUIZ_WINDOW_SEC', 'VOTACAO_WINDOW_SEC', 'IMPOSTOR_WINDOW_SEC'];
+const GAME_INFO = {
+  seg10: { icon: 'clock', name: 'Desafio', the: 'o desafio' }, quiz: { icon: 'sparkles', name: 'Quiz', the: 'o quiz' },
+  votacao: { icon: 'check', name: 'Votação', the: 'a votação' }, impostor: { icon: 'user', name: 'Impostor', the: 'o impostor' },
+};
+let games = null, gdraft = null;
+const gameChanges = () => (games && gdraft ? GAME_KEYS.filter((k) => String(gdraft[k]).trim() !== String(games.values[k])) : []);
+async function loadGames(quiet) {
+  try {
+    const g = await api('/api/jogos');
+    const keep = gameChanges().length > 0;
+    games = g;
+    if (!keep) gdraft = { ...g.values };
+    $('j-error').innerHTML = '';
+    renderGames(keep);
+  } catch (err) { if (!quiet || !games) $('j-error').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
+}
+function gameRow(x) {
+  const info = GAME_INFO[x.type] || { icon: 'dice', name: x.type, the: 'o jogo' };
+  let detail = '';
+  if (x.type === 'seg10') detail = 'Esperando alguém responder.';
+  else if (x.type === 'quiz') detail = `${esc(x.pergunta || '—')}${x.resposta ? `<details><summary>ver a resposta</summary>${esc(x.resposta)}</details>` : ''}`;
+  else if (x.type === 'votacao') detail = `${esc(x.tema || '—')}<div class="votes"><span class="badge">${plural(x.votos.sim, 'voto sim', 'votos sim')}</span><span class="badge">${plural(x.votos.nao, 'voto não', 'votos não')}</span></div>`;
+  else if (x.type === 'impostor') detail = `“${esc(x.frase || '—')}”${x.alvo ? `<details><summary>ver quem disse</summary>${esc(x.alvo)}</details>` : ''}`;
+  const what = `${info.the} em ${x.chatName}`;
+  return `<div class="game"><span class="game-type">${icon(info.icon)}</span>` +
+    `<div style="min-width:0"><div class="game-title">${esc(info.name)} <span class="muted small mono">${esc(games.names[x.type] || '')}</span></div>` +
+    `<div class="game-sub">em <b>${esc(x.chatName)}</b>${x.hostName ? ` · começado por ${esc(x.hostName)}` : ''}</div>` +
+    `<div class="game-detail">${detail}</div></div>` +
+    `<div class="game-time"><span data-left="${x.expiresAt}"></span> <span class="muted">para acabar</span>` +
+    `<div class="meter"><span data-bar-from="${x.startedAt}" data-bar-to="${x.expiresAt}"></span></div></div>` +
+    (x.canFinish ? `<button class="ghost small danger" data-game-end="${esc(x.chatJid)}" data-what="${esc(what)}">${icon('stop')}Encerrar</button>` : '<span></span>') +
+    `</div>`;
+}
+function renderGames(keepInputs) {
+  const g = games;
+  $('j-count').textContent = g.games.length ? plural(g.games.length, 'jogo', 'jogos') : '';
+  setHTML($('games'), g.games.length ? g.games.map(gameRow).join('')
+    : '<div class="empty" style="padding:22px 18px">Nenhum jogo rolando agora. Quando alguém começar um, ele aparece aqui com o tempo que falta.</div>');
+  for (const [type, name] of Object.entries(g.names)) $(`jn-${type}`).textContent = name;
+  for (const k of GAME_KEYS) {
+    $(`src-${k}`).innerHTML = sourceText(k, g.options);
+    if (!keepInputs) $(`opt-${k}`).value = gdraft[k];
+  }
+  updateGameBar();
+}
+function updateGameBar() {
+  const n = gameChanges().length;
+  $('savebar-jogos').hidden = !n;
+  $('savebar-jogos-text').textContent = `${n} opção(ões) alterada(s), ainda não salva(s)`;
+  markDirty('jogos', n);
+}
+$('view-jogos').addEventListener('input', (ev) => {
+  const k = ev.target.id ? ev.target.id.slice(4) : '';
+  if (!GAME_KEYS.includes(k) || !gdraft) return;
+  gdraft[k] = ev.target.value; updateGameBar();
+});
+async function saveGames(changes) {
+  try {
+    games = await api('/api/config', { changes, view: 'jogos' });
+    gdraft = { ...games.values };
+    renderGames(false);
+    toast('Salvo. Vale para os próximos jogos.');
+  } catch (err) { toast(`Não salvei: ${err.message}`, true); }
+}
+$('j-save').addEventListener('click', () => {
+  const changes = {};
+  for (const k of gameChanges()) changes[k] = String(gdraft[k]).trim();
+  if (Object.keys(changes).length) saveGames(changes);
+});
+$('j-discard').addEventListener('click', () => { gdraft = { ...games.values }; renderGames(false); });
+$('games').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-game-end]');
+  if (!b) return;
+  if (!(await confirmDlg({ title: `Encerrar ${b.dataset.what}?`, text: 'O jogo acaba agora e o grupo recebe a mesma mensagem de quando o tempo esgota.', ok: 'Encerrar', cancel: 'Voltar', danger: true }))) return;
+  b.disabled = true;
+  try {
+    games = await api('/api/jogos/encerrar', { chatJid: b.dataset.gameEnd });
+    renderGames(gameChanges().length > 0);
+    toast('Jogo encerrado.');
+    loadState();
+  } catch (err) { toast(err.message, true); b.disabled = false; }
+});
+
+// ===================== Avisos =====================
+const ALERT_KEYS = ['ALERT_WHATSAPP', 'ALERT_MAC'];
+const CHECK_UP = { ia: 'No ar', comfy: 'No ar', whatsapp: 'Conectado', fila: 'Andando' };
+let alerts = null, adraft = null;
+const alertChanges = () => (alerts && adraft ? ALERT_KEYS.filter((k) => String(adraft[k]) !== String(alerts.values[k])) : []);
+async function loadAlerts(quiet) {
+  try {
+    const a = await api('/api/avisos');
+    const keep = alertChanges().length > 0;
+    alerts = a;
+    if (!keep) adraft = { ...a.values };
+    $('a-error').innerHTML = '';
+    renderAlerts();
+  } catch (err) { if (!quiet || !alerts) $('a-error').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
+}
+function renderAlerts() {
+  const a = alerts;
+  const open = new Map(a.active.map((i) => [i.key, i]));
+  const wa = lastState ? lastState.bot.whatsapp : 'conectado';
+  setHTML($('a-checks'), kpiTiles(a.checks.map((c) => {
+    const inc = open.get(c.key);
+    if (inc) return ['err', esc(c.name), esc(cap(c.down)), `há <span data-since="${inc.startedAt}"></span>`];
+    if (c.key === 'whatsapp' && wa !== 'conectado') return ['warn', esc(c.name), esc(cap(wa)), 'vira aviso depois de 1 min'];
+    return ['ok', esc(c.name), CHECK_UP[c.key] || 'OK', 'funcionando'];
+  })));
+  const choices = [
+    { value: 'off', label: 'Não mandar', help: 'Só o painel e o Mac avisam.' },
+    { value: 'bot', label: 'No chat do próprio bot', help: `Mensagem para o próprio número${a.account && a.account.number ? ` (+${esc(a.account.number)})` : ''}: aparece na conversa consigo mesmo, no celular do bot.` },
+    { value: 'admins', label: 'No privado dos admins', help: a.admins ? `${plural(a.admins, 'admin recebe', 'admins recebem')} cada aviso.` : 'Nenhum admin cadastrado (aba Cotas e admins): vai para o chat do próprio bot.' },
+  ];
+  setHTML($('opt-ALERT_WHATSAPP'), choices.map((c) => `<label class="choice"><input type="radio" name="ALERT_WHATSAPP" value="${c.value}" ${c.value === adraft.ALERT_WHATSAPP ? 'checked' : ''}><span class="radio"></span>` +
+    `<span class="choice-main"><span class="choice-title">${esc(c.label)}${a.values.ALERT_WHATSAPP === c.value ? '<span class="badge use">em uso</span>' : ''}</span><span class="choice-sub">${c.help}</span></span></label>`).join(''));
+  $('opt-ALERT_MAC').checked = adraft.ALERT_MAC === 'true';
+  $('opt-ALERT_MAC').disabled = !a.macAvailable;
+  $('a-mac-note').textContent = a.macAvailable ? 'Aparece na central de notificações do Mac onde o bot roda.' : 'Só funciona com o bot rodando num Mac.';
+  for (const k of ALERT_KEYS) $(`src-${k}`).innerHTML = sourceText(k, a.options);
+  renderBrowserNote();
+  setHTML($('a-recent'), a.recent.length
+    ? `<table><thead><tr><th>O quê</th><th>Detalhe</th><th>Começou</th><th>Durou</th><th>Situação</th></tr></thead><tbody>` +
+      a.recent.map((i) => `<tr><td class="nowrap"><b>${esc(i.name)}</b> <span class="muted">${esc(i.state)}</span></td>` +
+        `<td class="small muted" style="max-width:360px">${esc(i.detail || '—')}</td><td class="small nowrap">${clock(i.startedAt)}</td>` +
+        `<td class="small nowrap">${i.endedAt ? dur(i.endedAt - i.startedAt) : `<span data-since="${i.startedAt}"></span>`}</td>` +
+        `<td>${i.endedAt ? '<span class="pill ok">resolvido</span>' : '<span class="pill err">em aberto</span>'}</td></tr>`).join('') + `</tbody></table>`
+    : '<div class="empty" style="padding:22px 18px">Nenhum aviso ainda. Quando algo cair, fica registrado aqui.</div>');
+  updateAlertBar();
+}
+function renderBrowserNote() {
+  const has = 'Notification' in window;
+  const perm = has ? Notification.permission : 'denied';
+  $('a-browser').checked = notifyOn() && perm === 'granted';
+  $('a-browser').disabled = !has;
+  $('a-browser-note').textContent = !has
+    ? 'Este navegador não mostra notificações por este endereço. Abra o painel pelo próprio computador do bot (127.0.0.1 ou localhost).'
+    : perm === 'denied'
+      ? 'O navegador bloqueou as notificações deste painel. Libere nas configurações do site e ligue de novo.'
+      : 'Só enquanto o painel estiver aberto numa aba. Fica salvo só neste navegador.';
+}
+function updateAlertBar() {
+  const n = alertChanges().length;
+  $('savebar-avisos').hidden = !n;
+  $('savebar-avisos-text').textContent = `${n} opção(ões) alterada(s), ainda não salva(s)`;
+  markDirty('avisos', n);
+}
+$('view-avisos').addEventListener('input', (ev) => {
+  const el = ev.target;
+  if (!adraft) return;
+  if (el.name === 'ALERT_WHATSAPP') adraft.ALERT_WHATSAPP = el.value;
+  else if (el.id === 'opt-ALERT_MAC') adraft.ALERT_MAC = String(el.checked);
+  else return;
+  updateAlertBar();
+});
+async function saveAlerts(changes) {
+  try {
+    alerts = await api('/api/config', { changes, view: 'avisos' });
+    adraft = { ...alerts.values };
+    renderAlerts();
+    toast('Salvo. Já está valendo no bot.');
+  } catch (err) { toast(`Não salvei: ${err.message}`, true); }
+}
+$('a-save').addEventListener('click', () => {
+  const changes = {};
+  for (const k of alertChanges()) changes[k] = String(adraft[k]);
+  if (Object.keys(changes).length) saveAlerts(changes);
+});
+$('a-discard').addEventListener('click', () => { adraft = { ...alerts.values }; renderAlerts(); });
+$('a-browser').addEventListener('change', async (ev) => {
+  const set = (v) => { try { localStorage.setItem('painel-notificar', v); } catch { /* sem localStorage */ } };
+  if (!ev.target.checked) { set('0'); return renderBrowserNote(); }
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (perm !== 'granted') { renderBrowserNote(); return toast('O navegador não deixou mostrar notificações.', true); }
+  set('1');
+  renderBrowserNote();
+  browserNotify('Notificações do painel ligadas', 'Quando algo cair, o aviso aparece aqui (com o painel aberto numa aba).', 'painel-teste');
+});
+$('a-test').addEventListener('click', async () => {
+  if (alertChanges().length) return toast('Salve as mudanças antes de testar.', true);
+  $('a-test').disabled = true;
+  try {
+    const r = await api('/api/avisos/testar', {});
+    alerts = r;
+    renderAlerts();
+    const t = r.test;
+    const parts = [{
+      enviado: `mandei no WhatsApp (${plural(t.count || 0, 'conversa', 'conversas')})`,
+      desligado: 'o WhatsApp está desligado nos avisos',
+      'sem conexão': 'não mandei no WhatsApp: ele não está conectado',
+      'sem destinatário': 'não achei para quem mandar no WhatsApp',
+    }[t.whatsapp] || t.whatsapp];
+    if (r.values.ALERT_MAC === 'true' && r.macAvailable) parts.push('mandei a notificação do Mac');
+    if (notifyOn()) { browserNotify('Teste de aviso', 'Se você viu isto, as notificações deste navegador funcionam.', 'painel-teste'); parts.push('mandei a notificação deste navegador'); }
+    $('a-test-res').textContent = `${cap(parts.join(', '))}.`;
+  } catch (err) { toast(err.message, true); }
+  $('a-test').disabled = false;
+});
+
 // ===================== atualização automática =====================
 let tickCount = 0;
 async function tick() {
   if (document.hidden || needLogin) return;
   tickCount += 1;
   if (tab === 'agora') await loadState();
-  else if (tab === 'logs') await loadLogs();
+  else if (tab === 'logs') { await loadLogs(); if (tickCount % 5 === 0) loadState(); }
   else if (tab === 'historico' && tickCount % 3 === 0) { await loadHistory(); loadState(); }
   else if (tab === 'modelos' && tickCount % 2 === 0) { await loadState(); renderModelInfo(); }
-  else if (tickCount % 5 === 0) loadState(); // nas abas de configuração, só o selo do WhatsApp
+  else if (tab === 'jogos') { await loadGames(true); if (tickCount % 5 === 0) loadState(); }
+  else if (tab === 'avisos' && tickCount % 2 === 0) { await loadAlerts(true); loadState(); }
+  else if (tab === 'galeria' && tickCount % 5 === 0) { await loadGallery(true); loadState(); }
+  else if (tab === 'estatisticas' && tickCount % 15 === 0) { await loadStats(true); loadState(); }
+  else if (tickCount % 5 === 0) loadState(); // nas abas de configuração, só o selo do WhatsApp e os avisos
 }
 setInterval(tick, 2000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });

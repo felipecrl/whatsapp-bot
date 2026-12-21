@@ -19,15 +19,22 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 
+const QRCode = require('qrcode-terminal/vendor/QRCode');
+const QRErrorCorrectLevel = require('qrcode-terminal/vendor/QRCode/QRErrorCorrectLevel');
+
 const ai = require('../ai');
 const comfy = require('../comfyuiClient');
 const config = require('../config');
 const historiaFile = require('../historiaFile');
+const jogos = require('../jogos');
 const botStatus = require('../core/botStatus');
+const gallery = require('../core/gallery');
+const health = require('../core/health');
 const logBuffer = require('../core/logBuffer');
 const prompts = require('../core/prompts');
-const { enqueue } = require('../core/queue');
+const queue = require('../core/queue');
 const settings = require('../core/settings');
+const stats = require('../core/stats');
 const tasks = require('../core/tasks');
 const { GROUP_COMMAND_DEFS } = require('../core/permissions');
 const { pendingFor, rateLimiter } = require('../core/quota');
@@ -138,6 +145,7 @@ function readJson(req) {
 
 // ===== Dados do WhatsApp (nomes de grupos e pessoas) =====
 let waClient = null;
+let waGuard = null; // reconectar pelo painel (waGuard.restart)
 
 function whatsappReady() {
   return waClient && botStatus.snapshot().whatsapp === 'conectado';
@@ -215,6 +223,161 @@ function sampleHardware() {
   return cached('comfy', 1500, () => comfy.getStatus()).then(noteHardware, () => noteHardware(null));
 }
 
+// ===== QR code de login (desenhado no painel quando o WhatsApp pede) =====
+// Quem abre o painel consegue conectar o WhatsApp do bot: por isso o painel só abre no próprio
+// Mac ou com senha (PAINEL_SENHA).
+let qrCache = null;
+function qrView() {
+  const qr = botStatus.currentQr();
+  if (!qr) return null;
+  if (qrCache && qrCache.at === qr.at) return qrCache;
+  const code = new QRCode(-1, QRErrorCorrectLevel.L);
+  code.addData(qr.text);
+  code.make();
+  const size = code.getModuleCount();
+  let d = '';
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (code.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  qrCache = { at: qr.at, size, path: d };
+  return qrCache;
+}
+
+// ===== Controles =====
+// O botão "Reiniciar o bot" só funciona com o laço do npm run start:forever (ele religa o bot).
+const SUPERVISED = process.env.BOT_SUPERVISED === '1';
+let restarting = false;
+
+function restartBot() {
+  if (restarting) return;
+  restarting = true;
+  console.log('🔁 Reiniciando o bot (pedido pelo painel)...');
+  setTimeout(async () => {
+    try {
+      if (waClient) await withTimeout(waClient.destroy(), 10000, 'fechar o WhatsApp');
+    } catch {
+      /* encerra assim mesmo */
+    }
+    process.exit(0); // o scripts/run-forever.sh religa em 5 s
+  }, 400);
+}
+
+/** Uma ação do painel. Devolve a mensagem para o painel mostrar; lança Error com status se não der. */
+async function control(body) {
+  const action = String((body && body.acao) || '');
+  const id = Number(body && body.id);
+  const fail = (status, message) => Object.assign(new Error(message), { status });
+  switch (action) {
+    case 'reconectar':
+      if (!waGuard) throw fail(409, 'o WhatsApp ainda está abrindo');
+      console.log('🔁 Painel: reconectando o WhatsApp');
+      waGuard.restart('pedido pelo painel').catch((err) => console.warn(`⚠️  Reconexão pelo painel falhou: ${err.message}`));
+      return 'Reconectando o WhatsApp. Leva uns 30 segundos.';
+    case 'tirar-ia':
+      console.log('🧹 Painel: tirando a IA de texto da GPU');
+      queue
+        .enqueue(() => ai.unloadModel('painel', { reloadLater: false }), { label: 'Tirar a IA de texto da GPU', system: true })
+        .catch(() => {});
+      return 'A IA de texto sai da GPU assim que a fila deixar. O próximo pedido de IA carrega o modelo de novo.';
+    case 'liberar-comfy':
+      console.log('🧹 Painel: liberando a VRAM do ComfyUI');
+      queue.enqueue(() => comfy.freeMemory('painel'), { label: 'Liberar a VRAM do ComfyUI', system: true }).catch(() => {});
+      return 'O ComfyUI libera a VRAM assim que a fila deixar.';
+    case 'cancelar': {
+      const rec = tasks.get(id);
+      if (!queue.cancel(id)) throw fail(409, 'esse pedido já saiu da fila');
+      console.log(`🛑 Painel: pedido ${rec ? `${rec.command} de ${rec.user || '?'}` : id} cancelado na fila`);
+      return 'Pedido cancelado. Quem pediu recebe o aviso de que não deu, e a cota não é gasta.';
+    }
+    case 'interromper': {
+      const rec = tasks.get(id);
+      const job = comfy.currentJob();
+      if (!rec || !job || job.recId !== id) throw fail(409, 'esse pedido não está gerando no ComfyUI agora');
+      tasks.interrupt(rec, 'interrompido no painel');
+      await comfy.interruptJob(id);
+      console.log(`🛑 Painel: geração de ${rec.command} de ${rec.user || '?'} interrompida`);
+      return 'Geração interrompida. Quem pediu recebe o aviso de que não deu, e a cota não é gasta.';
+    }
+    case 'reiniciar':
+      if (!SUPERVISED) throw fail(409, 'para reiniciar pelo painel, abra o bot com npm run start:forever (ele religa sozinho)');
+      restartBot();
+      return 'Reiniciando. O painel volta em uns 15 segundos.';
+    default:
+      throw fail(400, 'ação desconhecida');
+  }
+}
+
+// ===== Arquivos da galeria (com Range: o navegador avança e volta no vídeo e na música) =====
+function sendGalleryFile(req, res, id, download) {
+  const file = gallery.fileOf(id);
+  let st;
+  try {
+    st = file && fs.statSync(file.path);
+  } catch {
+    st = null;
+  }
+  if (!st) return send(res, 404, { error: 'arquivo não encontrado' });
+  const headers = {
+    'Content-Type': file.mime,
+    'Cache-Control': 'private, max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
+    'Accept-Ranges': 'bytes',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+  };
+  if (download) headers['Content-Disposition'] = `attachment; filename="${path.basename(file.path)}"`;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2]));
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
+    if (start > end || start >= st.size) {
+      res.writeHead(416, { 'Content-Range': `bytes */${st.size}` });
+      return res.end();
+    }
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+    return fs.createReadStream(file.path, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': st.size });
+  return fs.createReadStream(file.path).pipe(res);
+}
+
+// ===== Jogos =====
+const GAME_KEYS = ['SEG10_WINDOW_SEC', 'QUIZ_WINDOW_SEC', 'VOTACAO_WINDOW_SEC', 'IMPOSTOR_WINDOW_SEC'];
+async function buildGames() {
+  const all = settings.describe();
+  const list = jogos.list();
+  const groups = await cached('groups', 60000, listGroups).catch(() => null);
+  const names = new Map(groups && groups.ok ? groups.groups.map((g) => [g.id, g.name]) : []);
+  return {
+    now: Date.now(),
+    games: list.map((g) => ({ ...g, chatName: names.get(g.chatJid) || g.chatName || 'conversa direta' })),
+    names: { seg10: config.seg10Command, quiz: config.quizCommand, votacao: config.votacaoCommand, impostor: config.impostorCommand },
+    options: Object.fromEntries(GAME_KEYS.map((k) => [k, all[k]])),
+    values: {
+      SEG10_WINDOW_SEC: config.seg10WindowSec,
+      QUIZ_WINDOW_SEC: config.quizWindowSec,
+      VOTACAO_WINDOW_SEC: config.votacaoWindowSec,
+      IMPOSTOR_WINDOW_SEC: config.impostorWindowSec,
+    },
+  };
+}
+
+// ===== Galeria =====
+function buildGallery() {
+  return { ...gallery.list(), option: settings.describe().GALERIA_DIAS };
+}
+
+// ===== Avisos =====
+function buildAlerts() {
+  const all = settings.describe();
+  return {
+    now: Date.now(),
+    ...health.snapshot(),
+    options: Object.fromEntries(['ALERT_WHATSAPP', 'ALERT_MAC'].map((k) => [k, all[k]])),
+    values: { ALERT_WHATSAPP: config.alerts.whatsapp, ALERT_MAC: String(config.alerts.mac) },
+    macAvailable: process.platform === 'darwin',
+    admins: config.adminIds.length,
+    account: botStatus.snapshot().account,
+  };
+}
+
 // ===== Respostas da API =====
 async function buildState() {
   const [iaServer, comfyServer] = await Promise.all([
@@ -256,6 +419,11 @@ async function buildState() {
     hardware: { everyMs: HW_EVERY_MS, history: hwHistory },
     today: tasks.todayStats(),
     recent: tasks.list(12),
+    alerts: health.snapshot().active,
+    qr: qrView(),
+    controls: { restart: SUPERVISED, comfyJob: comfy.currentJob() ? comfy.currentJob().recId : null },
+    games: jogos.list().length,
+    verbose: config.verbose,
   };
 }
 
@@ -266,6 +434,10 @@ async function buildConfig(refreshGroups = false) {
   return {
     options: settings.describe(),
     commands: GROUP_COMMAND_DEFS.map(([key, label]) => ({ key, label })),
+    // nome de cada comando: a opção do .env, o padrão e a chave de GROUP_COMMANDS
+    commandNames: settings.COMMANDS.map(([key, field, fallback, group]) => ({ key, fallback, group, value: config[field] })),
+    pixKey: config.pixKey,
+    limits: { RESUMO_MAX_MESSAGES: config.resumoMaxMessages, HISTORIA_MAX_MESSAGES: config.historiaMaxMessages },
     groups,
     admins: config.adminIds.map((id) => ({ id, name: names[id] || '' })),
     owner: botStatus.snapshot().account,
@@ -284,7 +456,7 @@ async function buildConfig(refreshGroups = false) {
 
 // ===== Modelos =====
 const MODEL_KEYS = [
-  'AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_WARMUP_AFTER_MEDIA',
+  'AI_MODEL', 'AI_TEMPERATURE', 'AI_MAX_TOKENS', 'AI_TIMEOUT_MS', 'AI_WARMUP_AFTER_MEDIA',
   'IMAGE_MODEL', 'MUSIC_MODEL', 'VIDEO_FAST_MODE', 'VIDEO_PHOTO_MODEL',
 ];
 
@@ -315,6 +487,7 @@ function modelValues() {
     AI_MODEL: config.ai.model,
     AI_TEMPERATURE: String(config.ai.temperature),
     AI_MAX_TOKENS: String(config.ai.maxTokens),
+    AI_TIMEOUT_MS: String(config.ai.timeoutMs),
     AI_WARMUP_AFTER_MEDIA: String(config.ai.warmAfterMedia),
     IMAGE_MODEL: config.comfyui.imageModel,
     MUSIC_MODEL: config.musica.model,
@@ -349,7 +522,7 @@ async function buildModels() {
 function preloadTextModel() {
   const q = tasks.queueSnapshot();
   if (q.running.length || q.waiting.length || !config.ai.model) return false;
-  enqueue(() => ai.loadModel(), { label: `Carregar ${config.ai.model} na GPU`, system: true }).catch(() => {});
+  queue.enqueue(() => ai.loadModel(), { label: `Carregar ${config.ai.model} na GPU`, system: true }).catch(() => {});
   return true;
 }
 
@@ -405,7 +578,7 @@ async function startPromptTest(body, models) {
   tasks
     .track({ command: 'teste de prompt', args: `${def.label}${other}`, user: 'painel', system: true }, () => {
       test.recId = tasks.current().id;
-      return enqueue(() => {
+      return queue.enqueue(() => {
         test.state = 'rodando';
         test.startedAt = Date.now();
         return ai.askAI(sample, { ...def.ask, systemPrompt: text, model });
@@ -434,6 +607,35 @@ async function startPromptTest(body, models) {
 // ===== Validação do que vem do painel =====
 const GROUP_ID_RE = /^[\d-]+@g\.us$/i;
 const ADMIN_ID_RE = /^\+?[\d\s-]+(@c\.us|@lid)?$/;
+const COMMAND_NAME_RE = /^![\p{L}\p{N}_-]{2,24}$/u;
+const COMMAND_KEYS = new Set(settings.COMMANDS.map(([key]) => key));
+// grafias extras que alguns comandos aceitam: nenhum nome novo pode roubar uma delas
+const FIXED_ALIASES = ['!vote', '!voto', '!sticker', '!música', '!vídeo', '!dólar', '!decisao', '!horoscopo'];
+// [mínimo, máximo, nome para a mensagem de erro]
+const NUMBER_LIMITS = {
+  SEG10_WINDOW_SEC: [3, 300, 'tempo do !10seg (segundos)'],
+  QUIZ_WINDOW_SEC: [5, 600, 'tempo do !Quiz (segundos)'],
+  VOTACAO_WINDOW_SEC: [10, 3600, 'tempo da !Votação (segundos)'],
+  IMPOSTOR_WINDOW_SEC: [10, 600, 'tempo do !Impostor (segundos)'],
+  RESUMO_MAX_MESSAGES: [20, 1000, 'mensagens lidas pelo !Resumo'],
+  HISTORIA_MAX_MESSAGES: [100, 5000, 'mensagens lidas pelo !Top10 e pelo !QuemDisse'],
+  AI_TIMEOUT_MS: [5000, 900000, 'tempo máximo de espera pela IA (ms)'],
+  GALERIA_DIAS: [0, 90, 'dias na galeria'],
+};
+
+/** Os nomes de comando depois das mudanças: dois comandos não podem ter o mesmo nome. */
+function checkCommandNames(changes) {
+  const seen = new Map();
+  for (const [key, field, fallback] of settings.COMMANDS) {
+    let name;
+    if (typeof changes[key] === 'string') name = changes[key].trim().toLowerCase();
+    else if (changes[key] === null) name = (String(process.env[key] || '').trim() || fallback).toLowerCase();
+    else name = config[field];
+    if (FIXED_ALIASES.includes(name)) throw new Error(`o nome ${name} já é usado por outro comando`);
+    if (seen.has(name)) throw new Error(`dois comandos ficariam com o mesmo nome (${name})`);
+    seen.set(name, key);
+  }
+}
 
 /** ctx.serverModels: os modelos do servidor de IA, para conferir o AI_MODEL (o POST busca antes). */
 function validate(key, raw, ctx = {}) {
@@ -491,7 +693,30 @@ function validate(key, raw, ctx = {}) {
     case 'VIDEO_PHOTO_MODEL':
       if (!MEDIA_CHOICES[key].some((c) => c.value === value)) throw new Error(`${key}: "${value}" não é uma das opções`);
       return;
+    case 'PIX_KEY':
+      if (value.length > 140 || /[\u0000-\u001f]/.test(value)) throw new Error('chave Pix: até 140 caracteres, numa linha só');
+      return;
+    case 'VERBOSE':
+    case 'ALERT_MAC':
+      if (value !== 'true' && value !== 'false') throw new Error(`${key}: use true ou false`);
+      return;
+    case 'ALERT_WHATSAPP':
+      if (!['off', 'bot', 'admins'].includes(value)) throw new Error('avisos no WhatsApp: escolha uma das opções');
+      return;
     default:
+      if (NUMBER_LIMITS[key]) {
+        const [min, max, label] = NUMBER_LIMITS[key];
+        if (!/^\d+$/.test(value) || Number(value) < min || Number(value) > max) {
+          throw new Error(`${label}: use um número de ${min} a ${max}`);
+        }
+        return;
+      }
+      if (COMMAND_KEYS.has(key)) {
+        if (!COMMAND_NAME_RE.test(value)) {
+          throw new Error(`"${value.slice(0, 30)}" não serve como nome de comando: comece com ! e use de 2 a 24 letras ou números, sem espaço`);
+        }
+        return;
+      }
       throw new Error(`opção desconhecida: ${key}`);
   }
 }
@@ -502,6 +727,9 @@ function describeChange(key, value) {
   if (key === 'GROUP_COMMANDS') return `comandos por grupo: ${value ? `${value.split(';').length} grupo(s) com regra` : 'sem regras'}`;
   if (key === 'ADMIN_IDS') return `admins: ${value ? `${value.split(',').length} número(s)` : 'só o dono do bot'}`;
   if (key === 'AI_MODEL') return `modelo de texto → ${value}`;
+  if (key === 'PIX_KEY') return value ? 'chave Pix alterada' : 'chave Pix apagada';
+  const cmd = settings.COMMANDS.find(([k]) => k === key);
+  if (cmd) return `o comando ${cmd[2]} agora se chama ${value}`;
   return `${key} → ${value}`;
 }
 
@@ -596,13 +824,18 @@ async function handle(req, res) {
     let keys;
     try {
       const modelBefore = config.ai.model;
+      if (Object.keys(changes).some((k) => COMMAND_KEYS.has(k))) checkCommandNames(changes);
       keys = settings.update(config, changes, (key, value) => validate(key, value, ctx));
       for (const key of keys) console.log(`⚙️  Painel: ${describeChange(key, changes[key])}`);
       if (config.ai.model !== modelBefore) ctx.preloading = preloadTextModel();
+      if (keys.includes('GALERIA_DIAS')) gallery.prune();
     } catch (err) {
       return send(res, 400, { error: err.message });
     }
     if (body.view === 'modelos') return send(res, 200, { ...(await buildModels()), preloading: !!ctx.preloading });
+    if (body.view === 'jogos') return send(res, 200, await buildGames());
+    if (body.view === 'avisos') return send(res, 200, buildAlerts());
+    if (body.view === 'galeria') return send(res, 200, buildGallery());
     return send(res, 200, await buildConfig());
   }
   if (req.method === 'GET' && pathname === '/api/modelos') return send(res, 200, await buildModels());
@@ -638,6 +871,50 @@ async function handle(req, res) {
     const test = promptTests.get(Number(url.searchParams.get('id')));
     return test ? send(res, 200, { now: Date.now(), test: testView(test) }) : send(res, 404, { error: 'teste não encontrado' });
   }
+  if (req.method === 'POST' && pathname === '/api/controle') {
+    try {
+      return send(res, 200, { ok: true, message: await control(await readJson(req)) });
+    } catch (err) {
+      return send(res, err.status || 400, { error: err.message });
+    }
+  }
+  if (req.method === 'GET' && pathname === '/api/jogos') return send(res, 200, await buildGames());
+  if (req.method === 'POST' && pathname === '/api/jogos/encerrar') {
+    const body = await readJson(req);
+    const jid = String((body && body.chatJid) || '');
+    const ended = await jogos.finishNow(jid);
+    if (!ended) return send(res, 409, { error: 'esse jogo já tinha acabado' });
+    console.log('🏁 Painel: jogo encerrado');
+    return send(res, 200, await buildGames());
+  }
+  if (req.method === 'GET' && pathname === '/api/estatisticas') {
+    const days = Math.min(120, Math.max(1, parseInt(url.searchParams.get('dias') || '30', 10) || 30));
+    return send(res, 200, { now: Date.now(), ...stats.range(days) });
+  }
+  if (req.method === 'GET' && pathname === '/api/galeria') return send(res, 200, buildGallery());
+  if (req.method === 'GET' && pathname === '/api/galeria/arquivo') {
+    return sendGalleryFile(req, res, url.searchParams.get('id'), url.searchParams.get('baixar') === '1');
+  }
+  if (req.method === 'POST' && pathname === '/api/galeria/apagar') {
+    const body = (await readJson(req)) || {};
+    if (body.all === true) {
+      const n = gallery.clear();
+      console.log(`🗑️  Painel: galeria apagada (${n} item(ns))`);
+    } else if (!gallery.remove(body.id)) {
+      return send(res, 404, { error: 'esse item não está mais na galeria' });
+    }
+    return send(res, 200, buildGallery());
+  }
+  if (req.method === 'GET' && pathname === '/api/avisos') return send(res, 200, buildAlerts());
+  if (req.method === 'POST' && pathname === '/api/avisos/testar') {
+    try {
+      const result = await health.test();
+      console.log(`🔔 Painel: aviso de teste (${result.whatsapp})`);
+      return send(res, 200, { ...buildAlerts(), test: result });
+    } catch (err) {
+      return send(res, 400, { error: err.message });
+    }
+  }
   if (req.method === 'POST' && pathname === '/api/cota/zerar') {
     const body = await readJson(req);
     const id = String((body && body.id) || '');
@@ -650,8 +927,9 @@ async function handle(req, res) {
 }
 
 /** Abre o painel (uma vez, em createBot). Nunca derruba o bot: se não abrir, só avisa. */
-function startPainel(client) {
+function startPainel(client, guard = null) {
   waClient = client;
+  waGuard = guard;
   const { port, host, password } = config.painel;
   if (!port) {
     console.log('ℹ️  Painel desligado (PAINEL_PORT=0).');

@@ -1,7 +1,8 @@
 require('dotenv').config();
 const path = require('path');
-// Grupos, comandos por grupo, admins, cota, conversas diretas, boas-vindas e os modelos: o painel
-// muda com o bot rodando (o valor do painel, em data/painel.json, vale por cima do .env)
+// Grupos, comandos por grupo, admins, cota, conversas diretas, boas-vindas, os modelos, o nome dos
+// comandos, o tempo dos jogos, os avisos e a galeria: o painel muda com o bot rodando (o valor do
+// painel, em data/painel.json, vale por cima do .env)
 const settings = require('./core/settings');
 // Prompts da IA: o painel também edita (data/painel-prompts.json, por cima do padrão)
 const prompts = require('./core/prompts');
@@ -54,67 +55,67 @@ function bool(value, fallback = false) {
 
 module.exports = {
   // Comando de ativação (comparado sem diferenciar maiúsculas/minúsculas)
-  command: (process.env.COMMAND || '!Pesquisa').toLowerCase(),
+  command: settings.build('COMMAND'),
 
   // Comando que lista os grupos do bot (para descobrir IDs p/ ALLOWED_GROUPS)
-  listGroupsCommand: (process.env.LIST_GROUPS_COMMAND || '!Grupos').toLowerCase(),
+  listGroupsCommand: settings.build('LIST_GROUPS_COMMAND'),
 
   // Comando que resume o dia do grupo (estilo: engraçado, com zoeira)
-  resumoCommand: (process.env.RESUMO_COMMAND || '!Resumo').toLowerCase(),
+  resumoCommand: settings.build('RESUMO_COMMAND'),
 
   // Comando de ajuda (livre, não consome cota)
-  helpCommand: (process.env.HELP_COMMAND || '!Comandos').toLowerCase(),
+  helpCommand: settings.build('HELP_COMMAND'),
 
   // Comandos do Warzone (meta via API pública do MetaRadar — grátis, sem chave)
-  metaCommand: (process.env.META_COMMAND || '!Meta').toLowerCase(),
-  armaCommand: (process.env.ARMA_COMMAND || '!Arma').toLowerCase(),
+  metaCommand: settings.build('META_COMMAND'),
+  armaCommand: settings.build('ARMA_COMMAND'),
 
   // Buff/nerf do último patch — !Diff [jogo]
-  diffCommand: (process.env.DIFF_COMMAND || '!Diff').toLowerCase(),
+  diffCommand: settings.build('DIFF_COMMAND'),
 
   // Busca no histórico do dia (100% local, sem IA/cota)
-  quemDisseCommand: (process.env.QUEMDISSE_COMMAND || '!QuemDisse').toLowerCase(),
-  top10Command: (process.env.TOP10_COMMAND || '!Top10').toLowerCase(),
+  quemDisseCommand: settings.build('QUEMDISSE_COMMAND'),
+  top10Command: settings.build('TOP10_COMMAND'),
 
   // APIs públicas grátis (sem IA, não consome cota)
   // Tempo agora + hoje via Open-Meteo (grátis, sem chave)
-  climaCommand: (process.env.CLIMA_COMMAND || '!Clima').toLowerCase(),
+  climaCommand: settings.build('CLIMA_COMMAND'),
   // Último resultado da Mega-Sena (API pública grátis)
-  megaCommand: (process.env.MEGA_COMMAND || '!Mega').toLowerCase(),
+  megaCommand: settings.build('MEGA_COMMAND'),
   // Cotação do dólar (+ euro e bitcoin) via AwesomeAPI (grátis, sem chave)
-  dolarCommand: (process.env.DOLAR_COMMAND || '!Dolar').toLowerCase(),
+  dolarCommand: settings.build('DOLAR_COMMAND'),
 
   // Zoação individual do dia (IA local, consome cota) — !Zoa @pessoa
-  zoaCommand: (process.env.ZOA_COMMAND || '!Zoa').toLowerCase(),
+  zoaCommand: settings.build('ZOA_COMMAND'),
 
   // Jogos de grupo (src/jogos.js)
   // !10seg: quem responder primeiro dentro da janela PAGA a rodada (sem IA/cota)
-  seg10Command: (process.env.SEG10_COMMAND || '!10seg').toLowerCase(),
-  seg10WindowSec: Math.max(3, parseInt(process.env.SEG10_WINDOW_SEC || '10', 10)),
+  seg10Command: settings.build('SEG10_COMMAND'),
+  seg10WindowSec: settings.build('SEG10_WINDOW_SEC'),
   // !Quiz: IA gera a pergunta (consome cota só na geração); 1º a acertar ganha
-  quizCommand: (process.env.QUIZ_COMMAND || '!Quiz').toLowerCase(),
-  quizWindowSec: Math.max(5, parseInt(process.env.QUIZ_WINDOW_SEC || '60', 10)),
+  quizCommand: settings.build('QUIZ_COMMAND'),
+  quizWindowSec: settings.build('QUIZ_WINDOW_SEC'),
 
   // !Votação: abre votação no grupo; !vote sim / !vote não; apuração automática (sem IA/cota)
-  votacaoCommand: (process.env.VOTACAO_COMMAND || '!Votação').toLowerCase(),
-  votacaoWindowSec: Math.max(10, parseInt(process.env.VOTACAO_WINDOW_SEC || '300', 10)),
+  votacaoCommand: settings.build('VOTACAO_COMMAND'),
+  votacaoWindowSec: settings.build('VOTACAO_WINDOW_SEC'),
 
   // !Impostor: sorteia frase de hoje do grupo; 1º a acertar quem disse ganha ponto (sem IA/cota)
-  impostorCommand: (process.env.IMPOSTOR_COMMAND || '!Impostor').toLowerCase(),
-  impostorWindowSec: Math.max(10, parseInt(process.env.IMPOSTOR_WINDOW_SEC || '45', 10)),
+  impostorCommand: settings.build('IMPOSTOR_COMMAND'),
+  impostorWindowSec: settings.build('IMPOSTOR_WINDOW_SEC'),
 
   // !Duelo @a @b: IA julga quem venceu a discussão (IA local, consome cota)
-  dueloCommand: (process.env.DUELO_COMMAND || '!Duelo').toLowerCase(),
+  dueloCommand: settings.build('DUELO_COMMAND'),
 
   // 🎨 !Meme — a IA escreve a legenda e um prompt, e o ComfyUI desenha
   // IA local (consome cota) + geração de imagem via ComfyUI no PC da IA (~20-60s)
-  memeCommand: (process.env.MEME_COMMAND || '!Meme').toLowerCase(),
+  memeCommand: settings.build('MEME_COMMAND'),
   // 🏷️ !Figurinha — foto/sticker (+ legenda opcional) vira sticker; só texto gera via IA + ComfyUI
-  figurinhaCommand: (process.env.FIGURINHA_COMMAND || '!Figurinha').toLowerCase(),
+  figurinhaCommand: settings.build('FIGURINHA_COMMAND'),
   // 🎵 !Musica — IA escreve a letra + ACE-Step 1.5 no ComfyUI gera o MP3 cantado
-  musicaCommand: (process.env.MUSICA_COMMAND || '!Musica').toLowerCase(),
+  musicaCommand: settings.build('MUSICA_COMMAND'),
   // 🎬 !Video — IA descreve a cena em inglês + Wan 2.2 14B no ComfyUI gera MP4
-  videoCommand: (process.env.VIDEO_COMMAND || '!Video').toLowerCase(),
+  videoCommand: settings.build('VIDEO_COMMAND'),
 
   // 🎵 Geração de música — ACE-Step 1.5 XL Turbo (padrão) | MiniMax Music 3 (qualidade) | ACE-Step 1.5 AIO (antigo)
   musica: {
@@ -173,26 +174,26 @@ module.exports = {
   },
 
   // "IA fofa" — comandos de IA com personalidade (consome cota)
-  traduzaCommand: (process.env.TRADUZA_COMMAND || '!Traduza').toLowerCase(),
-  melhoraCommand: (process.env.MELHORA_COMMAND || '!Melhora').toLowerCase(),
-  decisaoCommand: (process.env.DECISAO_COMMAND || '!Decisão').toLowerCase(),
-  piadaCommand: (process.env.PIADA_COMMAND || '!Piada').toLowerCase(),
-  horoscopoCommand: (process.env.HOROSCOPO_COMMAND || '!Horóscopo').toLowerCase(),
-  receitaCommand: (process.env.RECEITA_COMMAND || '!Receita').toLowerCase(),
-  drinkCommand: (process.env.DRINK_COMMAND || '!Drink').toLowerCase(),
+  traduzaCommand: settings.build('TRADUZA_COMMAND'),
+  melhoraCommand: settings.build('MELHORA_COMMAND'),
+  decisaoCommand: settings.build('DECISAO_COMMAND'),
+  piadaCommand: settings.build('PIADA_COMMAND'),
+  horoscopoCommand: settings.build('HOROSCOPO_COMMAND'),
+  receitaCommand: settings.build('RECEITA_COMMAND'),
+  drinkCommand: settings.build('DRINK_COMMAND'),
 
   // IDs (JIDs) de ADMIN — podem usar comandos restritos como !Grupos.
   // Vazio = apenas o PRÓPRIO NÚMERO do bot (client.info.wid) é admin.
   adminIds: settings.build('ADMIN_IDS'),
 
   // Quantas mensagens recentes o bot analisa para achar as de hoje
-  resumoMaxMessages: Math.max(20, parseInt(process.env.RESUMO_MAX_MESSAGES || '150', 10)),
+  resumoMaxMessages: settings.build('RESUMO_MAX_MESSAGES'),
 
   // Janela do histórico local (!Top10 e !QuemDisse): mensagens RECENTES buscadas
   // do cache do WhatsApp para filtrar as de hoje (só na 1ª leitura do grupo no dia ou após
   // reconectar; busca aos poucos e para ao chegar em ontem). 5000 = máx. por chamada.
   // Diferente do RESUMO_MAX_MESSAGES (limitado pelo contexto da IA local).
-  historiaMaxMessages: Math.max(100, parseInt(process.env.HISTORIA_MAX_MESSAGES || '5000', 10)),
+  historiaMaxMessages: settings.build('HISTORIA_MAX_MESSAGES'),
 
   // Responder também em conversas diretas (1:1) — útil para testar
   // padrão false: com true, qualquer pessoa que tenha o número do bot usa a IA e a GPU no privado
@@ -203,7 +204,7 @@ module.exports = {
   welcomeGoodbye: settings.build('WELCOME_GOODBYE'),
 
   // Log detalhado de TODAS as mensagens recebidas (útil para depurar)
-  verbose: bool(process.env.VERBOSE, false),
+  verbose: settings.build('VERBOSE'),
 
   // Navegador do WhatsApp Web. Vazio = Chrome for Testing que vem com o Puppeteer
   // (versão testada com a biblioteca; toca o MP4 do !Video). Só preencha para forçar
@@ -234,7 +235,7 @@ module.exports = {
     model: settings.build('AI_MODEL'),
     maxTokens: settings.build('AI_MAX_TOKENS'),
     temperature: settings.build('AI_TEMPERATURE'),
-    timeoutMs: Math.max(5000, parseInt(process.env.AI_TIMEOUT_MS || '180000', 10)),
+    timeoutMs: settings.build('AI_TIMEOUT_MS'),
     // Depois de imagem/vídeo/música, recarrega a IA de texto com a fila vazia,
     // para o próximo pedido não esperar o modelo subir do zero
     warmAfterMedia: settings.build('AI_WARMUP_AFTER_MEDIA'),
@@ -253,7 +254,21 @@ module.exports = {
   },
 
   // Chave PIX opcional, exibida quando a cota diária acaba (vazio = só a piada)
-  pixKey: (process.env.PIX_KEY || '').trim(),
+  pixKey: settings.build('PIX_KEY'),
+
+  // 🔔 Avisos quando a IA, o ComfyUI ou o WhatsApp caem (core/health.js; também pelo painel)
+  // whatsapp: off | bot (conversa do próprio número) | admins · mac: notificação no Mac
+  alerts: {
+    whatsapp: settings.build('ALERT_WHATSAPP'),
+    mac: settings.build('ALERT_MAC'),
+  },
+
+  // 🖼️ Galeria do painel: cópia da mídia gerada (memes, figurinhas, músicas e vídeos) por
+  // `days` dias; 0 = não guarda nada (o arquivo some assim que o pedido termina)
+  galeria: {
+    days: settings.build('GALERIA_DIAS'),
+    dir: path.join(__dirname, '..', 'data', 'galeria'),
+  },
 
   // API pública do MetaRadar (docs e termos: https://metaradar.gg/developers)
   // Termos: mostrar o crédito (a API devolve em `attribution`), cachear (máx. 1 fetch/hora),

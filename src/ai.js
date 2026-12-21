@@ -295,8 +295,9 @@ async function waitUntilUnloaded(maxMs = 20000) {
  * A PRÓXIMA pergunta recarrega o modelo sozinha (~10-30s). Falha de forma silenciosa (log) —
  * nunca derruba o fluxo da mídia.
  */
-async function unloadModel(nextTarget = 'ComfyUI') {
-  unloadedForMedia = true;
+async function unloadModel(nextTarget = 'ComfyUI', { reloadLater = true } = {}) {
+  // pelo painel (reloadLater: false): a GPU fica livre até o próximo pedido de IA
+  unloadedForMedia = reloadLater;
   const loaded = await getLoadedModels();
   if (Array.isArray(loaded) && loaded.length === 0) {
     console.log(`ℹ️  Swap [llama-swap → ${nextTarget}]: a IA de texto já estava fora da memória`);

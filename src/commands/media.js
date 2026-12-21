@@ -16,6 +16,7 @@ const { IMAGE_SHORTCUTS, MUSIC_SHORTCUTS, downloadCommandImage, extractModelPref
 const { refuseBlocked } = require('../core/permissions');
 const { enqueue } = require('../core/queue');
 const tasks = require('../core/tasks');
+const gallery = require('../core/gallery');
 const { consumeQuota, quotaStatusText, refuseNoQuota } = require('../core/quota');
 const prompts = require('../core/prompts');
 const { getMentionedIds, replyWithMention, resolveMentionNames, senderId, stripDevice, waRun } = require('../core/whatsapp');
@@ -231,6 +232,7 @@ async function handleMeme(msg, userName, chat, tema, sender, photoPath = null, i
     // v1.34.8: não existe chat.sendImage — mídia vai via sendMessage + MessageMedia
     const media = MessageMedia.fromFilePath(result.imagePath);
     await waRun('enviar o meme', () => chat.sendMessage(media));
+    await gallery.keep(result.imagePath, 'meme'); // cópia para a galeria do painel (se ligada)
   } catch (err) {
     console.error(`❌ Falha ao enviar a imagem do meme: ${err.message}`);
     await replyWithMention(
@@ -263,6 +265,7 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
           stickerAuthor: 'WhatsApp Bot',
         })
       );
+      await gallery.keep(stickerPath, 'figurinha');
     } catch (err) {
       console.error(`❌ Falha no !Figurinha (foto) para ${userName}: ${err.message}`);
       await replyWithMention(
@@ -320,6 +323,7 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
         stickerAuthor: 'WhatsApp Bot',
       })
     );
+    await gallery.keep(result.stickerPath, 'figurinha');
   } catch (err) {
     console.error(`❌ Falha ao enviar a figurinha: ${err.message}`);
     await replyWithMention(
@@ -502,6 +506,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
   try {
     const media = MessageMedia.fromFilePath(result.audioPath);
     await waRun('enviar a música', () => chat.sendMessage(media));
+    await gallery.keep(result.audioPath, 'musica', { title: result.song && result.song.title });
     await waRun('enviar a letra', () =>
       chat.sendMessage(`🎵 *${result.song.title}* _(${style})_\n\n${result.song.lyrics}`)
     );
@@ -745,6 +750,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
   // page.reload() não serve: o reload passa pelo próprio frame morto e falha igual.
   try {
     await waRun('enviar o vídeo', () => chat.sendMessage(media, { caption }));
+    await gallery.keep(result.videoPath, 'video');
     return;
   } catch (err) {
     console.error(`❌ Falha ao enviar o vídeo: ${err.message}`);
@@ -756,6 +762,7 @@ async function handleVideo(msg, userName, chat, { prompt, fastMode, width, heigh
     await waRun('enviar o vídeo como documento', () =>
       chat.sendMessage(media, { caption, sendMediaAsDocument: true })
     );
+    await gallery.keep(result.videoPath, 'video');
     return;
   } catch (docErr) {
     console.error(`❌ Falha também como documento: ${docErr.message}`);

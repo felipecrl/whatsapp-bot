@@ -4,6 +4,8 @@
 # Ctrl+C encerra de vez.
 cd "$(dirname "$0")/.." || exit 1
 trap 'echo "👋 Encerrado pelo usuário."; exit 0' INT TERM
+# avisa o bot que este laço religa ele: o botão "Reiniciar o bot" do painel só funciona assim
+export BOT_SUPERVISED=1
 while true; do
   if command -v caffeinate >/dev/null 2>&1; then
     caffeinate -is node index.js
