@@ -42,7 +42,7 @@ e o bot consulta a **IA local** (servidor Ubuntu com llama-swap) e responde no g
 | `!Traduza <texto>` | Todos | Traduz para o português (se já estiver em pt, traduz para o inglês) — IA local |
 | `!Melhora <texto>` | Todos | Reescreve o texto em modo profissional (estilo e-mail de trabalho) — IA local |
 | `!Decisão [opções]` | Todos | A IA decide por você com justificativa duvidosa (ex.: `!Decisão café ou chá`) — IA local (aceita também `!decisao` sem acento) |
-| `!Piada [tema]` | Todos | Uma piada fresquinha, com tema opcional — IA local |
+| `!Piada [tema]` | Todos | Uma piada fresquinha — IA local. Sem tema, o bot sorteia um assunto |
 | `!Horóscopo [signo]` | Todos | Horóscopo duvidoso do dia, com ou sem signo — IA local |
 | `!Receita [ingrediente]` | Todos | Receita rápida e fácil, com ingrediente opcional — IA local |
 | `!Drink [ingrediente]` | Todos | Drink fácil de fazer em casa, com ingrediente opcional — IA local |
