@@ -1,0 +1,160 @@
+/* ===== Agora: faixa de estado ===== */
+.hero { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; padding: 16px 20px; --tone: var(--ok-dot); }
+.hero[data-tone="run"] { --tone: var(--run); }
+.hero[data-tone="warn"] { --tone: var(--warn-dot); }
+.hero[data-tone="err"] { --tone: var(--err-dot); }
+.hero::before { content: ""; position: absolute; inset: 0; background: radial-gradient(420px 120px at 0% 50%, color-mix(in srgb, var(--tone) 12%, transparent), transparent 70%); pointer-events: none; }
+.hero-icon { position: relative; width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; flex: none; color: var(--tone); background: color-mix(in srgb, var(--tone) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 26%, transparent); }
+.hero-icon .ic { width: 20px; height: 20px; }
+.pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone) 60%, transparent); animation: ring 2.2s infinite; }
+@keyframes ring { 70% { box-shadow: 0 0 0 9px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.hero-main { position: relative; min-width: 0; flex: 1 1 220px; }
+.hero-title { font-size: 16px; font-weight: 600; line-height: 1.3; }
+.hero-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.hero-meta { position: relative; margin-left: auto; display: flex; gap: 0; }
+.hero-meta > div { padding: 0 18px; border-left: 1px solid var(--line); text-align: left; min-width: 0; }
+.hero-meta span { display: block; font-size: 11.5px; color: var(--muted); }
+.hero-meta b { display: block; max-width: 230px; font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--tone), transparent) no-repeat; background-size: 35% 100%; animation: sweep 1.6s ease-in-out infinite; }
+@keyframes sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+
+/* ===== Agora: números do dia ===== */
+.kpis { display: grid; gap: 12px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.kpi { padding: 14px 16px; }
+.kpi-label { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.sdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--faint); }
+.sdot.ok { background: var(--ok-dot); } .sdot.err { background: var(--err-dot); } .sdot.warn { background: var(--warn-dot); } .sdot.run { background: var(--run); }
+.kpi-value { font-size: 26px; font-weight: 600; letter-spacing: -.02em; margin-top: 6px; line-height: 1.15; }
+.kpi-sub { color: var(--muted); font-size: 12px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== Agora: GPU, memória e SSD ===== */
+/* a GPU em cima, na largura toda (.wide); a RAM e o SSD embaixo, lado a lado */
+.hw-card { container-type: inline-size; }
+.hw-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.hw { display: grid; grid-template-columns: 136px minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: "icon head" "icon body" "side side"; column-gap: 20px; align-items: center; min-width: 0; }
+.hw + .hw { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 18px; }
+#hw-ram:not(.wide) { padding-right: 24px; }
+#hw-ssd { border-left: 1px solid var(--line); padding-left: 24px; }
+.hw.wide { grid-column: 1 / -1; grid-template-columns: 196px minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto auto; grid-template-areas: "icon head side" "icon body side"; column-gap: 28px; }
+.hw-visual { grid-area: icon; text-align: center; }
+.hw-head { grid-area: head; min-width: 0; align-self: end; }
+.hw-body { grid-area: body; min-width: 0; align-self: start; }
+.hw-icon { display: block; width: 100%; height: auto; overflow: visible; }
+.hw-caption { margin-top: 8px; font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; height: 18px; }
+.hw-kicker { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; }
+.hw-kicker b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.hw-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0 12px; }
+.hw-value b { font-size: 32px; font-weight: 650; letter-spacing: -.03em; line-height: 1; }
+.hw-value .of { color: var(--muted); font-size: 13.5px; }
+.hw-value .pill { align-self: center; }
+
+.hw-icon .shell { fill: var(--card-2); }
+.hw-icon .outline { fill: none; stroke: var(--icon-line); stroke-width: 1.5; }
+.hw-icon .metal { fill: var(--card-2); stroke: var(--icon-line); stroke-width: 1.5; }
+.hw-icon .ink { fill: none; stroke: var(--icon-ink); stroke-width: 1.5; stroke-linecap: round; }
+.hw-icon .chip { fill: var(--chip); stroke: var(--icon-ink); stroke-width: 1.25; }
+.hw-icon .pins { stroke: var(--icon-line); stroke-width: 1.25; }
+.pin { fill: #c9a227; opacity: .55; }
+.hw-icon .liquid { transition: transform 1s cubic-bezier(.3, .7, .2, 1); }
+.hw-icon .wave { animation: drift 2.8s linear infinite; }
+.hw-icon .wave.back { opacity: .45; animation-duration: 4.2s; animation-direction: reverse; }
+@keyframes drift { to { transform: translateX(-40px); } }
+.hw-icon .low { transform-box: fill-box; transform-origin: 50% 100%; transition: transform 1s cubic-bezier(.3, .7, .2, 1); }
+.hw-icon .rotor { transform-box: fill-box; transform-origin: 50% 50%; }
+.hw-icon.busy .rotor { animation: turn 1.1s linear infinite; }
+.hw-icon .shine { fill: url(#hw-shine); pointer-events: none; }
+.st-ia { stop-color: var(--c-ia); } .st-ia2 { stop-color: color-mix(in srgb, var(--c-ia) 72%, #000); }
+.st-comfy { stop-color: var(--c-comfy); } .st-comfy2 { stop-color: color-mix(in srgb, var(--c-comfy) 72%, #000); }
+.st-other { stop-color: var(--c-other); } .st-other2 { stop-color: color-mix(in srgb, var(--c-other) 80%, #000); }
+.st-ram { stop-color: var(--c-ram); } .st-ram2 { stop-color: color-mix(in srgb, var(--c-ram) 70%, #000); }
+.st-ssd { stop-color: var(--c-ssd); } .st-ssd2 { stop-color: color-mix(in srgb, var(--c-ssd) 70%, #000); }
+.st-warn { stop-color: var(--c-warn); } .st-warn2 { stop-color: color-mix(in srgb, var(--c-warn) 72%, #000); }
+.st-crit { stop-color: var(--c-crit); } .st-crit2 { stop-color: color-mix(in srgb, var(--c-crit) 72%, #000); }
+
+/* o gráfico (e, no SSD, a velocidade): o da RAM cresce para terminar na mesma linha do SSD */
+.hw-side { grid-area: side; min-width: 0; align-self: stretch; display: flex; flex-direction: column; margin-top: 16px; }
+.hw-side .spark { flex: 1; display: flex; flex-direction: column; }
+.hw-side .spark svg { flex: 1 0 60px; }
+.hw-side > .spark:first-child { margin-top: 0; }
+.hw-side .spark-title { gap: 10px; white-space: nowrap; }
+.hw-side .spark-title > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.hw.wide .hw-side { margin-top: 0; }
+.hw.wide .spark svg { flex-basis: 96px; }
+.hw.wide .legend { column-gap: 12px; }
+.hw-io { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.hw-io dt { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hw-io dd { margin: 3px 0 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; }
+.hw-io small { font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+/* o trabalho da GPU: a energia leva o limite da placa junto e precisa de mais espaço */
+#gpu-io { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: 10px; margin-top: 16px; }
+.hw-icon .led { fill: var(--icon-line); }
+.hw-icon.busy .led { fill: var(--ok-dot); animation: led .9s steps(2, jump-none) infinite; }
+@keyframes led { from { opacity: 1; } to { opacity: .25; } }
+.segbar { display: flex; gap: 2px; height: 8px; }
+.segbar > span { height: 100%; border-radius: 4px; min-width: 0; transition: flex-grow .8s cubic-bezier(.3, .7, .2, 1); }
+.segbar > .free { background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.legend i.free { background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.legend b { color: var(--text); font-weight: 600; }
+
+.spark { position: relative; margin-top: 16px; }
+.spark-title { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+.spark-keys { display: flex; flex-wrap: wrap; justify-content: space-between; flex: 1; gap: 2px 14px; }
+.spark-keys > span { display: inline-flex; align-items: center; gap: 6px; }
+.spark-keys i { width: 12px; height: 2px; border-radius: 1px; flex: none; }
+.spark svg { display: block; width: 100%; height: 60px; overflow: visible; touch-action: pan-y; }
+.spark .grid-line { stroke: var(--line); stroke-width: 1; shape-rendering: crispEdges; }
+.spark .base-line { stroke: var(--line-2); stroke-width: 1; shape-rendering: crispEdges; }
+.spark .cross { stroke: var(--faint); stroke-width: 1; shape-rendering: crispEdges; }
+.spark-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin-top: 4px; }
+.tip { position: fixed; z-index: 50; pointer-events: none; background: var(--card); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 9px; font-size: 12px; line-height: 1.4; box-shadow: var(--pop); white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); }
+.tip b { font-weight: 650; }
+.tip .k { display: inline-block; width: 10px; height: 2px; border-radius: 1px; vertical-align: middle; margin-right: 6px; }
+.tip .t { color: var(--muted); }
+
+/* pela largura do card, não da tela: o menu lateral some nas telas menores e o card volta a crescer */
+@container (max-width: 540px) or ((min-width: 681px) and (max-width: 900px)) { /* sem espaço para os 4 números lado a lado */
+  #gpu-io { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+}
+@container (max-width: 680px) {
+  .hw-grid { grid-template-columns: minmax(0, 1fr); }
+  .hw, .hw.wide { grid-template-columns: 136px minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "icon head" "icon body" "side side"; column-gap: 20px; }
+  #hw-ram:not(.wide) { padding-right: 0; }
+  #hw-ssd { border-left: 0; padding-left: 0; }
+  .hw.wide .hw-side { margin-top: 16px; }
+  .hw.wide .spark svg { flex-basis: 60px; }
+}
+@container (max-width: 400px) {
+  .hw, .hw.wide { grid-template-columns: 116px minmax(0, 1fr); grid-template-areas: "icon head" "body body" "side side"; column-gap: 16px; }
+  .hw-body { margin-top: 12px; }
+  .hw-value b { font-size: 28px; }
+}
+
+/* ===== Agora: serviços, fila e hoje ===== */
+.svc-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; min-height: 26px; }
+.svc-model { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.queue-item { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 6px; margin: 0 -6px; border-top: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.queue-item:first-child { border-top: 0; }
+.queue-item:hover { background: var(--hover); }
+.queue-pos { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-weight: 650; font-size: 12.5px; background: var(--card-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.queue-pos.now { color: var(--run); background: color-mix(in srgb, var(--run) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--run) 28%, transparent); }
+.cmd { font-weight: 600; }
+.args { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hours { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; height: 84px; align-items: end; margin-top: 8px; border-bottom: 1px solid var(--line-2); }
+.hcol { height: 100%; display: flex; align-items: flex-end; justify-content: center; border-radius: 4px 4px 0 0; outline: none; }
+.hcol:hover, .hcol:focus-visible { background: var(--hover); }
+.hcol > span { display: block; width: 100%; max-width: 22px; border-radius: 4px 4px 0 0; background: var(--accent); transition: height .5s; }
+.hcol.now > span { background: var(--accent); }
+.hcol:not(.now) > span { background: color-mix(in srgb, var(--accent) 62%, var(--card)); }
+.hcol.future { opacity: .35; }
+.haxis { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin-top: 5px; }
+.section-label { font-size: 12px; color: var(--muted); font-weight: 500; display: flex; justify-content: space-between; }
+.barlist { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 9px 12px; align-items: center; font-size: 13px; margin-top: 10px; }
+.bl-name { font-weight: 500; }
+.bl-track { height: 8px; }
+.bl-track > span { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--accent); transition: width .5s; }
+.barlist b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip { background: var(--card-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; }

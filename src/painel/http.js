@@ -31,8 +31,10 @@ function send(res, status, body, type = 'application/json; charset=utf-8', extra
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
+    // só roda script que veio de um arquivo do painel: um texto com <script> no meio não executa.
+    // Estilo dentro da página pode: os gráficos e as cores dos avatares usam style="…".
     'Content-Security-Policy':
-      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
       "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
     ...extraHeaders,
   });

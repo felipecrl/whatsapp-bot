@@ -264,6 +264,8 @@ describe('a página do painel', { concurrency: true }, () => {
       // prova de que o teste enxerga uma injeção: põe uma de propósito
       await panel.page.evaluate((evil) => { document.body.insertAdjacentHTML('beforeend', evil); }, EVIL);
       check('o teste acusa quando há uma injeção', (await findEvil(panel.page)).injected >= 1);
+      await sleep(300); // o tempo de a imagem falhar e tentar rodar o código dela
+      check('e, mesmo assim, o navegador não roda o código', await panel.page.evaluate(() => window.__xss === undefined));
     });
   });
 });

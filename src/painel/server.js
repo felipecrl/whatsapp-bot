@@ -2,7 +2,7 @@
 /**
  * 🖥️ Painel do bot no navegador (http://localhost:3210 por padrão). Servidor HTTP do próprio Node,
  * sem dependências. Aqui fica quem pode entrar e o caminho até a rota; o que cada rota faz está em
- * routes/, um arquivo por assunto, e a página é pagina.html.
+ * routes/, um arquivo por assunto, e a página está em pagina/.
  *
  * Segurança:
  * - por padrão escuta só em 127.0.0.1: só o próprio Mac abre o painel;
@@ -13,18 +13,16 @@
  * - a chave da IA, as dos conectores e a senha do painel nunca saem por aqui (a de um conector
  *   entra pelo painel, mas depois só dá para trocar ou apagar).
  */
-const fs = require('fs');
 const http = require('http');
 const os = require('os');
-const path = require('path');
 
 const config = require('../config');
 const hardware = require('./hardware');
 const { Refusal, isLoopback, parseUrl, readJson, send } = require('./http');
 const login = require('./login');
 const { whatsapp } = require('./names');
+const { pageFile } = require('./page');
 
-const PAGE_FILE = path.join(__dirname, 'pagina.html');
 const SUBJECTS = ['agora', 'avisos', 'conectores', 'config', 'controle', 'galeria', 'jogos', 'modelos', 'prompts'];
 
 /**
@@ -58,10 +56,11 @@ async function handle(req, res) {
   if (!url) return send(res, 400, { error: 'endereço inválido' });
   const { pathname } = url;
 
-  if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-    return send(res, 200, fs.readFileSync(PAGE_FILE, 'utf8'), 'text/html; charset=utf-8');
+  if (!pathname.startsWith('/api/')) {
+    // a página não tem nada do bot: ela abre sem senha e só depois pede os dados à API
+    const file = req.method === 'GET' ? pageFile(pathname) : null;
+    return file ? send(res, 200, file.text, file.type) : sendAny(res, 404, 'Não encontrado');
   }
-  if (!pathname.startsWith('/api/')) return sendAny(res, 404, 'Não encontrado');
 
   const name = `${req.method} ${pathname}`;
   const open = Object.hasOwn(login.routes, name);

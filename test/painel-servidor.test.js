@@ -37,6 +37,10 @@ suite('ataques ao painel', async ({ check }) => {
     for (const path of ['/.env', '/data/conectores.json', '/../data/conectores.json', '/..%2f..%2f.env', '/painel/..%2f..%2f..%2f.env', '/src/config.js', '/package.json']) {
       check(`arquivo do projeto: ${path}`, (await status(path)) === 404);
     }
+    for (const path of ['/server.js', '/page.js', '/js/../../server.js', '/js/..%2f..%2fserver.js', '/js/abas/..%2f..%2f..%2fserver.js', '/css/%2e%2e%2f%2e%2e%2fserver.js',
+      '/js/abas', '/js/abas/', '/css/cores.css%00.js', '/js/nada.js', '/pagina/index.html', '/js/principal.js.map']) {
+      check(`fora dos arquivos da página: ${path}`, (await status(path)) === 404);
+    }
     for (const id of ['../../.env', '..%2f..%2f.env', '/etc/passwd', '%00']) {
       check(`galeria com caminho no lugar do ID: ${id}`, (await status(`/api/galeria/arquivo?id=${id}`)) === 404);
     }
@@ -58,6 +62,7 @@ suite('ataques ao painel', async ({ check }) => {
 
     const { headers } = await request(bot, '/');
     const csp = headers['content-security-policy'] || '';
+    check('a página não aceita script escrito dentro dela', /script-src 'self'(;|$)/.test(csp), csp);
     check('a página não abre dentro de outro site', /frame-ancestors 'none'/.test(csp) && headers['x-frame-options'] === 'DENY', headers);
     check('nenhum erro interno no terminal', !/erro interno|⚠️ {2}Painel:/.test(bot.logs), bot.logs.split('\n').filter((l) => /Painel:/.test(l)));
   });
@@ -68,6 +73,10 @@ suite('painel com senha', async ({ check }) => {
   await withBot({ env: { PAINEL_SENHA: senha } }, async (bot) => {
     const login = (password) => request(bot, '/api/login', { method: 'POST', headers: JSON_POST, body: JSON.stringify({ password }) });
     check('a página abre, para mostrar o login', (await request(bot, '/')).status === 200);
+    for (const [path, type] of [['/js/principal.js', 'text/javascript'], ['/js/abas/agora.js', 'text/javascript'], ['/css/cores.css', 'text/css']]) {
+      const file = await request(bot, path);
+      check(`o arquivo da página também: ${path}`, file.status === 200 && String(file.headers['content-type']).startsWith(type), file.status);
+    }
     const sessao = JSON.parse((await request(bot, '/api/sessao')).body);
     check('a sessão diz que falta a senha', sessao.passwordRequired === true && sessao.loggedIn === false, sessao);
     for (const path of ['/api/estado', '/api/logs', '/api/config', '/api/galeria/arquivo?id=1']) {

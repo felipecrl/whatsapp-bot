@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel do bot</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2316a34a'/%3E%3Crect x='7' y='11' width='18' height='13' rx='4' fill='none' stroke='white' stroke-width='2.2'/%3E%3Ccircle cx='12.5' cy='17.5' r='1.7' fill='white'/%3E%3Ccircle cx='19.5' cy='17.5' r='1.7' fill='white'/%3E%3Cpath d='M16 6.5v4.5' stroke='white' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<script src="js/tema-inicial.js"></script>
+<!-- a ordem importa: uma folha pode ajustar o que veio das anteriores -->
+<link rel="stylesheet" href="css/cores.css">
+<link rel="stylesheet" href="css/estrutura.css">
+<link rel="stylesheet" href="css/pecas.css">
+<link rel="stylesheet" href="css/agora.css">
+<link rel="stylesheet" href="css/controles.css">
+<link rel="stylesheet" href="css/historico.css">
+<link rel="stylesheet" href="css/logs.css">
+<link rel="stylesheet" href="css/grupos.css">
+<link rel="stylesheet" href="css/conectores.css">
+<link rel="stylesheet" href="css/cotas.css">
+<link rel="stylesheet" href="css/prompts.css">
+<link rel="stylesheet" href="css/pedidos.css">
+<link rel="stylesheet" href="css/estado.css">
+<link rel="stylesheet" href="css/estatisticas.css">
+<link rel="stylesheet" href="css/galeria.css">
+<link rel="stylesheet" href="css/comandos.css">
+<link rel="stylesheet" href="css/modelos.css">
+<link rel="stylesheet" href="css/jogos.css">
+<link rel="stylesheet" href="css/telas-menores.css">
+</head>
+<body>
+<!-- ícones (traço de 1,75, 24×24) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4.5" y="8" width="15" height="11" rx="3.5"/><path d="M12 4.5V8"/><circle cx="9.3" cy="13.4" r=".9" fill="currentColor"/><circle cx="14.7" cy="13.4" r=".9" fill="currentColor"/><path d="M2.5 12.5v2.5M21.5 12.5v2.5"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h3.5l2.5-7 4 14 2.5-7H21"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.8 12a8.2 8.2 0 1 0 2.4-5.8"/><path d="M3.5 4.5V9h4.5"/><path d="M12 8v4.4l3 1.8"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5M13 15h4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c.9-3.4 3.4-5 6.5-5s5.6 1.6 6.5 5"/><path d="M15.5 5.2a3.4 3.4 0 0 1 0 6.6M17.6 14.8c1.9.6 3.2 2.2 3.9 4.7"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.3 18a8.5 8.5 0 1 1 15.4 0"/><path d="m12 14 3.8-5"/><circle cx="12" cy="14.3" r="1.3"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+  <symbol id="i-prompt" viewBox="0 0 24 24"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v9a1.5 1.5 0 0 1-1.5 1.5h-8L6.5 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M7.5 9h9M7.5 12.2h5.5"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5A1.5 1.5 0 0 1 19 6v12a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M10 8l-4 4 4 4M6 12h9.5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+  <symbol id="i-whatsapp" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/></symbol>
+  <symbol id="i-telegram" viewBox="4.2 4.6 15.2 15.2"><path d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.5 11.6a8.4 8.4 0 0 1-12.3 7.5L3.5 20.5l1.4-4.4a8.4 8.4 0 1 1 15.6-4.5z"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6-4.6-1.7 4.6-1.7z"/><path d="M18 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.7"/><path d="m4 17.5 5-5 4 4 2.5-2.5 5 4.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r=".9"/><circle cx="4.8" cy="12" r=".9"/><circle cx="4.8" cy="17.5" r=".9"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8.5 16v-3.5M12.5 16V8M16.5 16v-6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4.2 3 19.5h18z"/><path d="M12 10v4.2M12 17.1v.1"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M7 7v10M11 10.5h3v3h-3zM17 10.5h.01M17 13.5h.01"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="9" rx="1.5"/><path d="M7 10v3M11 10v3M15 10v3M5 16v3M19 16v3M9 16v2M13 16v2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2a1.5 1.5 0 0 0 1.5 1.3h6.2a1.5 1.5 0 0 0 1.5-1.3L17.5 7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 3 7.6 7 9 4-1.4 7-4.7 7-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9.5 3.5h5M10.5 3.5v5.2L5 18.2a1.5 1.5 0 0 0 1.3 2.3h11.4a1.5 1.5 0 0 0 1.3-2.3L13.5 8.7V3.5"/><path d="M7.5 14.5h9"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3.5V8M15 3.5V8"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v3.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 3.9-5.8 7.5-5.8s6.5 2 7.5 5.8"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.8a2.1 2.1 0 0 0 4 0"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3.5 17 9 11.5l3.5 3.5 8-8"/><path d="M15 7h5.5v5.5"/></symbol>
+  <symbol id="i-gallery" viewBox="0 0 24 24"><rect x="7" y="3.5" width="13.5" height="13.5" rx="2.5"/><path d="M3.5 7.5v10a3 3 0 0 0 3 3h10"/><circle cx="12" cy="8.6" r="1.4"/><path d="m7.5 15 3.5-3.5 2.5 2.5 2-2 4.5 4"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="8.7" cy="8.7" r="1.1" fill="currentColor"/><circle cx="15.3" cy="8.7" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="8.7" cy="15.3" r="1.1" fill="currentColor"/><circle cx="15.3" cy="15.3" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-cmd" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9 8.5v4.7M9 16v.1M12.8 15.8h4"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M7.2 6.4a7.5 7.5 0 1 0 9.6 0"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.2"/></symbol>
+  <symbol id="i-eject" viewBox="0 0 24 24"><path d="M12 5.5 5 13.5h14z"/><path d="M5 18.5h14"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-brand">
+      <div class="logo"><svg class="ic"><use href="#i-bot"/></svg></div>
+      <div><div class="sb-title">Bot do WhatsApp</div><div class="sb-sub">Painel</div></div>
+    </div>
+    <div class="sb-status" id="sb-status" hidden></div>
+    <nav class="sb-nav" id="tabs">
+      <div class="sb-label">Monitoramento</div>
+      <a href="#agora" data-tab="agora"><svg class="ic"><use href="#i-activity"/></svg>Agora<span class="nav-count" id="nav-agora" title="pedidos na fila da GPU" hidden></span></a>
+      <a href="#historico" data-tab="historico"><svg class="ic"><use href="#i-history"/></svg>Histórico</a>
+      <a href="#estatisticas" data-tab="estatisticas"><svg class="ic"><use href="#i-trend"/></svg>Estatísticas</a>
+      <a href="#galeria" data-tab="galeria"><svg class="ic"><use href="#i-gallery"/></svg>Galeria</a>
+      <a href="#logs" data-tab="logs"><svg class="ic"><use href="#i-terminal"/></svg>Logs</a>
+      <div class="sb-label">Configuração</div>
+      <a href="#grupos" data-tab="grupos"><svg class="ic"><use href="#i-users"/></svg>Grupos</a>
+      <a href="#comandos" data-tab="comandos"><svg class="ic"><use href="#i-cmd"/></svg>Comandos</a>
+      <a href="#cotas" data-tab="cotas"><svg class="ic"><use href="#i-gauge"/></svg>Cotas e admins</a>
+      <a href="#jogos" data-tab="jogos"><svg class="ic"><use href="#i-dice"/></svg>Jogos<span class="nav-count" id="nav-jogos" title="jogos rolando agora" hidden></span></a>
+      <a href="#modelos" data-tab="modelos"><svg class="ic"><use href="#i-cpu"/></svg>Modelos</a>
+      <a href="#prompts" data-tab="prompts"><svg class="ic"><use href="#i-prompt"/></svg>Prompts</a>
+      <a href="#conectores" data-tab="conectores"><svg class="ic"><use href="#i-plug"/></svg>Conectores</a>
+      <a href="#avisos" data-tab="avisos"><svg class="ic"><use href="#i-bell"/></svg>Avisos<span class="nav-count err" id="nav-avisos" title="avisos em aberto" hidden></span></a>
+    </nav>
+    <div class="sb-foot">
+      <div class="sb-row">
+        <div class="theme" role="group" aria-label="Tema">
+          <button data-theme-set="system" title="Tema do sistema" aria-label="Tema do sistema"><svg class="ic"><use href="#i-monitor"/></svg></button>
+          <button data-theme-set="light" title="Claro" aria-label="Tema claro"><svg class="ic"><use href="#i-sun"/></svg></button>
+          <button data-theme-set="dark" title="Escuro" aria-label="Tema escuro"><svg class="ic"><use href="#i-moon"/></svg></button>
+        </div>
+        <button id="logout" class="link small" hidden><svg class="ic" style="vertical-align:-3px"><use href="#i-logout"/></svg> sair</button>
+      </div>
+      <div class="sb-meta" id="sb-meta"></div>
+    </div>
+  </aside>
+  <div class="sb-scrim" id="sb-scrim"></div>
+
+  <div class="content">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menu-btn" aria-label="Abrir o menu"><svg class="ic"><use href="#i-menu"/></svg></button>
+      <div class="crumbs"><span class="muted">Painel</span><span class="sep">/</span><b id="crumb">Agora</b></div>
+      <div class="top-right"><span class="live" id="live"><i></i><span>conectando…</span></span></div>
+    </header>
+
+<main>
+  <div class="page-head"><h1 id="page-title">Agora</h1><p id="page-desc"></p></div>
+  <div id="alert-banner" hidden></div>
+
+  <!-- ===== Login (só com PAINEL_SENHA) ===== -->
+  <section id="view-login" hidden>
+    <form class="card login" id="login-form">
+      <h2>Entrar</h2>
+      <p class="muted" style="margin-top:0">Este painel pede a senha definida em <span class="mono">PAINEL_SENHA</span> no .env do bot.</p>
+      <input type="password" id="login-pass" placeholder="Senha" autocomplete="current-password">
+      <p id="login-err" class="small" style="color:var(--err); margin: 0 0 8px"></p>
+      <button class="primary" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <!-- ===== Agora ===== -->
+  <section id="view-agora" class="stack" hidden>
+    <div class="card qr-card" id="qr-card" hidden></div>
+    <div class="card hero" id="hero"><div class="hero-icon"><span class="spin"></span></div><div class="hero-main"><div class="hero-title">Carregando…</div></div></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="card hw-card">
+      <h2><svg class="ic"><use href="#i-cpu"/></svg><span id="hw-title">GPU e memória do servidor</span> <span class="right" id="hw-host"></span></h2>
+      <div id="hw-offline" hidden></div>
+      <div class="hw-grid" id="hw-grid"></div>
+    </div>
+    <div class="grid3">
+      <div class="card svc"><h2><svg class="ic"><use href="#i-chat"/></svg>Conexões e bot</h2><div id="card-wa"></div></div>
+      <div class="card svc"><h2><svg class="ic"><use href="#i-sparkles"/></svg>IA de texto <span class="right" id="ia-host"></span></h2><div id="card-ia"></div></div>
+      <div class="card svc"><h2><svg class="ic"><use href="#i-image"/></svg>ComfyUI <span class="right" id="comfy-host"></span></h2><div id="card-comfy"></div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2><svg class="ic"><use href="#i-list"/></svg>Fila da GPU <span class="right">um pedido de IA por vez</span></h2><div id="queue"></div></div>
+      <div class="card"><h2><svg class="ic"><use href="#i-chart"/></svg>Hoje</h2><div id="today"></div></div>
+    </div>
+    <div class="card flush"><div class="card-head"><h2><svg class="ic"><use href="#i-clock"/></svg>Últimos pedidos</h2><span class="right"><a href="#historico">ver o histórico</a></span></div><div class="table-wrap" id="recent"></div></div>
+  </section>
+
+  <!-- ===== Histórico ===== -->
+  <section id="view-historico" class="stack" hidden>
+    <div class="kpis" id="h-kpis"></div>
+    <div class="card flush">
+      <div class="card-head">
+        <div class="seg" id="h-state" role="group" aria-label="Situação"></div>
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="h-search" placeholder="Buscar comando, pessoa ou grupo" aria-label="Buscar no histórico"></label>
+        <label class="switch-label"><span class="switch sm"><input type="checkbox" id="h-system"><span></span></span>tarefas internas</label>
+      </div>
+      <div class="table-wrap" id="history"></div>
+      <div class="card-foot">
+        <span id="h-foot"></span>
+        <span class="legend"><span><i style="background:var(--c-other)"></i>fila da GPU</span><span><i style="background:var(--c-vram)"></i>na GPU</span><span><i class="free"></i>resto do pedido</span></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Logs ===== -->
+  <section id="view-logs" hidden>
+    <div class="card flush">
+      <div class="card-head">
+        <div class="seg" id="l-level" role="group" aria-label="Nível"></div>
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="l-search" placeholder="Filtrar texto" aria-label="Filtrar os logs"></label>
+        <label class="switch-label"><span class="switch sm"><input type="checkbox" id="l-follow" checked><span></span></span>seguir o fim</label>
+        <label class="switch-label" data-tip="Mostra cada mensagem que chega e por que o bot ignorou. Ajuda a investigar, mas enche o log."><span class="switch sm"><input type="checkbox" id="l-verbose"><span></span></span>detalhado</label>
+        <button id="l-pause"><svg class="ic"><use href="#i-pause"/></svg><span>Pausar</span></button>
+      </div>
+      <div class="volume">
+        <div class="spark-title"><span>Linhas por minuto, últimos 30 min</span><span class="legend"><span><i style="background:var(--c-other)"></i>normais</span><span><i style="background:var(--warn-dot)"></i>avisos</span><span><i style="background:var(--err-dot)"></i>erros</span></span></div>
+        <div class="vol-bars" id="l-volume" role="img"></div>
+        <div class="spark-axis"><span>há 30 min</span><span>há 15 min</span><span>agora</span></div>
+      </div>
+      <div class="logs" id="logs" role="log"></div>
+      <div class="card-foot"><span class="live" id="l-live"><i></i><span>ao vivo</span></span><span id="l-foot"></span></div>
+    </div>
+  </section>
+
+  <!-- ===== Grupos ===== -->
+  <section id="view-grupos" class="stack" hidden>
+    <div id="cfg-error"></div>
+    <div class="kpis k4" id="g-kpis"></div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-globe"/></svg>Onde o bot responde</h2>
+      <div class="choices two" role="radiogroup" aria-label="Onde o bot responde">
+        <label class="choice"><input type="radio" name="g-mode" value="all"><span class="radio"></span><span class="choice-main"><span class="choice-title">Em todos os grupos</span><span class="choice-sub">Qualquer grupo em que o bot estiver, inclusive os novos.</span></span></label>
+        <label class="choice"><input type="radio" name="g-mode" value="some"><span class="radio"></span><span class="choice-main"><span class="choice-title">Só nos grupos marcados</span><span class="choice-sub">Você liga cada grupo na lista abaixo.</span></span></label>
+      </div>
+      <div class="source muted" id="src-ALLOWED_GROUPS"></div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="opt-direct" aria-label="Conversas diretas"><span></span></label>
+        <div class="text"><b>Conversas diretas (privado)</b><div class="muted small">Desligado, quem manda mensagem no privado do bot é ignorado.</div><div class="source muted" id="src-ALLOW_DIRECT"></div></div>
+      </div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="opt-welcome" aria-label="Boas-vindas e tchau"><span></span></label>
+        <div class="text"><b>Boas-vindas e tchau</b><div class="muted small">Mensagem automática quando alguém entra ou sai de um grupo.</div><div class="source muted" id="src-WELCOME_GOODBYE"></div></div>
+      </div>
+    </div>
+    <div class="card flush">
+      <div class="card-head">
+        <h2><svg class="ic"><use href="#i-users"/></svg>Grupos do bot</h2>
+        <div class="right">
+          <div class="seg" id="g-app" role="group" aria-label="Filtrar por aplicativo" hidden></div>
+          <label class="search" style="width:220px"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="g-search" placeholder="Buscar grupo" aria-label="Buscar grupo"></label>
+          <button class="ghost small" id="g-refresh"><svg class="ic"><use href="#i-refresh"/></svg>Atualizar</button>
+        </div>
+      </div>
+      <div id="groups"></div>
+      <div class="card-foot"><span class="source" id="src-GROUP_COMMANDS"></span></div>
+    </div>
+    <div class="savebar" id="savebar-grupos" hidden>
+      <span class="muted" id="savebar-grupos-text"></span>
+      <button id="g-discard">Descartar</button>
+      <button class="primary" id="g-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Cotas e admins ===== -->
+  <section id="view-cotas" class="stack" hidden>
+    <div id="cfg-error2"></div>
+    <div class="kpis k4" id="c-kpis"></div>
+    <div class="grid">
+      <div class="card">
+        <h2><svg class="ic"><use href="#i-gauge"/></svg>Cota diária</h2>
+        <div class="option">
+          <div class="text">
+            <b>Pedidos de IA por pessoa</b>
+            <div class="muted small">Zera à meia-noite (horário de Brasília). Admins não têm limite.</div>
+            <div class="source muted" id="src-MAX_PER_DAY"></div>
+          </div>
+          <span class="num-unit"><input type="number" id="opt-max" min="1" max="10000" aria-label="Pedidos por pessoa por dia"><span>por dia</span></span>
+        </div>
+        <div class="option">
+          <div class="text">
+            <b>Pedidos na fila ao mesmo tempo</b>
+            <div class="muted small">Impede que alguém enfileire vários vídeos e trave a GPU do grupo.</div>
+            <div class="source muted" id="src-MAX_PENDING_PER_PERSON"></div>
+          </div>
+          <span class="num-unit"><input type="number" id="opt-pending" min="1" max="20" aria-label="Pedidos na fila por pessoa"><span>por pessoa</span></span>
+        </div>
+        <div class="setting">
+          <div class="setting-head"><b>Chave PIX quando a cota acaba</b></div>
+          <div class="muted small">Vai no fim da mensagem de cota esgotada. Vazio = só a piada.</div>
+          <input type="text" id="opt-pix" maxlength="140" placeholder="E-mail, celular, CPF/CNPJ ou chave aleatória" aria-label="Chave PIX" style="width:100%; margin-top:10px">
+          <div class="source muted" id="src-PIX_KEY"></div>
+          <div class="chat"><span class="avatar bot"><svg class="ic"><use href="#i-bot"/></svg></span><div class="bubble small" id="pix-preview"></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2><svg class="ic"><use href="#i-shield"/></svg>Admins</h2>
+        <p class="muted small lead">Admins não têm cota e podem usar comandos restritos, como o !Grupos.</p>
+        <div id="owner"></div>
+        <div id="admins"></div>
+        <div class="add-row">
+          <label class="search"><svg class="ic"><use href="#i-user"/></svg><input type="text" id="admin-new" placeholder="5511999999999 ou 123456789@tg" aria-label="Número ou ID do Telegram do novo admin"></label>
+          <button id="admin-add"><svg class="ic"><use href="#i-plus"/></svg>Adicionar</button>
+        </div>
+        <div class="source muted" id="src-ADMIN_IDS" style="margin-top:8px"></div>
+      </div>
+    </div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-chart"/></svg>Uso de hoje</h2><span class="right">zera à meia-noite</span></div>
+      <div class="table-wrap" id="usage"></div>
+    </div>
+    <div class="savebar" id="savebar-cotas" hidden>
+      <span class="muted" id="savebar-cotas-text"></span>
+      <button id="c-discard">Descartar</button>
+      <button class="primary" id="c-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Modelos ===== -->
+  <section id="view-modelos" class="stack" hidden>
+    <div id="mod-error"></div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-cpu"/></svg>Modelo e ajustes de cada tarefa</h2></div>
+      <div id="mod-list"></div>
+      <div class="card-foot"><span class="source" id="mod-hosts"></span></div>
+    </div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-sparkles"/></svg>Ajustes da IA de texto</h2>
+      <div class="option">
+        <div class="text">
+          <b>Temperatura</b>
+          <div class="muted small">Mais alta, respostas mais soltas e variadas; mais baixa, mais previsíveis.</div>
+          <div class="source muted" id="src-AI_TEMPERATURE"></div>
+        </div>
+        <div class="range">
+          <div><input type="range" id="rng-AI_TEMPERATURE" min="0" max="2" step="0.05" aria-label="Temperatura"><div class="range-ends"><span>previsível</span><span>solta</span></div></div>
+          <input type="number" id="opt-AI_TEMPERATURE" min="0" max="2" step="0.05" style="width:78px" aria-label="Temperatura, de 0 a 2">
+        </div>
+      </div>
+      <div class="option" id="row-AI_REASONING">
+        <label class="switch"><input type="checkbox" id="opt-AI_REASONING" aria-label="Raciocinar antes de responder"><span></span></label>
+        <div class="text">
+          <b>Raciocinar antes de responder</b>
+          <div class="muted small">Ligado, a IA pensa antes e acerta mais nas perguntas difíceis. Desligado, responde mais rápido. A letra do !Musica e a cena do !Video sempre usam o raciocínio.</div>
+          <div class="source muted" id="src-AI_REASONING"></div>
+        </div>
+      </div>
+      <div class="option">
+        <div class="text">
+          <b>Teto de tokens por resposta</b>
+          <div class="muted small">Tamanho máximo de cada resposta, contando o raciocínio do modelo. A !Musica e o !Video usam teto próprio.</div>
+          <div class="source muted" id="src-AI_MAX_TOKENS"></div>
+        </div>
+        <span class="num-unit"><input type="number" id="opt-AI_MAX_TOKENS" min="64" max="32768" step="64" aria-label="Teto de tokens"><span>tokens</span></span>
+      </div>
+      <div class="option">
+        <div class="text">
+          <b>Tempo máximo esperando a IA</b>
+          <div class="muted small">Se a IA de texto não terminar nesse tempo (contando o carregamento do modelo), o comando desiste e avisa o grupo.</div>
+          <div class="source muted" id="src-AI_TIMEOUT_MS"></div>
+        </div>
+        <span class="num-unit"><input type="number" id="opt-AI_TIMEOUT_MS" min="5" max="900" step="5" aria-label="Tempo máximo esperando a IA"><span>segundos</span></span>
+      </div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="opt-AI_WARMUP_AFTER_MEDIA" aria-label="Recarregar depois de mídia"><span></span></label>
+        <div class="text">
+          <b>Recarregar depois de imagem, vídeo ou música</b>
+          <div class="muted small">O bot tira a IA de texto da GPU para gerar mídia. Ligado, ele a recarrega assim que a fila esvazia, e o próximo pedido não espera o modelo subir.</div>
+          <div class="source muted" id="src-AI_WARMUP_AFTER_MEDIA"></div>
+        </div>
+      </div>
+    </div>
+    <div class="savebar" id="savebar-modelos" hidden>
+      <span class="muted" id="savebar-modelos-text"></span>
+      <button id="m-discard">Descartar</button>
+      <button class="primary" id="m-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Prompts ===== -->
+  <section id="view-prompts" hidden>
+    <div id="pr-error"></div>
+    <div class="prompts-layout">
+      <nav class="card pr-list" id="pr-list" aria-label="Prompts"></nav>
+      <div class="stack" id="pr-editor"><div class="card empty">Carregando…</div></div>
+    </div>
+  </section>
+
+  <!-- ===== Estatísticas ===== -->
+  <section id="view-conectores" class="stack" hidden>
+    <div id="cn-error"></div>
+    <div class="card flush" id="cn-card" hidden>
+      <div class="card-head"><h2>Serviços</h2><div class="right"><label class="search" id="cn-search" hidden><svg class="ic"><use href="#i-search"/></svg><input type="search" id="cn-q" placeholder="Buscar" aria-label="Buscar serviço"></label><button type="button" class="primary" id="cn-add">Adicionar serviço</button></div></div>
+      <div id="cn-list"></div>
+    </div>
+  </section>
+
+  <section id="view-estatisticas" class="stack" hidden>
+    <div id="s-error"></div>
+    <div class="range-bar"><div class="seg" id="s-range" role="group" aria-label="Período"></div><span class="muted small" id="s-since"></span></div>
+    <div class="kpis" id="s-kpis"></div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-trend"/></svg>Pedidos por dia <span class="right" id="s-peak"></span></h2>
+      <div class="days" id="s-days" role="img"></div>
+      <div class="daxis" id="s-axis"></div>
+      <div class="legend"><span><i style="background:var(--ok-dot)"></i>concluídos</span><span><i style="background:var(--err-dot)"></i>falharam</span><span><i style="background:var(--warn-dot)"></i>recusados</span></div>
+    </div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-cmd"/></svg>Por comando</h2><span class="right" id="s-wait"></span></div>
+      <div class="table-wrap" id="s-cmds"></div>
+    </div>
+    <div class="grid3">
+      <div class="card"><h2><svg class="ic"><use href="#i-clock"/></svg>Horários de pico <span class="right" id="s-hpeak"></span></h2><div id="s-hours"></div></div>
+      <div class="card"><h2><svg class="ic"><use href="#i-user"/></svg>Quem mais usa</h2><div id="s-users"></div></div>
+      <div class="card"><h2><svg class="ic"><use href="#i-users"/></svg>Grupos mais ativos</h2><div id="s-chats"></div></div>
+    </div>
+  </section>
+
+  <!-- ===== Galeria ===== -->
+  <section id="view-galeria" class="stack" hidden>
+    <div id="gal-error"></div>
+    <div id="gal-off"></div>
+    <div class="card flush">
+      <div class="card-head">
+        <div class="seg" id="g-kind" role="group" aria-label="Tipo"></div>
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="gal-search" placeholder="Buscar pessoa, grupo ou tema" aria-label="Buscar na galeria"></label>
+      </div>
+      <div class="gallery" id="gallery"></div>
+      <div class="card-foot"><span id="g-foot"></span><button class="ghost small danger" id="g-clear" style="margin-left:auto"><svg class="ic"><use href="#i-trash"/></svg>Apagar tudo</button></div>
+    </div>
+    <div class="card">
+      <div class="option">
+        <div class="text">
+          <b>Guardar as mídias por</b>
+          <div class="muted small">Cópias do que o bot mandou, só neste computador (pasta data/galeria), até 400 itens ou 3 GB. 0 desliga a galeria e apaga o que está guardado.</div>
+          <div class="source muted" id="src-GALERIA_DIAS"></div>
+        </div>
+        <span class="num-unit"><input type="number" id="opt-GALERIA_DIAS" min="0" max="90" aria-label="Dias que a galeria guarda"><span>dias</span></span>
+        <button class="primary" id="g-keep-save" hidden>Salvar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Comandos ===== -->
+  <section id="view-comandos" class="stack" hidden>
+    <div id="cfg-error3"></div>
+    <div class="card flush">
+      <div class="card-head">
+        <h2><svg class="ic"><use href="#i-cmd"/></svg>Comandos do bot</h2>
+        <div class="right">
+          <label class="search" style="width:260px"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="k-search" placeholder="Buscar comando ou opção" aria-label="Buscar comando ou opção"></label>
+          <button class="ghost small" id="k-fold"></button>
+        </div>
+      </div>
+      <div id="cmds"></div>
+    </div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-chat"/></svg>Leitura das conversas</h2>
+      <div class="option">
+        <div class="text">
+          <b>Mensagens que o !Resumo lê</b>
+          <div class="muted small">As últimas mensagens de hoje que vão para a IA. Mais mensagens deixam o resumo mais completo e mais lento; o limite é o contexto do modelo.</div>
+          <div class="source muted" id="src-RESUMO_MAX_MESSAGES"></div>
+        </div>
+        <span class="num-unit"><input type="number" id="opt-RESUMO_MAX_MESSAGES" min="20" max="1000" step="10" aria-label="Mensagens que o resumo lê"><span>mensagens</span></span>
+      </div>
+      <div class="option">
+        <div class="text">
+          <b>Mensagens buscadas no WhatsApp para o histórico do dia</b>
+          <div class="muted small">Na primeira leitura do grupo no dia, o bot completa o histórico com o WhatsApp. Usado pelo !Top10, !QuemDisse, !Zoa, !Duelo e !Impostor. Máximo de 5000.</div>
+          <div class="source muted" id="src-HISTORIA_MAX_MESSAGES"></div>
+        </div>
+        <span class="num-unit"><input type="number" id="opt-HISTORIA_MAX_MESSAGES" min="100" max="5000" step="100" aria-label="Mensagens buscadas para o histórico"><span>mensagens</span></span>
+      </div>
+    </div>
+    <div class="savebar" id="savebar-comandos" hidden>
+      <span class="muted" id="savebar-comandos-text"></span>
+      <button id="k-discard">Descartar</button>
+      <button class="primary" id="k-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Jogos ===== -->
+  <section id="view-jogos" class="stack" hidden>
+    <div id="j-error"></div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-dice"/></svg>Jogos rolando agora</h2><span class="right" id="j-count"></span></div>
+      <div id="games"></div>
+    </div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-clock"/></svg>Quanto tempo cada jogo dura</h2>
+      <p class="muted small lead">Vale para os próximos jogos. Com conversas diretas ligadas, o quiz e a votação também funcionam no privado; o desafio e o impostor só em grupo.</p>
+      <div class="option">
+        <div class="text"><b><span class="mono" id="jn-seg10">!10seg</span> · desafio</b><div class="muted small">Tempo para alguém responder. Quem responder primeiro paga a rodada.</div><div class="source muted" id="src-SEG10_WINDOW_SEC"></div></div>
+        <span class="num-unit"><input type="number" id="opt-SEG10_WINDOW_SEC" min="3" max="300" aria-label="Tempo do desafio"><span>segundos</span></span>
+      </div>
+      <div class="option">
+        <div class="text"><b><span class="mono" id="jn-quiz">!quiz</span> · quiz</b><div class="muted small">Tempo para acertar a resposta.</div><div class="source muted" id="src-QUIZ_WINDOW_SEC"></div></div>
+        <span class="num-unit"><input type="number" id="opt-QUIZ_WINDOW_SEC" min="5" max="600" aria-label="Tempo do quiz"><span>segundos</span></span>
+      </div>
+      <div class="option">
+        <div class="text"><b><span class="mono" id="jn-votacao">!votação</span> · votação</b><div class="muted small">Tempo de votação. No fim o bot conta os sim e os não.</div><div class="source muted" id="src-VOTACAO_WINDOW_SEC"></div></div>
+        <span class="num-unit"><input type="number" id="opt-VOTACAO_WINDOW_SEC" min="10" max="3600" aria-label="Tempo da votação"><span>segundos</span></span>
+      </div>
+      <div class="option">
+        <div class="text"><b><span class="mono" id="jn-impostor">!impostor</span> · impostor</b><div class="muted small">Tempo para adivinhar quem mandou a frase.</div><div class="source muted" id="src-IMPOSTOR_WINDOW_SEC"></div></div>
+        <span class="num-unit"><input type="number" id="opt-IMPOSTOR_WINDOW_SEC" min="10" max="600" aria-label="Tempo do impostor"><span>segundos</span></span>
+      </div>
+    </div>
+    <div class="savebar" id="savebar-jogos" hidden>
+      <span class="muted" id="savebar-jogos-text"></span>
+      <button id="j-discard">Descartar</button>
+      <button class="primary" id="j-save">Salvar</button>
+    </div>
+  </section>
+
+  <!-- ===== Avisos ===== -->
+  <section id="view-avisos" class="stack" hidden>
+    <div id="a-error"></div>
+    <div class="kpis k4" id="a-checks"></div>
+    <div class="card">
+      <h2><svg class="ic"><use href="#i-bell"/></svg>Onde avisar <span class="right">confere tudo a cada 20 s</span></h2>
+      <div class="setting">
+        <div class="setting-head"><b>No WhatsApp</b></div>
+        <div class="muted small">Quando algo cai e quando volta. Se o próprio WhatsApp cair, o aviso sai quando ele reconectar.</div>
+        <div class="choices fit" id="opt-ALERT_WHATSAPP"></div>
+        <div class="source muted" id="src-ALERT_WHATSAPP" style="margin-top:8px"></div>
+      </div>
+      <div class="option" id="a-telegram" hidden>
+        <label class="switch"><input type="checkbox" id="opt-ALERT_TELEGRAM" aria-label="No Telegram, para os admins"><span></span></label>
+        <div class="text"><b>No Telegram, para os admins</b><div class="muted small" id="a-telegram-note"></div><div class="source muted" id="src-ALERT_TELEGRAM"></div></div>
+      </div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="opt-ALERT_MAC" aria-label="Notificação no Mac"><span></span></label>
+        <div class="text"><b>Notificação no Mac</b><div class="muted small" id="a-mac-note">Aparece na central de notificações do Mac onde o bot roda.</div><div class="source muted" id="src-ALERT_MAC"></div></div>
+      </div>
+      <div class="option">
+        <label class="switch"><input type="checkbox" id="a-browser" aria-label="Notificação neste navegador"><span></span></label>
+        <div class="text"><b>Notificação neste navegador</b><div class="muted small" id="a-browser-note"></div></div>
+      </div>
+      <div class="row" style="margin-top:6px"><button id="a-test"><svg class="ic"><use href="#i-bell"/></svg>Mandar um aviso de teste</button><span class="muted small" id="a-test-res"></span></div>
+    </div>
+    <div class="card flush">
+      <div class="card-head"><h2><svg class="ic"><use href="#i-history"/></svg>Últimos avisos</h2><span class="right">guarda os 50 últimos</span></div>
+      <div class="table-wrap" id="a-recent"></div>
+    </div>
+    <div class="savebar" id="savebar-avisos" hidden>
+      <span class="muted" id="savebar-avisos-text"></span>
+      <button id="a-discard">Descartar</button>
+      <button class="primary" id="a-save">Salvar</button>
+    </div>
+  </section>
+</main>
+  </div>
+</div>
+
+<dialog id="dlg" class="drawer" aria-labelledby="dlg-title">
+  <div class="dlg-head">
+    <div class="dlg-headmain"><div class="dlg-kicker">Pedido</div><div class="dlg-title" id="dlg-title"></div><div class="row" id="dlg-state"></div></div>
+    <button class="ghost" id="dlg-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body" id="dlg-body" tabindex="-1" autofocus></div>
+</dialog>
+<dialog id="gdlg" class="drawer" aria-labelledby="gd-title">
+  <div class="dlg-head gd"><div class="gd-head" id="gd-head"></div><button class="ghost" id="gd-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="gd-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="gd-foot"></div>
+</dialog>
+<dialog id="kdlg" class="drawer" aria-labelledby="kd-title">
+  <div class="dlg-head gd"><div class="gd-head" id="kd-head"></div><button class="ghost" id="kd-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="kd-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="kd-foot"></div>
+</dialog>
+<dialog id="mdlg" class="drawer" aria-labelledby="md-title">
+  <div class="dlg-head gd"><div class="gd-head" id="md-head"></div><button class="ghost" id="md-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="md-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="md-foot"></div>
+</dialog>
+<dialog id="cdlg" class="drawer" aria-labelledby="cd-title">
+  <div class="dlg-head gd"><div class="gd-head" id="cd-head"></div><button class="ghost" id="cd-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="cd-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="cd-foot"></div>
+</dialog>
+<dialog id="adlg" class="drawer" aria-labelledby="ad-title">
+  <form id="ad-form" class="ad-form" autocomplete="off">
+    <div class="dlg-head gd"><div class="gd-head"><span class="cn-ic"><svg class="ic"><use href="#i-plug"/></svg></span><div class="grp-main"><div class="dlg-title" id="ad-title">Adicionar serviço</div><div class="grp-sub">Qualquer serviço que fale MCP, o padrão dos conectores do Claude.</div></div></div><button type="button" class="ghost" data-act="close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <label for="ad-url"><b>Endereço</b></label>
+      <div class="cn-key"><input type="url" id="ad-url" placeholder="https://…/mcp" spellcheck="false" required autofocus></div>
+      <div class="muted small">Está na página do serviço, em "MCP". <a href="https://registry.modelcontextprotocol.io/" target="_blank" rel="noopener noreferrer">Procurar serviços</a></div>
+      <div class="dlg-section"><label for="ad-name"><b>Nome</b> <span class="muted">(opcional)</span></label>
+        <div class="cn-key"><input type="text" id="ad-name" maxlength="40" placeholder="Ex.: Previsão do tempo"></div></div>
+      <div class="dlg-section"><label for="ad-key"><b>Chave de acesso</b> <span class="muted">(se o serviço pedir)</span></label>
+        <div class="cn-key"><input type="password" id="ad-key" autocomplete="off" spellcheck="false" placeholder="Cole a chave aqui"></div>
+        <details class="small"><summary>O serviço pede a chave em outro cabeçalho</summary><div class="cn-key"><input type="text" id="ad-header" maxlength="60" placeholder="Ex.: X-API-Key" aria-label="Nome do cabeçalho da chave" spellcheck="false"></div></details></div>
+      <div class="dlg-section"><b>Para experimentar, sem chave</b><div id="ad-ideas"></div></div>
+    </div>
+    <div class="gd-foot"><div class="gd-msg err" id="ad-msg" role="status"></div><span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="submit" class="primary" id="ad-go">Conectar</button></div>
+  </form>
+</dialog>
+<dialog id="confirm" class="confirm" aria-labelledby="cf-title" aria-describedby="cf-text">
+  <form method="dialog">
+    <div class="confirm-body"><h3 id="cf-title"></h3><p id="cf-text"></p></div>
+    <div class="confirm-foot"><button value="cancel" id="cf-cancel">Cancelar</button><button value="ok" id="cf-ok" class="primary">Confirmar</button></div>
+  </form>
+</dialog>
+<dialog id="viewer" class="viewer" aria-labelledby="v-title">
+  <div class="dlg-head">
+    <div class="dlg-headmain"><div class="dlg-kicker" id="v-kind"></div><div class="dlg-title" id="v-title" style="margin-bottom:0"></div></div>
+    <button class="ghost" id="v-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="viewer-body"><div class="viewer-media" id="v-media"></div><div class="viewer-side"><dl class="facts" id="v-facts"></dl></div></div>
+  <div class="viewer-foot">
+    <button id="v-prev" aria-label="Anterior"><svg class="ic"><use href="#i-left"/></svg></button>
+    <button id="v-next" aria-label="Próximo"><svg class="ic"><use href="#i-right"/></svg></button>
+    <span class="grow" id="v-pos"></span>
+    <button id="v-download"><svg class="ic"><use href="#i-download"/></svg>Baixar</button>
+    <button class="danger" id="v-delete"><svg class="ic"><use href="#i-trash"/></svg>Apagar</button>
+  </div>
+</dialog>
+<div id="toast" hidden></div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script type="module" src="js/principal.js"></script>
+</body>
+</html>
