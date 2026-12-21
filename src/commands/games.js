@@ -16,15 +16,18 @@ const { getMentionedIds, normName, replyWithMention, sendToChat, senderId } = re
 prompts.define('quiz', {
   label: '!Quiz',
   group: 'Jogos',
-  help: 'Recebe o tema pedido (ou "Tema livre"). O jogo aceita como certa a "resposta" do JSON.',
+  help: 'Recebe o tema pedido (ou "Tema livre"). O jogo aceita como certa a "resposta" do JSON. Antes de valer, a IA confere a pergunta sem ver a resposta e troca as que não batem.',
   json: ['pergunta', 'resposta'],
   sample: 'Tema: "futebol brasileiro"',
-  text:
-    'Você é um gerador de perguntas de quiz de cultura geral para um grupo de WhatsApp. ' +
-    'Gere UMA pergunta divertida e objetiva, com resposta única e curta. ' +
-    'Se vier um tema, a pergunta é SOBRE esse tema; em "Tema livre", escolha o assunto (contexto brasileiro é bem-vindo). ' +
-    'Responda SOMENTE com JSON válido, sem markdown e sem texto extra, no formato ' +
-    '{"pergunta":"...","resposta":"...resposta curta e canônica..."}',
+  text: [
+    'Crie UMA pergunta de quiz para um grupo de amigos brasileiros, de dificuldade média.',
+    '- Com tema, a pergunta é sobre ele. Em "Tema livre", escolha o assunto e varie: geografia, ciência, história, cinema, música, esporte, comida, bichos, Brasil.',
+    '- Use um fato bem conhecido, que você sabe de cor, com uma única resposta possível, de 1 a 4 palavras.',
+    '- Nenhuma palavra da resposta aparece na pergunta: quem lê não pode adivinhar só pelo enunciado.',
+    '- Nada de opinião nem de dado que muda com o tempo. Só cite ano ou número se a pergunta precisar dele.',
+    'Responda SOMENTE com JSON válido, sem markdown e sem texto extra:',
+    '{"pergunta":"...","resposta":"..."}',
+  ].join('\n'),
 });
 
 // ===== Timers de apuração do !Votação e !Impostor (um por chat) =====
@@ -84,6 +87,41 @@ function quizGuessMatches(text, resposta) {
   const hasWords = (whole, part) => ` ${whole} `.includes(` ${part} `);
   if (hasWords(guess, answer)) return true;
   return hasWords(answer, guess) && guess.split(' ').some((w) => w.length >= 3 && !QUIZ_STOPWORDS.has(w));
+}
+
+// A IA às vezes inventa a pergunta ou erra a resposta dela. Quem confere é a própria IA, numa
+// chamada separada que não vê a resposta: se ela responde outra coisa, a pergunta não presta.
+const QUIZ_CHECK_PROMPT =
+  'Você confere perguntas de quiz antes de elas irem para o jogo. Responda à pergunta com a resposta certa, em 1 a 4 palavras e mais nada. ' +
+  'Escreva apenas NÃO SEI se a pergunta cita algo que você não conhece, traz um dado errado ou aceita mais de uma resposta certa.';
+const QUIZ_TRIES = 4;
+const QUIZ_MAX_TOKENS = 2048; // pensou demais: o askAI repete sem raciocínio, em segundos
+const QUIZ_RECENT = 30;
+const recentQuizAnswers = []; // o que já saiu desde que o bot subiu, para não repetir
+
+async function askQuiz(tema) {
+  const used = recentQuizAnswers.length ? `\n\nRespostas que já saíram (escolha outra): ${recentQuizAnswers.join('; ')}` : '';
+  const raw = await askAI((tema ? `Tema: "${tema}"` : 'Tema livre') + used, { systemPrompt: prompts.system('quiz'), maxTokens: QUIZ_MAX_TOKENS });
+  const m = String(raw).match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('JSON não encontrado na resposta da IA');
+  const parsed = JSON.parse(m[0]);
+  if (!parsed.pergunta || !parsed.resposta) throw new Error('campos pergunta/resposta ausentes');
+  return { pergunta: String(parsed.pergunta).trim(), resposta: String(parsed.resposta).trim().slice(0, 120) };
+}
+
+/** Gera uma pergunta e só devolve se a conferência chegar à mesma resposta. */
+async function makeQuiz(tema) {
+  let problem = '';
+  for (let i = 0; i < QUIZ_TRIES; i++) {
+    const quiz = await askQuiz(tema);
+    recentQuizAnswers.push(quiz.resposta); // a reprovada também: não adianta tentar a mesma de novo
+    recentQuizAnswers.splice(0, recentQuizAnswers.length - QUIZ_RECENT);
+    const check = await askAI(`Pergunta: ${quiz.pergunta}`, { systemPrompt: QUIZ_CHECK_PROMPT, maxTokens: QUIZ_MAX_TOKENS });
+    if (quizGuessMatches(check, quiz.resposta)) return quiz;
+    problem = `"${quiz.pergunta}" (${quiz.resposta}; na conferência: ${String(check).trim().slice(0, 60)})`;
+    console.log(`🧠 !Quiz: pergunta reprovada na conferência: ${problem}`);
+  }
+  throw new Error(`nenhuma pergunta passou na conferência; a última foi ${problem}`);
 }
 
 /** Fim do !Quiz por tempo — mensagem com a resposta. */
@@ -311,12 +349,7 @@ const commands = [
       await msg.reply(`🧠 ${userName}, preparando a pergunta...`);
       const result = await enqueue(async () => {
         try {
-          const raw = await askAI(tema ? `Tema: "${tema}"` : 'Tema livre', { systemPrompt: prompts.get('quiz') });
-          const m = String(raw).match(/\{[\s\S]*\}/);
-          if (!m) throw new Error('JSON não encontrado na resposta da IA');
-          const parsed = JSON.parse(m[0]);
-          if (!parsed.pergunta || !parsed.resposta) throw new Error('campos pergunta/resposta ausentes');
-          return { pergunta: String(parsed.pergunta).trim(), resposta: String(parsed.resposta).trim().slice(0, 120) };
+          return await makeQuiz(tema);
         } catch (err) {
           console.error(`❌ Falha no quiz para ${userName}: ${err.message}`);
           return null;

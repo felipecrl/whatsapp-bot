@@ -11,7 +11,8 @@
  * - sem senha, só aceita os nomes localhost/127.0.0.1 no cabeçalho Host (contra DNS rebinding);
  * - mudanças só por POST com JSON e o cabeçalho X-Painel: um site aberto no navegador não
  *   consegue enviar isso sem permissão de CORS, que o painel nunca dá;
- * - a chave da IA e a senha do painel nunca saem por aqui.
+ * - a chave da IA, as dos conectores e a senha do painel nunca saem por aqui (a de um conector
+ *   entra pelo painel, mas depois só dá para trocar ou apagar).
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -24,11 +25,13 @@ const QRErrorCorrectLevel = require('qrcode-terminal/vendor/QRCode/QRErrorCorrec
 
 const ai = require('../services/ai');
 const comfy = require('../services/comfyuiClient');
+const { answerQuestion, tryService } = require('../services/pesquisa');
 const config = require('../config');
 const historiaFile = require('../core/historiaFile');
 const { ADMIN_ID_RE, GROUP_ID_RE, isTelegramId } = require('../core/ids');
 const jogos = require('../games/jogos');
 const botStatus = require('../core/botStatus');
+const connectors = require('../core/connectors');
 const gallery = require('../core/gallery');
 const health = require('../core/health');
 const logBuffer = require('../core/logBuffer');
@@ -625,6 +628,7 @@ function testView(t) {
   return {
     id: t.id,
     key: t.key,
+    command: t.command, // no teste da persona: o comando usado
     model: t.model,
     state: t.state, // fila | rodando | ok | erro
     position,
@@ -643,6 +647,10 @@ function testView(t) {
 async function startPromptTest(body, models) {
   const key = String(body.key || '');
   const def = prompts.check(key, body.text);
+  // a persona sozinha não é uma tarefa: o teste dela usa o prompt de um comando
+  const isPersona = key === prompts.PERSONA;
+  const task = isPersona ? prompts.info(String(body.command || 'pesquisa')) : def;
+  if (isPersona && !task.persona) throw new Error(`o ${task.label} não usa a persona do bot`);
   const sample = String(body.sample || '').trim();
   if (!sample) throw new Error('escreva a mensagem de exemplo do teste');
   if (sample.length > MAX_SAMPLE) throw new Error(`a mensagem de exemplo passou de ${MAX_SAMPLE} caracteres`);
@@ -652,27 +660,30 @@ async function startPromptTest(body, models) {
   if ([...promptTests.values()].some((t) => t.state === 'fila' || t.state === 'rodando')) {
     throw Object.assign(new Error('já tem um teste na fila; espere ele terminar'), { status: 409 });
   }
-  const test = { id: ++testSeq, key, model, state: 'fila', createdAt: Date.now(), answer: '', error: '', ai: null, json: null, recId: null };
+  const test = { id: ++testSeq, key, command: isPersona ? task.key : null, model, state: 'fila', createdAt: Date.now(), answer: '', error: '', ai: null, json: null, recId: null };
   promptTests.set(test.id, test);
   for (const old of [...promptTests.keys()].slice(0, -10)) promptTests.delete(old); // guarda os 10 últimos
 
-  const text = body.text;
+  const systemPrompt = prompts.system(task.key, isPersona ? { persona: body.text } : { task: body.text });
+  const label = isPersona ? `${def.label} no ${task.label}` : def.label;
   const other = model !== config.ai.model ? ` com ${model}` : '';
-  console.log(`🧪 Painel: testando o prompt do ${def.label}${other}`);
+  console.log(`🧪 Painel: testando o prompt: ${label}${other}`);
   tasks
-    .track({ command: 'teste de prompt', args: `${def.label}${other}`, user: 'painel', system: true }, () => {
+    .track({ command: 'teste de prompt', args: `${label}${other}`, user: 'painel', system: true }, () => {
       test.recId = tasks.current().id;
       return queue.enqueue(() => {
         test.state = 'rodando';
         test.startedAt = Date.now();
-        return ai.askAI(sample, { ...def.ask, systemPrompt: text, model });
+        // o !Pesquisa tem um caminho próprio (busca na internet ou conferência da memória): o teste segue o mesmo
+        if (task.key === 'pesquisa') return answerQuestion(sample, { systemPrompt, model });
+        return ai.askAI(sample, { ...task.ask, systemPrompt, model });
       });
     })
     .then(
       (answer) => {
         test.state = 'ok';
         test.answer = String(answer || '');
-        test.json = prompts.checkAnswer(key, test.answer);
+        test.json = prompts.checkAnswer(task.key, test.answer);
       },
       (err) => {
         test.state = 'erro';
@@ -683,9 +694,39 @@ async function startPromptTest(body, models) {
       test.endedAt = Date.now();
       const rec = test.recId ? tasks.get(test.recId) : null;
       test.ai = rec ? rec.ai : null;
-      console.log(`🧪 Painel: teste do ${def.label} ${test.state === 'ok' ? 'pronto' : `falhou (${test.error})`}`);
+      console.log(`🧪 Painel: teste (${label}) ${test.state === 'ok' ? 'pronto' : `falhou (${test.error})`}`);
     });
   return test;
+}
+
+// ===== Conectores =====
+async function buildConnectors() {
+  const options = settings.describe();
+  const names = new Map(settings.COMMANDS.map(([key, , fallback, group]) => [group, options[key].value || fallback]));
+  const all = await cached('groups', 60000, listGroups);
+  const answers = new Set(config.groups.map((g) => g.toLowerCase()));
+  return {
+    connectors: connectors.list().map((c) => ({ ...c, usedBy: c.usedBy.map((k) => names.get(k) || k) })),
+    maxTools: connectors.MAX_USE, // ferramentas ligadas ao mesmo tempo, somando os serviços
+    // só os grupos em que o bot responde
+    groups: { ...all, groups: (all.groups || []).filter((g) => !answers.size || answers.has(g.id.toLowerCase())) },
+  };
+}
+
+/** Teste de um serviço MCP: que ferramenta a IA escolhe para a pergunta e o que ela traz. Usa a GPU, então entra na fila. */
+async function testService(id, name, query) {
+  const result = await tasks.track({ command: 'teste de conector', args: name, user: 'painel', system: true }, () => queue.enqueue(() => tryService(query, id)));
+  return { picked: result ? { title: result.title, args: result.args, text: result.text.slice(0, 700), failed: result.failed } : null };
+}
+
+function updateConnector(body) {
+  const { id } = body;
+  const changes = {};
+  for (const k of ['on', 'key', 'groups', 'tools']) if (body[k] !== undefined) changes[k] = body[k];
+  if (Array.isArray(changes.groups) && !changes.groups.every((g) => GROUP_ID_RE.test(String(g)))) throw new Error('tem um grupo com ID inválido');
+  if (!Object.keys(changes).length) throw new Error('nada para mudar');
+  const { name } = connectors.info(String(id || ''));
+  console.log(`🔌 Painel: conector ${name}: ${connectors.update(id, changes).join(', ')}`);
 }
 
 // ===== Validação do que vem do painel =====
@@ -927,6 +968,50 @@ async function handle(req, res) {
     if (body.view === 'galeria') return send(res, 200, buildGallery());
     return send(res, 200, await buildConfig());
   }
+  if (req.method === 'GET' && pathname === '/api/conectores') return send(res, 200, await buildConnectors());
+  if (req.method === 'POST' && pathname === '/api/conectores') {
+    try {
+      updateConnector((await readJson(req)) || {});
+    } catch (err) {
+      return send(res, err.status || 400, { error: err.message });
+    }
+    return send(res, 200, await buildConnectors());
+  }
+  if (req.method === 'POST' && pathname === '/api/conectores/testar') {
+    const body = (await readJson(req)) || {};
+    const query = String(body.query || '').trim().slice(0, 300);
+    if (!query) return send(res, 400, { error: 'escreva o que buscar no teste' });
+    try {
+      const { name, mcp } = connectors.info(String(body.id || ''));
+      console.log(`🧪 Painel: testando o conector ${name}`);
+      if (mcp) return send(res, 200, { ...(await testService(body.id, name, query)), ...(await buildConnectors()) });
+      const found = await connectors.call(body.id, 'buscar', { query });
+      return send(res, 200, { ...(await buildConnectors()), found });
+    } catch (err) {
+      return send(res, 400, { error: err.message });
+    }
+  }
+  // serviços MCP: adicionar pelo endereço, atualizar a lista de ferramentas e remover
+  if (req.method === 'POST' && ['/api/conectores/adicionar', '/api/conectores/atualizar', '/api/conectores/remover'].includes(pathname)) {
+    const body = (await readJson(req)) || {};
+    const id = String(body.id || '');
+    try {
+      if (pathname.endsWith('adicionar')) {
+        const added = await connectors.addService(body);
+        console.log(`🔌 Painel: serviço ${connectors.info(added).name} adicionado (desligado)`);
+        return send(res, 200, { ...(await buildConnectors()), added });
+      }
+      if (pathname.endsWith('atualizar')) {
+        await connectors.refreshService(id);
+        console.log(`🔌 Painel: ferramentas do serviço ${connectors.info(id).name} atualizadas`);
+      } else {
+        console.log(`🔌 Painel: serviço ${connectors.removeService(id)} removido`);
+      }
+      return send(res, 200, await buildConnectors());
+    } catch (err) {
+      return send(res, 400, { error: err.message });
+    }
+  }
   if (req.method === 'GET' && pathname === '/api/modelos') return send(res, 200, await buildModels());
   if (req.method === 'GET' && pathname === '/api/prompts') {
     return send(res, 200, { prompts: prompts.list(), maxLength: prompts.MAX_LENGTH, model: config.ai.model });
@@ -939,7 +1024,7 @@ async function handle(req, res) {
       const def = prompts.info(key);
       const result = prompts.update(key, text);
       const back = def.env && process.env[def.env] ? 'voltou ao .env' : 'voltou ao padrão';
-      console.log(`✍️  Painel: prompt do ${def.label} ${result === 'alterado' ? `alterado (${text.trim().length} caracteres)` : back}`);
+      console.log(`✍️  Painel: prompt ${def.label} ${result === 'alterado' ? `alterado (${text.trim().length} caracteres)` : back}`);
     } catch (err) {
       return send(res, 400, { error: err.message });
     }

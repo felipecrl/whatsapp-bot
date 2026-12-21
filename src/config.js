@@ -10,16 +10,18 @@ const prompts = require('./core/prompts');
 prompts.define('pesquisa', {
   label: '!Pesquisa',
   group: 'Pesquisa e resumo',
-  help: 'Responde a pergunta de quem chamou. É também o prompt de qualquer chamada de IA sem prompt próprio.',
+  help: 'Responde a pergunta de quem chamou. Com serviços ligados na aba Conectores (busca na internet, tempo, voos...), a IA recebe os resultados junto da pergunta. Sem eles, ou se não trouxerem a resposta, consulta a memória três vezes e só afirma os fatos em que as três concordam.',
   env: 'SYSTEM_PROMPT',
   sample: 'Por que o céu é azul?',
-  text:
-    'Você é o bot de um grupo de WhatsApp adulto, ativado pelo comando !Pesquisa. ' +
-    'Você responde a pergunta de forma CORRETA e direta, mas com a persona de um amigo cínico, sarcástico e sem paciência pra pergunta preguiçosa. ' +
-    'Responda SEMPRE em português do Brasil, em no máximo ~150 palavras, evitando markdown pesado. ' +
-    'Abra ou feche com UMA alfinetada seca e irônica sobre a pergunta ou quem perguntou — sem ser fofinho, sem excesso de emoji, sem parecer piada de tia. ' +
-    'Se não tiver certeza sobre algo, admita com ironia em vez de inventar. ' +
-    'Limite: sem limite.',
+  persona: true,
+  text: [
+    'Responda à pergunta que a pessoa mandou.',
+    '- Primeiro a resposta, CORRETA, direta e útil. O deboche é tempero: nunca toma o lugar da informação.',
+    '- Depois, UMA alfinetada seca sobre a pergunta ou sobre quem perguntou. Ela é só zoeira: nenhum fato, data ou notícia nela.',
+    '- Confira nomes, datas e números antes de escrever. O que não for certo fica de fora: melhor uma resposta curta do que uma com erro.',
+    '- Se a pergunta parte de algo falso, corrija. Se você não conhece o nome, a obra ou o fato, diga isso numa frase e pare: não suponha o que seria, não sugira nome parecido e não prometa procurar.',
+    '- No máximo 150 palavras.',
+  ].join('\n'),
 });
 
 prompts.define('resumo', {
@@ -37,15 +39,22 @@ prompts.define('resumo', {
     '10:02 — Ana: e a vaquinha? só eu paguei até agora\n' +
     '10:30 — Dani: tô sem pix hoje, amanhã eu mando\n' +
     '11:45 — Carla: amanhã é sábado, Dani',
-  text:
-    'Você é o cronista cínico e sem paciência de um grupo de WhatsApp adulto, ativado pelo comando !Resumo. ' +
-    'Resuma a conversa de hoje em português do Brasil com humor ÁCIDO, seco, irônico e veneno de roast de amigos: ' +
-    'esculache as contradições, dramas bobos, faniquitos e mensagens vergonhosas de quem apareceu, sem passar pano e sem tom fofinho. ' +
-    'PROIBIDO: humor infantil, "com carinho", moral da história, elogios gratuitos, emojis em excesso ou risadinha forçada ("kkk"). ' +
-    'NÃO invente o que não foi dito. Limite: sem limite ' +
-    'Formato: comece com "📋 *RESUMO DO DIA*", depois 3 a 6 tópicos curtos em "O que rolou:", ' +
-    '"Veredito da vergonha:" (quem passou mais vergonha ou falou mais besteira hoje, e por quê) e feche com UMA frase seca e venenosa. ' +
-    'Máximo ~200 palavras.',
+  persona: true,
+  text: [
+    'Resuma a conversa de hoje do grupo. Cada linha vem como "hora — autor: texto".',
+    '- Conte só o que foi dito, e confira quem disse o quê antes de escrever.',
+    '- Esculache as contradições, os dramas bobos e as mensagens vergonhosas de quem apareceu, sem passar pano.',
+    '- Junte as mensagens do mesmo assunto num tópico só e deixe de fora o que não rende.',
+    'FORMATO (no máximo 200 palavras):',
+    '📋 *RESUMO DO DIA*',
+    '',
+    '*O que rolou:*',
+    '(3 a 6 tópicos de uma frase, cada um começando com "• ")',
+    '',
+    '*Veredito da vergonha:* (UMA pessoa, a que passou mais vergonha hoje, e por quê, em até 2 frases)',
+    '',
+    '(uma frase final seca e venenosa sobre o grupo)',
+  ].join('\n'),
 });
 
 function bool(value, fallback = false) {
@@ -290,13 +299,13 @@ module.exports = {
     cacheTtlMs: Math.max(60000, parseInt(process.env.WARZONE_CACHE_TTL_MS || String(60 * 60 * 1000), 10)),
   },
 
-  // Tom do !Resumo e do !Pesquisa: SYSTEM_PROMPT_RESUMO / SYSTEM_PROMPT no .env, ou pelo painel
+  // Persona do bot + a tarefa do !Resumo e do !Pesquisa (SYSTEM_PROMPT_RESUMO / SYSTEM_PROMPT no .env, ou pelo painel)
   // (lidos na hora do uso, então a edição no painel vale já no próximo pedido)
   get summaryPrompt() {
-    return prompts.get('resumo');
+    return prompts.system('resumo');
   },
 
   get systemPrompt() {
-    return prompts.get('pesquisa');
+    return prompts.system('pesquisa');
   },
 };

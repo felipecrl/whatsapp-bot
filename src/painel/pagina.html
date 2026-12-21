@@ -336,7 +336,7 @@
 
   /* ===== Formulários ===== */
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
-  input[type=text], input[type=search], input[type=number], input[type=password], select {
+  input[type=text], input[type=search], input[type=number], input[type=password], input[type=url], select {
     height: 34px; background: var(--card); border: 1px solid var(--line-2); border-radius: 8px; padding: 0 10px; min-width: 0;
   }
   select { padding-right: 28px; }
@@ -586,6 +586,31 @@
   .gd-msg { flex-basis: 100%; font-size: 12.5px; color: var(--ok); }
   .gd-msg.err { color: var(--err); }
 
+  /* Conectores */
+  .cn-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+  #cn-list .grp:first-child { border-top: 0; }
+  #cn-list .grp-sub { white-space: normal; }
+  #cn-list .grp-name { flex-wrap: wrap; }
+  .cn-use { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .cn-key { display: flex; gap: 8px; margin: 8px 0 6px; }
+  .cn-key input { flex: 1; min-width: 0; }
+  .cn-found { list-style: none; margin: 12px 0 0; padding: 0; }
+  .cn-found li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  .cn-found b { font-weight: 600; }
+  .ad-form { display: contents; }
+  .ad-form summary { cursor: pointer; color: var(--muted); }
+  .cn-idea { display: flex; align-items: center; gap: 12px; width: 100%; height: auto; padding: 10px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; }
+  .cn-idea:first-child { margin-top: 8px; }
+  .cn-idea b { display: block; font-weight: 600; }
+  .cn-idea .grp-sub { display: block; font-weight: 400; }
+  .cn-tool { align-items: flex-start; }
+  .cn-tool input { margin-top: 3px; }
+  .cn-tool .grp-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .cn-tool.no { opacity: .55; cursor: default; }
+  .cn-out { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--card-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+  .cn-end { display: flex; flex-wrap: wrap; gap: 8px; }
+  @media (max-width: 560px) { .cn-use { display: none; } }
+
   /* Cotas e admins */
   .member { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
   #owner .member { border-top: 0; padding-top: 2px; }
@@ -830,7 +855,7 @@
     .hero { flex-wrap: wrap; }
     .hero-meta { margin-left: 0; width: 100%; }
     .hero-meta > div:first-child { border-left: 0; padding-left: 0; }
-    .prompts-layout { grid-template-columns: 1fr; }
+    .prompts-layout { grid-template-columns: minmax(0, 1fr); }
     .pr-list { position: static; max-height: none; display: flex; gap: 4px; overflow-x: auto; padding: 6px; }
     .pr-group { display: none; }
     .pr-item { width: auto; flex: none; white-space: nowrap; }
@@ -915,6 +940,7 @@
   <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/></symbol>
   <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9.5 3.5h5M10.5 3.5v5.2L5 18.2a1.5 1.5 0 0 0 1.3 2.3h11.4a1.5 1.5 0 0 0 1.3-2.3L13.5 8.7V3.5"/><path d="M7.5 14.5h9"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3.5V8M15 3.5V8"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v3.5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-3.8 3.9-5.8 7.5-5.8s6.5 2 7.5 5.8"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.8a2.1 2.1 0 0 0 4 0"/></symbol>
@@ -952,6 +978,7 @@
       <a href="#jogos" data-tab="jogos"><svg class="ic"><use href="#i-dice"/></svg>Jogos<span class="nav-count" id="nav-jogos" title="jogos rolando agora" hidden></span></a>
       <a href="#modelos" data-tab="modelos"><svg class="ic"><use href="#i-cpu"/></svg>Modelos</a>
       <a href="#prompts" data-tab="prompts"><svg class="ic"><use href="#i-prompt"/></svg>Prompts</a>
+      <a href="#conectores" data-tab="conectores"><svg class="ic"><use href="#i-plug"/></svg>Conectores</a>
       <a href="#avisos" data-tab="avisos"><svg class="ic"><use href="#i-bell"/></svg>Avisos<span class="nav-count err" id="nav-avisos" title="avisos em aberto" hidden></span></a>
     </nav>
     <div class="sb-foot">
@@ -1213,6 +1240,14 @@
   </section>
 
   <!-- ===== Estatísticas ===== -->
+  <section id="view-conectores" class="stack" hidden>
+    <div id="cn-error"></div>
+    <div class="card flush" id="cn-card" hidden>
+      <div class="card-head"><h2>Serviços</h2><div class="right"><label class="search" id="cn-search" hidden><svg class="ic"><use href="#i-search"/></svg><input type="search" id="cn-q" placeholder="Buscar" aria-label="Buscar serviço"></label><button type="button" class="primary" id="cn-add">Adicionar serviço</button></div></div>
+      <div id="cn-list"></div>
+    </div>
+  </section>
+
   <section id="view-estatisticas" class="stack" hidden>
     <div id="s-error"></div>
     <div class="range-bar"><div class="seg" id="s-range" role="group" aria-label="Período"></div><span class="muted small" id="s-since"></span></div>
@@ -1394,6 +1429,28 @@
   <div class="dlg-body" id="md-body" tabindex="-1" autofocus></div>
   <div class="gd-foot" id="md-foot"></div>
 </dialog>
+<dialog id="cdlg" class="drawer" aria-labelledby="cd-title">
+  <div class="dlg-head gd"><div class="gd-head" id="cd-head"></div><button class="ghost" id="cd-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="cd-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="cd-foot"></div>
+</dialog>
+<dialog id="adlg" class="drawer" aria-labelledby="ad-title">
+  <form id="ad-form" class="ad-form" autocomplete="off">
+    <div class="dlg-head gd"><div class="gd-head"><span class="cn-ic"><svg class="ic"><use href="#i-plug"/></svg></span><div class="grp-main"><div class="dlg-title" id="ad-title">Adicionar serviço</div><div class="grp-sub">Qualquer serviço que fale MCP, o padrão dos conectores do Claude.</div></div></div><button type="button" class="ghost" data-act="close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body">
+      <label for="ad-url"><b>Endereço</b></label>
+      <div class="cn-key"><input type="url" id="ad-url" placeholder="https://…/mcp" spellcheck="false" required autofocus></div>
+      <div class="muted small">Está na página do serviço, em "MCP". <a href="https://registry.modelcontextprotocol.io/" target="_blank" rel="noopener noreferrer">Procurar serviços</a></div>
+      <div class="dlg-section"><label for="ad-name"><b>Nome</b> <span class="muted">(opcional)</span></label>
+        <div class="cn-key"><input type="text" id="ad-name" maxlength="40" placeholder="Ex.: Previsão do tempo"></div></div>
+      <div class="dlg-section"><label for="ad-key"><b>Chave de acesso</b> <span class="muted">(se o serviço pedir)</span></label>
+        <div class="cn-key"><input type="password" id="ad-key" autocomplete="off" spellcheck="false" placeholder="Cole a chave aqui"></div>
+        <details class="small"><summary>O serviço pede a chave em outro cabeçalho</summary><div class="cn-key"><input type="text" id="ad-header" maxlength="60" placeholder="Ex.: X-API-Key" aria-label="Nome do cabeçalho da chave" spellcheck="false"></div></details></div>
+      <div class="dlg-section"><b>Para experimentar, sem chave</b><div id="ad-ideas"></div></div>
+    </div>
+    <div class="gd-foot"><div class="gd-msg err" id="ad-msg" role="status"></div><span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="submit" class="primary" id="ad-go">Conectar</button></div>
+  </form>
+</dialog>
 <dialog id="confirm" class="confirm" aria-labelledby="cf-title" aria-describedby="cf-text">
   <form method="dialog">
     <div class="confirm-body"><h3 id="cf-title"></h3><p id="cf-text"></p></div>
@@ -1546,7 +1603,7 @@ function initials(name) {
 const avatar = (name, key, cls = '') => `<span class="avatar ${cls}" style="--h:${hueOf(key || name)}" aria-hidden="true">${esc(initials(name))}</span>`;
 
 // ===================== abas, menu e tema =====================
-const TABS = ['agora', 'historico', 'estatisticas', 'galeria', 'logs', 'grupos', 'comandos', 'cotas', 'jogos', 'modelos', 'prompts', 'avisos'];
+const TABS = ['agora', 'historico', 'estatisticas', 'galeria', 'logs', 'grupos', 'comandos', 'cotas', 'jogos', 'modelos', 'prompts', 'conectores', 'avisos'];
 const PAGES = {
   agora: ['Agora', 'O que o bot está fazendo, a GPU, a memória e o SSD do servidor e os números de hoje.'],
   historico: ['Histórico', 'Os últimos 300 pedidos, com a espera na fila, o uso da GPU e a velocidade da IA.'],
@@ -1559,7 +1616,8 @@ const PAGES = {
   grupos: ['Grupos', 'Onde o bot responde e quais comandos cada grupo pode usar.'],
   cotas: ['Cotas e admins', 'A cota diária, quanto cada pessoa usou hoje e quem é admin.'],
   modelos: ['Modelos', 'O modelo e os ajustes que o bot usa em cada tarefa.'],
-  prompts: ['Prompts', 'O texto que cada comando manda para a IA. Dá para testar antes de salvar.'],
+  conectores: ['Conectores', 'Serviços da internet que o bot consulta para responder melhor.'],
+  prompts: ['Prompts', 'O jeito do bot falar e a tarefa de cada comando de IA. Dá para testar antes de salvar.'],
 };
 let tab = 'agora';
 let needLogin = false;
@@ -1589,6 +1647,7 @@ function showTab() {
   if (tab === 'grupos' || tab === 'cotas' || tab === 'comandos') loadConfig();
   if (tab === 'modelos') loadModels();
   if (tab === 'prompts') loadPrompts();
+  if (tab === 'conectores') loadConnectors();
   if (tab === 'estatisticas') loadStats();
   if (tab === 'galeria') loadGallery();
   if (tab === 'jogos') loadGames();
@@ -3350,12 +3409,15 @@ $('mdlg').addEventListener('close', () => { // o foco volta para a tarefa na lis
 });
 
 // ===================== Prompts =====================
-const PR_GROUPS = ['Pesquisa e resumo', 'Zoeira', 'Utilidades', 'Jogos', 'Mídia'];
+const PR_GROUPS = ['Jeito do bot', 'Pesquisa e resumo', 'Zoeira', 'Utilidades', 'Jogos', 'Mídia'];
 let prList = null, prSel = null, prMax = 20000, prBotModel = '';
 let prModels = null; // modelos do servidor, para o teste
 const prDraft = {}; // chave → texto editado e ainda não salvo
 const prSample = {}; // chave → mensagem de exemplo editada
 let prTest = null; // o último teste (um por vez)
+let prPersonaCmd = 'pesquisa'; // o comando usado no teste da persona
+const prIsPersona = (p) => p.key === 'persona';
+const prSampleKey = (p) => (prIsPersona(p) ? `persona:${prPersonaCmd}` : p.key);
 const prOf = (key) => prList && prList.find((p) => p.key === key);
 const prDirty = (key) => prDraft[key] !== undefined && prOf(key) && prDraft[key] !== prOf(key).text;
 function dirtyPrompts() { return prList ? prList.filter((p) => prDirty(p.key)).map((p) => p.key) : []; }
@@ -3391,21 +3453,37 @@ function prSourcePill(p) {
   if (p.source === 'env') return `<span class="pill plain">do .env (${esc(p.envVar)})</span>`;
   return '<span class="pill plain">padrão</span>';
 }
+/** Onde a persona do bot entra: nos comandos que falam com o grupo, antes do texto de cada um. */
+function prPersonaHTML(p) {
+  if (!prOf('persona')) return ''; // bot de antes da persona: ainda não reiniciou
+  if (prIsPersona(p)) {
+    const users = prList.filter((x) => x.persona);
+    if (!users.length) return '';
+    const links = users.map((x) => `<button class="link small" data-pr-go="${esc(x.key)}">${esc(x.label)}</button>`);
+    return `<p class="muted small" style="margin:0 0 12px">Usada por ${links.slice(0, -1).join(', ')} e ${links[links.length - 1]}. Os outros comandos são técnicos e não mudam de jeito.</p>`;
+  }
+  return p.persona
+    ? `<p class="muted small" style="margin:0 0 12px">A <button class="link small" data-pr-go="persona">Persona do bot</button> entra antes deste texto. Aqui fica só a tarefa do comando.</p>`
+    : `<p class="muted small" style="margin:0 0 12px">Comando técnico: a persona do bot não entra aqui.</p>`;
+}
 function renderPromptEditor() {
   const p = prOf(prSel);
   if (!p) { $('pr-editor').innerHTML = '<div class="card empty">Nenhum prompt.</div>'; return; }
   const backTo = p.baseFromEnv ? 'voltar ao .env' : 'restaurar o padrão';
   const fields = p.json ? p.json.map((f) => `<span class="mono">"${esc(f)}"</span>`).join(', ') : '';
+  const persona = prIsPersona(p);
+  const tested = persona ? prOf(prPersonaCmd) || p : p; // de quem é a mensagem de exemplo
   const models = prModels && prModels.ok ? prModels.models.map((m) => m.id) : (prBotModel ? [prBotModel] : []);
   $('pr-editor').innerHTML =
     `<div class="card flush">` +
     `<div class="card-head"><h2>${icon('prompt')}${esc(p.label)}</h2><span class="right">${prSourcePill(p)}</span></div>` +
     `<div class="card-body">` +
     `<p class="muted" style="margin:0 0 12px">${esc(p.help)}</p>` +
+    prPersonaHTML(p) +
     (p.json ? `<div class="notice small">O bot lê a resposta como JSON, com ${fields}. Mantenha esses campos no prompt, senão o comando não entende a resposta.</div>` : '') +
     `<div class="editor">` +
     `<div class="editor-bar">${icon('code')}<span>Prompt do sistema</span><span style="margin-left:auto" id="pr-count"></span><div class="meter" id="pr-meter"><span></span></div></div>` +
-    `<textarea id="pr-text" class="code" rows="16" spellcheck="false" aria-label="${esc(`Prompt do ${p.label}`)}"></textarea>` +
+    `<textarea id="pr-text" class="code" rows="16" spellcheck="false" aria-label="${esc(`Prompt: ${p.label}`)}"></textarea>` +
     `<div class="editor-foot">${icon('shield')}<span>As regras de segurança contra prompt injection entram sempre, depois deste texto.</span></div>` +
     `</div>` +
     (p.source === 'painel' ? `<details class="small" style="margin-top:12px"><summary>ver o texto ${p.baseFromEnv ? 'do .env' : 'padrão'}</summary><pre class="answer">${esc(p.base)}</pre></details>` : '') +
@@ -3419,15 +3497,17 @@ function renderPromptEditor() {
     `<div class="card flush">` +
     `<div class="card-head"><h2>${icon('flask')}Testar</h2><span class="right">entra na fila da GPU · não gasta a cota de ninguém</span></div>` +
     `<div class="card-body">` +
-    `<p class="muted small" style="margin:0 0 10px">Manda o texto acima, mesmo sem salvar, com a mensagem de exemplo abaixo, no formato que o comando usa.</p>` +
+    `<p class="muted small" style="margin:0 0 10px">${persona ? 'Manda a persona acima, mesmo sem salvar, junto com a tarefa de um comando.' : 'Manda o texto acima, mesmo sem salvar, com a mensagem de exemplo abaixo, no formato que o comando usa.'}</p>` +
     `<div class="composer"><textarea id="pr-sample" rows="3" aria-label="Mensagem de exemplo"></textarea>` +
-    `<div class="composer-bar"><span>Modelo</span>` +
+    `<div class="composer-bar">` +
+    (persona ? `<span>Comando</span><select id="pr-command" aria-label="Comando do teste">${prList.filter((x) => x.persona).map((x) => `<option value="${esc(x.key)}" ${x.key === prPersonaCmd ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>` : '') +
+    `<span>Modelo</span>` +
     `<select id="pr-model" aria-label="Modelo do teste">${models.map((id) => `<option value="${esc(id)}" ${id === prBotModel ? 'selected' : ''}>${esc(id)}${id === prBotModel ? ' · o do bot' : ''}</option>`).join('')}</select>` +
     `<button class="primary" id="pr-test"></button></div></div>` +
     `<div id="pr-result"></div>` +
     `</div></div>`;
   $('pr-text').value = prDraft[p.key] !== undefined ? prDraft[p.key] : p.text;
-  $('pr-sample').value = prSample[p.key] !== undefined ? prSample[p.key] : p.sample;
+  $('pr-sample').value = prSample[prSampleKey(p)] !== undefined ? prSample[prSampleKey(p)] : tested.sample;
   updatePromptState();
   renderTest();
 }
@@ -3456,7 +3536,13 @@ $('pr-editor').addEventListener('input', (ev) => {
     prDraft[prSel] = ev.target.value;
     updatePromptState();
     renderPromptList();
-  } else if (ev.target.id === 'pr-sample') prSample[prSel] = ev.target.value;
+  } else if (ev.target.id === 'pr-sample') prSample[prSampleKey(prOf(prSel))] = ev.target.value;
+});
+$('pr-editor').addEventListener('change', (ev) => {
+  if (ev.target.id !== 'pr-command') return;
+  prPersonaCmd = ev.target.value; // cada comando tem a sua mensagem de exemplo
+  const key = `persona:${prPersonaCmd}`;
+  $('pr-sample').value = prSample[key] !== undefined ? prSample[key] : prOf(prPersonaCmd).sample;
 });
 $('pr-editor').addEventListener('keydown', (ev) => {
   if (ev.target.id === 'pr-text' && (ev.metaKey || ev.ctrlKey) && ev.key === 's') { ev.preventDefault(); savePrompt(); }
@@ -3468,6 +3554,7 @@ $('pr-editor').addEventListener('click', (ev) => {
   else if (id === 'pr-discard') { delete prDraft[prSel]; renderPromptList(); renderPromptEditor(); }
   else if (id === 'pr-restore') restorePrompt();
   else if (id === 'pr-test') runPromptTest();
+  else if (el.dataset && el.dataset.prGo) { prSel = el.dataset.prGo; renderPromptList(); renderPromptEditor(); }
   else if (el.dataset && el.dataset.showTest) { prSel = el.dataset.showTest; renderPromptList(); renderPromptEditor(); }
 });
 async function savePrompt() {
@@ -3477,13 +3564,13 @@ async function savePrompt() {
     delete prDraft[p.key];
     applyPrompts(d);
     renderPromptList(); renderPromptEditor();
-    toast(prOf(p.key).source === 'painel' ? `Salvo. O próximo ${p.label} já usa este prompt.` : 'Igual ao padrão: voltou ao padrão.');
+    toast(prOf(p.key).source === 'painel' ? (prIsPersona(p) ? 'Salvo. Os próximos pedidos já usam esta persona.' : `Salvo. O próximo ${p.label} já usa este prompt.`) : 'Igual ao padrão: voltou ao padrão.');
   } catch (err) { toast(`Não salvei: ${err.message}`, true); }
 }
 async function restorePrompt() {
   const p = prOf(prSel); if (!p) return;
   const what = p.baseFromEnv ? 'o texto do .env' : 'o texto padrão';
-  if (!(await confirmDlg({ title: `Voltar o prompt do ${p.label} para ${what}?`, text: 'O texto salvo no painel é apagado.', ok: 'Voltar' }))) return;
+  if (!(await confirmDlg({ title: `Voltar ${prIsPersona(p) ? 'a persona do bot' : `o prompt do ${p.label}`} para ${what}?`, text: 'O texto salvo no painel é apagado.', ok: 'Voltar' }))) return;
   try {
     const d = await api('/api/prompts', { key: p.key, text: null });
     delete prDraft[p.key];
@@ -3495,7 +3582,7 @@ async function restorePrompt() {
 async function runPromptTest() {
   const p = prOf(prSel); if (!p) return;
   try {
-    const d = await api('/api/prompts/testar', { key: p.key, text: $('pr-text').value, sample: $('pr-sample').value, model: $('pr-model').value });
+    const d = await api('/api/prompts/testar', { key: p.key, text: $('pr-text').value, sample: $('pr-sample').value, model: $('pr-model').value, command: prIsPersona(p) ? prPersonaCmd : undefined });
     prTest = d.test;
     renderTest(); updatePromptState(); pollTest();
   } catch (err) { toast(err.message, true); }
@@ -3517,7 +3604,8 @@ function renderTest() {
   const box = $('pr-result'); if (!box) return;
   const t = prTest;
   if (!t) { setHTML(box, ''); return; }
-  const label = (prOf(t.key) || {}).label || t.key;
+  const name = (key) => (prOf(key) || {}).label || key;
+  const label = t.command ? `${name(t.key)} no ${name(t.command)}` : name(t.key);
   if (t.key !== prSel) {
     setHTML(box, `<p class="small muted" style="margin:12px 0 0">Último teste: ${esc(label)} (${t.state === 'ok' ? 'pronto' : t.state === 'erro' ? 'falhou' : 'em andamento'}). <button class="link small" data-show-test="${esc(t.key)}">ver</button></p>`);
     return;
@@ -3531,7 +3619,7 @@ function renderTest() {
     head = `<span class="pill run">gerando</span><span class="muted small">${esc(t.stage || t.model)} · <span data-since="${t.startedAt}"></span></span>`;
     body = `<div class="chat">${bot}<div class="bubble typing" aria-label="gerando"><i></i><i></i><i></i></div></div>`;
   } else if (t.state === 'ok') {
-    const stats = [t.model, aiText(t.ai), t.startedAt ? dur(t.endedAt - t.startedAt) : ''].filter(Boolean).join(' · ');
+    const stats = [t.command && name(t.command), t.model, aiText(t.ai), t.startedAt ? dur(t.endedAt - t.startedAt) : ''].filter(Boolean).join(' · ');
     const json = t.json ? (t.json.ok ? '<span class="pill ok">JSON no formato certo</span>' : `<span class="pill err">${esc(t.json.error)}</span>`) : '';
     head = `<span class="pill ok">pronto</span>${json}<span class="muted small">${esc(stats)}</span>`;
     body = `<div class="chat">${bot}<div class="bubble ${t.json ? 'mono' : ''}">${esc(t.answer) || '<span class="muted">(resposta vazia)</span>'}</div></div>`;
@@ -3540,6 +3628,220 @@ function renderTest() {
   }
   setHTML(box, `<div class="row" style="margin-top:14px">${head}</div>${body}`);
 }
+
+// ===================== Conectores =====================
+let conns = null; // { connectors, groups, maxTools }
+let cd = null; // gaveta aberta: { id, on, some, picked, tools, found, busy, msg, err }
+const connOf = (id) => conns.connectors.find((c) => c.id === id);
+async function loadConnectors(quiet) {
+  try {
+    conns = await api('/api/conectores');
+    $('cn-error').innerHTML = '';
+    renderConnectors();
+  } catch (err) {
+    if (quiet && conns) return;
+    // a página é lida do disco a cada abertura: depois de atualizar, ela pode ser mais nova que o bot
+    $('cn-error').innerHTML = `<div class="notice err">${err.message === 'rota desconhecida' ? 'Reinicie o bot para usar esta aba.' : esc(err.message)}</div>`;
+  }
+}
+function connPill(c) {
+  if (!c.on) return '';
+  if (c.last && c.last.error) return '<span class="pill err">com problema</span>';
+  return c.last ? '<span class="pill ok">funcionando</span>' : '<span class="pill ok">ligado</span>';
+}
+const connUse = (c) => (c.monthlyFree ? `${num(c.usage.cost)} de ${num(c.monthlyFree)} ${c.unit} no mês` : plural(c.usage.calls, 'uso no mês', 'usos no mês'));
+const connHelp = (c) => (c.mcp ? `${c.site.replace(/^https?:\/\//, '')} · ${plural(c.mcp.use.length, 'ferramenta marcada', 'ferramentas marcadas')} de ${num(c.mcp.tools.length)}` : c.help);
+function renderConnectors() {
+  $('cn-card').hidden = false;
+  $('cn-search').hidden = conns.connectors.length <= 8;
+  const q = $('cn-search').hidden ? '' : fold($('cn-q').value.trim());
+  const shown = conns.connectors.filter((c) => fold(`${c.name} ${c.site}`).includes(q));
+  setHTML($('cn-list'), !shown.length ? '<div class="empty">Nenhum serviço com esse nome.</div>' : shown.map((c) => `<div class="grp" data-conn="${esc(c.id)}"><span class="cn-ic">${icon(c.mcp ? 'plug' : 'globe')}</span>` +
+    `<div class="grp-main"><button type="button" class="grp-open" data-act="open"><span class="grp-name"><span>${esc(c.name)}</span>${connPill(c)}</span></button>` +
+    `<div class="grp-sub">${esc(connHelp(c))}${c.mcp ? '' : ` Usado no ${esc(c.usedBy.join(', '))}.`}</div></div>` +
+    `${c.on ? `<span class="cn-use">${connUse(c)}</span>` : ''}` +
+    `<label class="switch"><input type="checkbox" data-act="on" aria-label="Ligar o ${esc(c.name)}" ${c.on ? 'checked' : ''}><span></span></label>${icon('right')}</div>`).join(''));
+}
+$('cn-list').addEventListener('click', (ev) => { if (ev.target.closest('[data-act=open]')) openConnector(ev.target.closest('[data-conn]').dataset.conn); });
+$('cn-list').addEventListener('change', async (ev) => {
+  const el = ev.target, c = connOf(el.closest('[data-conn]').dataset.conn), on = el.checked;
+  const go = !on || await confirmDlg({ title: `Ligar o ${c.name}?`, text: `O que sai do bot para o serviço: ${c.sends.charAt(0).toLowerCase()}${c.sends.slice(1)}`, ok: 'Ligar' });
+  try {
+    if (go) { conns = await api('/api/conectores', { id: c.id, on }); toast(on ? `${c.name} ligado.` : `${c.name} desligado.`); }
+  } catch (err) { toast(err.message, true); }
+  $('cn-list')._html = null; // o botão volta para o que está valendo
+  renderConnectors();
+});
+
+$('cn-q').addEventListener('input', renderConnectors);
+
+// ----- Adicionar um serviço MCP -----
+const IDEAS = [
+  { name: 'Voos', by: 'Kiwi.com', url: 'https://mcp.kiwi.com' },
+  { name: 'Hotéis', by: 'Trivago', url: 'https://mcp.trivago.com/mcp' },
+  { name: 'Previsão do tempo', by: 'Sidetrip, com dados do Open-Meteo', url: 'https://demo-weather.sidetrip.ai/mcp' },
+];
+$('ad-ideas').innerHTML = IDEAS.map((i, n) => `<button type="button" class="cn-idea" data-idea="${n}"><span class="grp-main"><b>${esc(i.name)}</b><span class="grp-sub">${esc(i.by)}</span></span><span class="link small">Preencher</span></button>`).join('');
+$('cn-add').addEventListener('click', () => { $('ad-form').reset(); $('ad-msg').textContent = ''; $('adlg').showModal(); });
+$('adlg').addEventListener('click', (ev) => {
+  if (ev.target === $('adlg') || ev.target.closest('[data-act=close]')) return $('adlg').close();
+  const b = ev.target.closest('[data-idea]'); if (!b) return;
+  const idea = IDEAS[b.dataset.idea];
+  $('ad-url').value = idea.url; $('ad-name').value = idea.name; $('ad-key').value = ''; $('ad-msg').textContent = '';
+  $('ad-go').focus();
+});
+$('adlg').addEventListener('close', () => { $('ad-key').value = ''; });
+$('ad-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const go = $('ad-go'); if (go.disabled) return;
+  go.disabled = true; go.textContent = 'Conectando…'; $('ad-msg').textContent = '';
+  try {
+    conns = await api('/api/conectores/adicionar', { url: $('ad-url').value, name: $('ad-name').value, key: $('ad-key').value, header: $('ad-header').value });
+    $('adlg').close();
+    renderConnectors();
+    openConnector(conns.added, 'Conectado. Confira as ferramentas, ligue e salve.');
+  } catch (err) { $('ad-msg').textContent = err.message === 'rota desconhecida' ? 'Reinicie o bot para adicionar serviços.' : `Não deu: ${err.message}`; }
+  go.disabled = false; go.textContent = 'Conectar';
+});
+
+function openConnector(id, msg = '') {
+  const c = connOf(id);
+  cd = { id, on: c.on, some: !!c.groups, picked: new Set(c.groups || []), tools: c.mcp && new Set(c.mcp.use), found: null, busy: false, msg, err: false };
+  renderConnDlg();
+  $('cdlg').showModal();
+  $('cd-body').scrollTop = 0;
+}
+const TOOL_NOTE = { 'nao-diz': 'O serviço não informa se ela altera alguma coisa. ', altera: 'Altera coisas no serviço, por isso o bot não usa. ' };
+/** A lista de ferramentas de um serviço MCP, para marcar as que a IA pode usar. */
+function toolsSection(c) {
+  const { tools } = c.mcp;
+  return `<div class="dlg-section"><div class="section-label"><span><b>Ferramentas que a IA pode usar</b></span><span id="cd-tn"></span></div>` +
+    (tools.length > 8 ? `<div class="gd-tools"><label class="search">${icon('search')}<input type="search" id="cd-tq" placeholder="Buscar" aria-label="Buscar ferramenta"></label></div>` : '') +
+    tools.map((t) => `<label class="gp cn-tool ${t.kind === 'altera' ? 'no' : ''}" data-tfind="${esc(fold(`${t.title} ${t.name}`))}"><input type="checkbox" data-act="tool" data-id="${esc(t.name)}" ${cd.tools.has(t.name) ? 'checked' : ''} ${t.kind === 'altera' ? 'disabled' : ''}>` +
+      `<span class="grp-main"><b>${esc(t.title)}</b><span class="grp-sub">${esc(TOOL_NOTE[t.kind] || '')}${esc(t.text)}</span></span></label>`).join('') + `</div>`;
+}
+const KEY_FROM = { painel: 'Chave salva no painel.', env: 'Usando a chave do .env.' };
+function renderConnDlg() {
+  const c = connOf(cd.id);
+  setHTML($('cd-head'), `<span class="cn-ic">${icon(c.mcp ? 'plug' : 'globe')}</span><div class="grp-main"><div class="dlg-title" id="cd-title">${esc(c.name)}</div><div class="grp-sub">${esc(c.help)}</div></div>`);
+  const typed = $('cd-key') ? $('cd-key').value : '', query = $('cd-query') ? $('cd-query').value : '';
+  const choice = (value, title, sub) => `<label class="choice"><input type="radio" name="cd-where" value="${value}" ${(value === 'some') === cd.some ? 'checked' : ''}><span class="radio"></span>` +
+    `<span class="choice-main"><span class="choice-title">${title}</span><span class="choice-sub">${sub}</span></span></label>`;
+  const list = conns.groups.groups || [];
+  const share = c.monthlyFree ? Math.min(1, c.usage.cost / c.monthlyFree) : 0;
+  $('cd-body').innerHTML =
+    (c.on && c.last && c.last.error ? `<div class="notice err">Na última vez não deu: ${esc(c.last.error)}. ${c.mcp ? 'Quando ele falha, o bot procura a resposta de outro jeito.' : 'Enquanto isso, o bot responde de memória.'}</div>` : '') +
+    `<label class="gd-answer">Ligado<span class="switch"><input type="checkbox" id="cd-on" ${cd.on ? 'checked' : ''}><span></span></span></label>` +
+    `<div class="muted small"><b>O que sai do bot:</b> ${esc(c.sends)}</div>` +
+    (c.mcp ? toolsSection(c) : '') +
+    `<div class="dlg-section"><label for="cd-key"><b>Chave de acesso</b></label>` +
+      `<div class="cn-key"><input type="password" id="cd-key" autocomplete="off" spellcheck="false" placeholder="${c.key ? 'Cole aqui para trocar' : 'Cole a chave aqui'}"></div>` +
+      `<div class="muted small">${c.key ? `${KEY_FROM[c.key]} ${c.key === 'painel' ? '<button type="button" class="link small danger" data-act="forget">Apagar</button>' : ''}` : esc(c.keyHelp)} ` +
+      `<a href="${esc(c.site)}" target="_blank" rel="noopener noreferrer">Abrir o site</a></div></div>` +
+    `<div class="dlg-section"><div style="margin-bottom:10px"><b>Onde vale</b></div><div class="choices two" role="radiogroup" aria-label="Onde vale">` +
+      `${choice('all', 'Em todos os grupos', 'E nas conversas diretas, se estiverem liberadas.')}${choice('some', 'Só nos escolhidos', c.mcp ? 'Nos outros, a IA não usa este serviço.' : 'Nos outros, o bot responde de memória.')}</div>` +
+      (cd.some ? (list.length
+        ? `<div class="gd-tools"><label class="search">${icon('search')}<input type="search" id="cd-q" placeholder="Buscar" aria-label="Buscar grupo"></label></div>` +
+          list.map((g) => `<label class="gp" data-find="${esc(fold(g.name))}"><input type="checkbox" data-act="pick" data-id="${esc(g.id.toLowerCase())}" ${cd.picked.has(g.id.toLowerCase()) ? 'checked' : ''}>${groupAvatar(g)}<span class="grp-main"><b>${esc(g.name)}</b><span class="grp-sub">${membersText(g)}</span></span></label>`).join('')
+        : `<div class="empty">Não consegui listar os grupos agora${conns.groups.error ? `: ${esc(conns.groups.error)}` : ''}.</div>`) : '') + `</div>` +
+    `<div class="dlg-section"><div class="section-label"><span>Uso neste mês: ${c.mcp ? plural(c.usage.calls, 'consulta', 'consultas') : plural(c.usage.calls, 'busca', 'buscas')}</span><span>${c.mcp ? '' : connUse(c)}</span></div>` +
+      (c.monthlyFree ? `<div class="meter ${share >= 0.95 ? 'crit' : share >= 0.75 ? 'warn' : ''}"><span style="width:${(share * 100).toFixed(1)}%"></span></div>` : '') + `</div>` +
+    `<div class="dlg-section"><label for="cd-query"><b>Testar</b></label><div class="cn-key"><input type="text" id="cd-query" maxlength="300" placeholder="${c.mcp ? 'Uma pergunta que ele saberia responder' : 'Ex.: quem foi o campeão brasileiro de 2026?'}"><button type="button" data-act="test">${c.mcp ? 'Testar' : 'Buscar'}</button></div><div id="cd-found"></div></div>` +
+    (c.mcp ? `<div class="dlg-section cn-end"><button type="button" data-act="refresh">Atualizar ferramentas</button><button type="button" class="danger" data-act="remove">Remover serviço</button></div>` : '');
+  $('cd-key').value = typed; $('cd-query').value = query;
+  renderFound(); syncConnDlg();
+}
+function renderFound() {
+  const el = $('cd-found'); if (!el) return;
+  if (connOf(cd.id).mcp && !cd.busy && cd.found) {
+    const p = cd.found.picked;
+    el.innerHTML = !p ? '<div class="muted small">A IA não usaria este serviço para essa pergunta.</div>'
+      : `<div class="small">A IA escolheu <b>${esc(p.title)}</b> com ${esc(Object.entries(p.args).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ') || 'nenhum dado')}.${p.failed ? ' O serviço não conseguiu responder:' : ' O serviço respondeu:'}</div><div class="cn-out small">${esc(p.text)}</div>`;
+    return;
+  }
+  el.innerHTML = cd.busy ? `<div class="muted small"><span class="spin sm"></span> ${connOf(cd.id).mcp ? 'a IA está escolhendo…' : 'buscando…'}</div>`
+    : !cd.found ? '' : cd.found.length
+      ? `<ul class="cn-found">${cd.found.map((r) => `<li>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(r.title || r.site)}</b></a>` : `<b>${esc(r.title)}</b>`}<div class="muted small">${esc(r.site)}</div><div class="small">${esc(r.text)}</div></li>`).join('')}</ul>`
+      : '<div class="muted small">Nenhum resultado para isso.</div>';
+}
+/** O que mudou na gaveta e ainda não foi salvo. */
+function connChanges() {
+  const c = connOf(cd.id), out = {};
+  if (cd.on !== c.on) out.on = cd.on;
+  if ($('cd-key').value.trim()) out.key = $('cd-key').value.trim();
+  const now = cd.some ? [...cd.picked].sort() : null, was = c.groups ? [...c.groups].sort() : null;
+  if (JSON.stringify(now) !== JSON.stringify(was)) out.groups = now;
+  if (c.mcp && JSON.stringify([...cd.tools].sort()) !== JSON.stringify([...c.mcp.use].sort())) out.tools = [...cd.tools];
+  return out;
+}
+function syncConnDlg() {
+  const q = $('cd-q') ? fold($('cd-q').value.trim()) : '';
+  for (const el of $('cd-body').querySelectorAll('[data-find]')) el.hidden = !!q && !el.dataset.find.includes(q);
+  const tq = $('cd-tq') ? fold($('cd-tq').value.trim()) : '';
+  for (const el of $('cd-body').querySelectorAll('[data-tfind]')) el.hidden = !!tq && !el.dataset.tfind.includes(tq);
+  if ($('cd-tn')) $('cd-tn').textContent = `${num(cd.tools.size)} de ${num(connOf(cd.id).mcp.tools.length)}`;
+  $('cd-foot').innerHTML = (cd.msg ? `<div class="gd-msg ${cd.err ? 'err' : ''}" role="status">${esc(cd.msg)}</div>` : '') +
+    `<span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="button" class="primary" data-act="save" ${Object.keys(connChanges()).length ? '' : 'disabled'}>Salvar</button>`;
+}
+/** Envia a mudança e redesenha a gaveta com o que ficou valendo. */
+async function sendConn(changes, done) {
+  try {
+    conns = await api('/api/conectores', { id: cd.id, ...changes });
+    const c = connOf(cd.id);
+    if (changes.key !== undefined) $('cd-key').value = '';
+    cd = { ...cd, on: c.on, some: !!c.groups, picked: new Set(c.groups || []), tools: c.mcp && new Set(c.mcp.use), msg: done, err: false };
+    renderConnectors(); renderConnDlg();
+  } catch (err) { cd.msg = `Não salvei: ${err.message}`; cd.err = true; syncConnDlg(); }
+}
+$('cd-body').addEventListener('input', (ev) => { if (['cd-key', 'cd-q', 'cd-tq'].includes(ev.target.id)) { cd.msg = ''; syncConnDlg(); } });
+$('cd-body').addEventListener('change', (ev) => {
+  const el = ev.target;
+  cd.msg = '';
+  if (el.id === 'cd-on') cd.on = el.checked;
+  else if (el.name === 'cd-where') { cd.some = el.value === 'some'; renderConnDlg(); $('cd-body').querySelector('[name=cd-where]:checked').focus(); return; }
+  else if (el.dataset.act === 'pick') { if (el.checked) cd.picked.add(el.dataset.id); else cd.picked.delete(el.dataset.id); }
+  else if (el.dataset.act === 'tool') { if (el.checked) cd.tools.add(el.dataset.id); else cd.tools.delete(el.dataset.id); }
+  else return;
+  syncConnDlg();
+});
+$('cd-body').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'cd-query') testConn(); });
+async function testConn() {
+  const query = $('cd-query').value.trim();
+  if (!query || cd.busy) return;
+  const ch = connChanges();
+  if (ch.key || ch.tools) { cd.msg = 'Salve antes de testar.'; cd.err = true; return syncConnDlg(); }
+  const mine = cd;
+  cd.busy = true; cd.msg = ''; renderFound(); syncConnDlg();
+  let d = null, why = '';
+  try { d = await api('/api/conectores/testar', { id: cd.id, query }); } catch (err) { why = err.message; }
+  if (cd !== mine) return; // fechou ou trocou de conector no meio
+  cd.busy = false; cd.found = !d ? null : d.found || { picked: d.picked };
+  if (d) { conns = d; renderConnectors(); renderConnDlg(); } else { cd.msg = `O teste falhou: ${why}`; cd.err = true; renderFound(); syncConnDlg(); loadConnectors(true); }
+}
+$('cdlg').addEventListener('click', async (ev) => {
+  if (ev.target === $('cdlg')) return $('cdlg').close();
+  const b = ev.target.closest('button[data-act]'); if (!b) return;
+  if (b.dataset.act === 'close') $('cdlg').close();
+  else if (b.dataset.act === 'test') testConn();
+  else if (b.dataset.act === 'save') { b.disabled = true; await sendConn(connChanges(), 'Salvo. Já está valendo no bot.'); }
+  else if (b.dataset.act === 'refresh') {
+    b.disabled = true;
+    const { id } = cd;
+    try {
+      conns = await api('/api/conectores/atualizar', { id });
+      renderConnectors();
+      if (cd && cd.id === id) { const { scrollTop } = $('cd-body'); cd = { ...cd, on: connOf(id).on, tools: new Set(connOf(id).mcp.use), msg: 'Ferramentas atualizadas.', err: false }; renderConnDlg(); $('cd-body').scrollTop = scrollTop; }
+    } catch (err) { if (cd && cd.id === id) { cd.msg = `Não atualizei: ${err.message}`; cd.err = true; b.disabled = false; syncConnDlg(); } }
+  } else if (b.dataset.act === 'remove') {
+    const { id } = cd, { name } = connOf(id);
+    if (!await confirmDlg({ title: `Remover ${name}?`, text: 'O serviço sai do bot, com a chave e as escolhas dele. Para voltar, é só adicionar de novo.', ok: 'Remover', danger: true })) return;
+    try { conns = await api('/api/conectores/remover', { id }); $('cdlg').close(); renderConnectors(); toast(`${name} removido.`); } catch (err) { toast(err.message, true); }
+  } else if (b.dataset.act === 'forget') {
+    if (await confirmDlg({ title: 'Apagar a chave?', text: 'O bot deixa de usar esta chave agora. No site do serviço ela continua existindo.', ok: 'Apagar', danger: true })) await sendConn({ key: null }, 'Chave apagada.');
+  }
+});
+$('cd-close').addEventListener('click', () => $('cdlg').close());
+$('cdlg').addEventListener('close', () => { $('cd-body').innerHTML = ''; cd = null; });
 
 // ===================== Estatísticas =====================
 let statsDays = 30, stats = null;
@@ -4242,6 +4544,7 @@ async function tick() {
   else if (tab === 'modelos' && tickCount % 2 === 0) { await loadState(); renderModelInfo(); }
   else if (tab === 'jogos') { await loadGames(true); if (tickCount % 5 === 0) loadState(); }
   else if (tab === 'avisos' && tickCount % 2 === 0) { await loadAlerts(true); loadState(); }
+  else if (tab === 'conectores' && tickCount % 5 === 0) { await loadConnectors(true); loadState(); }
   else if (tab === 'galeria' && tickCount % 5 === 0) { await loadGallery(true); loadState(); }
   else if (tab === 'estatisticas' && tickCount % 15 === 0) { await loadStats(true); loadState(); }
   else if (tickCount % 5 === 0) loadState(); // nas abas de configuração, só o selo do WhatsApp e os avisos
