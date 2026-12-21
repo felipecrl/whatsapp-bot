@@ -1,10 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
-const config = require('./config');
-const comfy = require('./comfyuiClient');
+const config = require('../config');
+const comfy = require('../services/comfyuiClient');
 const imageEditor = require('./memeComfyui');
-const { unloadModel } = require('./ai');
+const { unloadModel } = require('../services/ai');
 
 /**
  * 🎬 Geração de vídeo via ComfyUI (PC da IA com RTX 4090, via Tailscale).

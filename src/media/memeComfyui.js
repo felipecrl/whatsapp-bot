@@ -7,8 +7,8 @@
  *   - flux1  (legado): Flux 1 Dev (txt2img e img2img clássico)
  *   - z-image (legado): Z-Image Turbo (`z_image_turbo_bf16.safetensors`)
  */
-const config = require('./config');
-const comfy = require('./comfyuiClient');
+const config = require('../config');
+const comfy = require('../services/comfyuiClient');
 
 const DEFAULT_NEGATIVE = 'text, typography, letters, words, watermark, caption, signature';
 

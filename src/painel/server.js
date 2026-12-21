@@ -22,11 +22,11 @@ const path = require('path');
 const QRCode = require('qrcode-terminal/vendor/QRCode');
 const QRErrorCorrectLevel = require('qrcode-terminal/vendor/QRCode/QRErrorCorrectLevel');
 
-const ai = require('../ai');
-const comfy = require('../comfyuiClient');
+const ai = require('../services/ai');
+const comfy = require('../services/comfyuiClient');
 const config = require('../config');
-const historiaFile = require('../historiaFile');
-const jogos = require('../jogos');
+const historiaFile = require('../core/historiaFile');
+const jogos = require('../games/jogos');
 const botStatus = require('../core/botStatus');
 const gallery = require('../core/gallery');
 const health = require('../core/health');

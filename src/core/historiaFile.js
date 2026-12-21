@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const DIR = path.join(__dirname, '..', 'data', 'historia');
+const DIR = path.join(__dirname, '..', '..', 'data', 'historia');
 
 const TIMEZONE = 'America/Sao_Paulo';
 

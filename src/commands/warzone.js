@@ -2,7 +2,7 @@
 /** Comandos do Warzone (MetaRadar): !Meta, !Arma e !Diff. */
 
 const config = require('../config');
-const warzone = require('../warzone');
+const warzone = require('../services/warzone');
 const { refuseBlocked } = require('../core/permissions');
 const { consumeQuota, quotaStatusText, refuseNoQuota } = require('../core/quota');
 const { replyWithMention, senderId, shortId } = require('../core/whatsapp');

@@ -3,14 +3,14 @@
 
 const path = require('path');
 const { MessageMedia } = require('whatsapp-web.js');
-const { askAI } = require('../ai');
-const comfyClient = require('../comfyuiClient');
+const { askAI } = require('../services/ai');
+const comfyClient = require('../services/comfyuiClient');
 const config = require('../config');
-const meme = require('../meme');
-const memeCaption = require('../memeCaption');
-const musica = require('../musica');
-const sticker = require('../sticker');
-const video = require('../video');
+const meme = require('../media/meme');
+const memeCaption = require('../media/memeCaption');
+const musica = require('../media/musica');
+const sticker = require('../media/sticker');
+const video = require('../media/video');
 const { readGroupToday } = require('../core/history');
 const { IMAGE_SHORTCUTS, MUSIC_SHORTCUTS, downloadCommandImage, extractModelPrefix, trackTempFile } = require('../core/media');
 const { refuseBlocked } = require('../core/permissions');

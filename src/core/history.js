@@ -2,8 +2,8 @@
 /** Mensagens de hoje de um grupo (arquivo do dia + histórico do WhatsApp na 1ª leitura). */
 
 const config = require('../config');
-const historia = require('../historia');
-const historiaFile = require('../historiaFile');
+const historia = require('./historia');
+const historiaFile = require('./historiaFile');
 const { chatId } = require('./whatsapp');
 
 /** Mensagens de hoje apenas deste chat (JSONL filtrado + cache do WhatsApp). */

@@ -7,11 +7,11 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const config = require('./config');
-const tasks = require('./core/tasks');
+const config = require('../config');
+const tasks = require('../core/tasks');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const WORKFLOWS_DIR = path.join(__dirname, 'workflows');
+const WORKFLOWS_DIR = path.join(__dirname, '..', 'workflows');
 
 function loadWorkflow(filename) {
   const raw = fs.readFileSync(path.join(WORKFLOWS_DIR, filename), 'utf8');

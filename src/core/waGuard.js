@@ -19,7 +19,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const botStatus = require('./core/botStatus');
+const botStatus = require('./botStatus');
 
 const DEAD_PAGE_RE =
   /detached Frame|Execution context was destroyed|Target closed|Session closed|Connection closed|browser has disconnected|Navigating frame was detached|Requesting main frame too early/i;

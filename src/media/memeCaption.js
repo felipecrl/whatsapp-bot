@@ -10,7 +10,7 @@ const sharp = require('sharp');
 
 // Archivo Black (fonte livre, licença SIL OFL: assets/fonts/OFL.txt) embutida via data-URL
 // no SVG → o resvg SEMPRE usa essa fonte (se o arquivo sumir, caímos no fallback do sistema)
-const FONT_PATH = path.join(__dirname, '..', 'assets', 'fonts', 'ArchivoBlack-Regular.ttf');
+const FONT_PATH = path.join(__dirname, '..', '..', 'assets', 'fonts', 'ArchivoBlack-Regular.ttf');
 let FONT_DATA_URL = null;
 try {
   FONT_DATA_URL = 'data:font/ttf;base64,' + fs.readFileSync(FONT_PATH).toString('base64');

@@ -88,7 +88,7 @@ module.exports = {
   // Zoação individual do dia (IA local, consome cota) — !Zoa @pessoa
   zoaCommand: settings.build('ZOA_COMMAND'),
 
-  // Jogos de grupo (src/jogos.js)
+  // Jogos de grupo (src/games/jogos.js)
   // !10seg: quem responder primeiro dentro da janela PAGA a rodada (sem IA/cota)
   seg10Command: settings.build('SEG10_COMMAND'),
   seg10WindowSec: settings.build('SEG10_WINDOW_SEC'),
@@ -274,7 +274,7 @@ module.exports = {
 
   // API pública do MetaRadar (docs e termos: https://metaradar.gg/developers)
   // Termos: mostrar o crédito (a API devolve em `attribution`), cachear (máx. 1 fetch/hora),
-  // uso apenas para exibição. O cache em memória (src/warzone.js) cuida do limite.
+  // uso apenas para exibição. O cache em memória (src/services/warzone.js) cuida do limite.
   warzone: {
     apiBase: (process.env.WARZONE_API_BASE || 'https://metaradar.gg/api/v1').replace(/\/+$/, ''),
     game: (process.env.WARZONE_GAME || 'warzone').trim().toLowerCase(),

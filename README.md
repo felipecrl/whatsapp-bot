@@ -228,6 +228,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 ```
 index.js                 cache de DNS, horário nos logs (e cópia para o painel), erros soltos não derrubam o bot
 src/bot.js               cliente do WhatsApp (QR, reconexão, boas-vindas) e o filtro de cada mensagem
+src/config.js            lê o .env (com o que foi mudado no painel por cima)
 src/commands/            os comandos, um arquivo por assunto
   index.js               ORDER: a ordem em que os comandos são testados + resposta a comando desconhecido
   text.js                !Pesquisa, !Resumo, !Zoa, !Duelo, !Traduza, !Piada e cia.
@@ -245,9 +246,14 @@ src/core/                o que os comandos compartilham
   stats.js               resumo de cada dia para as estatísticas; gallery.js (galeria de mídias)
   serverDisk.js          SSD do servidor de IA por SSH (espaço, velocidade, swap), para a aba Agora
   health.js              confere a IA, o ComfyUI, o WhatsApp e a fila e avisa quando algo cai
+  waGuard.js             reconecta o WhatsApp quando a aba dele morre; rateLimiter.js (contagem da cota)
+  historia.js            !Top10 e !QuemDisse a partir do dia gravado por historiaFile.js
   botStatus.js           estado do WhatsApp; dnsCache.js (consultas de DNS simultâneas atrasavam 5 s no Tailscale)
+src/services/            serviços de fora: ai.js (llama-swap), comfyuiClient.js, warzone.js, climaMega.js
+src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme
+src/games/               jogos.js (os jogos em andamento em cada conversa) e impostor.js
+src/workflows/           os fluxos do ComfyUI (JSON) que src/media usa
 src/painel/              o painel: server.js (servidor HTTP e API) e pagina.html (a página)
-src/*.js                 integrações: ai (llama-swap), comfyuiClient, memeComfyui, video, musica, warzone...
 ```
 
 **Criar um comando:** escreva a entrada `{ name, match, run }` no arquivo do assunto em `src/commands/`, acrescente o `name` em `ORDER` (`src/commands/index.js`) e, se ele puder ser bloqueado por grupo, a chave em `GROUP_COMMAND_DEFS` (`src/core/permissions.js`). Dentro do `run`, `refuseBlocked(ctx, chave, comando)` cuida do "não liberado neste grupo" e `refuseNoQuota(msg, userName)` da cota. Se ele usa a IA, registre o prompt com `prompts.define(chave, { label, group, text, sample })` e passe `prompts.get(chave)` ao `askAI`: assim ele aparece na aba Prompts do painel.

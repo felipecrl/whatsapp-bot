@@ -15,8 +15,8 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
-const ai = require('../ai');
-const comfy = require('../comfyuiClient');
+const ai = require('../services/ai');
+const comfy = require('../services/comfyuiClient');
 const config = require('../config');
 const botStatus = require('./botStatus');
 const tasks = require('./tasks');

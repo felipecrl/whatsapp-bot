@@ -1,7 +1,7 @@
 'use strict';
 /** Comandos de texto com IA: !Pesquisa, !Resumo, !Zoa, !Duelo e os "IA fofa" (!Traduza, !Piada...). */
 
-const { askAI } = require('../ai');
+const { askAI } = require('../services/ai');
 const config = require('../config');
 const { readGroupToday } = require('../core/history');
 const { blockedCommandMessage, commandAllowed, refuseBlocked } = require('../core/permissions');

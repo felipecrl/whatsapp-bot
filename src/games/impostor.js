@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SCORES_FILE = path.join(__dirname, '..', 'data', 'impostor-scores.json');
+const SCORES_FILE = path.join(__dirname, '..', '..', 'data', 'impostor-scores.json');
 
 // Guarda os IDs/chaves das frases já sorteadas no dia por grupo para não repetir seguidamente
 const usedByChat = new Map(); // chatJid → { date, keys: Set<string> }

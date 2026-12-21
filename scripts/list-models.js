@@ -1,6 +1,6 @@
 require('dotenv').config();
 const config = require('../src/config');
-const { listModels } = require('../src/ai');
+const { listModels } = require('../src/services/ai');
 
 listModels()
   .then((models) => {

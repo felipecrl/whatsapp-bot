@@ -1,9 +1,9 @@
 'use strict';
 /** Comandos de informação: !Comandos, !Grupos, !Clima, !Mega e !Dolar. */
 
-const climaMega = require('../climaMega');
+const climaMega = require('../services/climaMega');
 const config = require('../config');
-const warzone = require('../warzone');
+const warzone = require('../services/warzone');
 const { groupAllowedKeys, refuseBlocked } = require('../core/permissions');
 const { chatId, isAdmin, replyWithMention, senderId, waRun } = require('../core/whatsapp');
 

@@ -10,9 +10,9 @@
  *   - acestep-aio (legado):         ACE-Step 1.5 Turbo AIO (`ace_step_1.5_turbo_aio.safetensors`)
  */
 const path = require('path');
-const config = require('./config');
-const comfy = require('./comfyuiClient');
-const { unloadModel, askAI } = require('./ai');
+const config = require('../config');
+const comfy = require('../services/comfyuiClient');
+const { unloadModel, askAI } = require('../services/ai');
 
 // Perfis curados por gênero: garantem instrumentação, BPM, tom e guia de letra fiéis ao estilo.
 const STYLE_PROFILES = {
