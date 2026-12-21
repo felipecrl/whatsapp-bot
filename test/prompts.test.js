@@ -96,6 +96,18 @@ suite('persona e prompts com o bot ligado', async ({ check }) => {
       check(`${texto}: só a tarefa`, s.startsWith(tarefa) && !s.includes(INICIO), s.slice(0, 300));
     }
 
+    // !piada sem tema: o bot sorteia um assunto, sem repetir; com tema, vale o da pessoa
+    const pedidos = [];
+    for (const texto of ['!piada', '!piada', '!piada', '!piada', '!piada', '!piada de sogra']) {
+      const mark = bot.ai.calls.length;
+      await promptOf(texto);
+      pedidos.push(bot.ai.calls[mark].messages[1].content);
+    }
+    const sorteados = pedidos.slice(0, 5);
+    check('!piada sem tema: sorteia um assunto', sorteados.every((q) => /^Piada sobre: \S/.test(q) && !/undefined/.test(q)), pedidos);
+    check('!piada sem tema: não repete o assunto', new Set(sorteados).size === 5, sorteados);
+    check('!piada com tema: vale o da pessoa', pedidos[5] === 'Piada sobre: de sogra', pedidos[5]);
+
     const lista = await bot.api('/api/prompts');
     check('o painel lista a persona na frente', lista.prompts[0].key === 'persona' && lista.prompts.filter((p) => p.persona).length === COM_PERSONA.length, lista.prompts.map((p) => p.key));
 

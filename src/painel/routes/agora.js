@@ -4,6 +4,7 @@ const QRCode = require('qrcode-terminal/vendor/QRCode');
 const QRErrorCorrectLevel = require('qrcode-terminal/vendor/QRCode/QRErrorCorrectLevel');
 
 const ai = require('../../services/ai');
+const aiServices = require('../../core/aiServices');
 const comfy = require('../../services/comfyuiClient');
 const config = require('../../config');
 const jogos = require('../../games/jogos');
@@ -67,6 +68,7 @@ async function buildState() {
       ok: iaServer.ok,
       error: iaServer.error || null,
       configuredModel: config.ai.model,
+      cloud: aiServices.status(config.ai.cloudModel), // { name, model, ready, why } ou null
       loaded,
       unloadAt,
       last: activity.lastResult,

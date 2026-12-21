@@ -390,8 +390,9 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
   let pedidoTexto = ''; // o que a letra deve contar (o estilo entra depois de escolhido)
   let styleRequest = ''; // texto usado para escolher o estilo
   let avisoFonte = '';
+  const groupMessages = !theme || Boolean(onlyMentionInTheme); // a letra sai do que o grupo conversou hoje
 
-  if (!theme || onlyMentionInTheme) {
+  if (groupMessages) {
     if (!style) style = musica.randomStyle();
     const { msgs } = await readGroupToday(chat, msg);
     const targetJid = mentionJids[0] || sender;
@@ -451,6 +452,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
           maxTokens: 8192,
           maxRetries: 0,
           reasoningEffort: 'low',
+          groupMessages,
         });
         song = musica.parseMusicaAI(raw, style, theme || userName);
       } catch (err) {
@@ -458,7 +460,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
       }
       if (!song || song.fallback) {
         console.log('🔄 !Musica: tentando de novo sem raciocínio...');
-        const raw = await askAI(contextoPrompt, { systemPrompt: sysPrompt, maxTokens: 2048, reasoningEffort: 'none' });
+        const raw = await askAI(contextoPrompt, { systemPrompt: sysPrompt, maxTokens: 2048, reasoningEffort: 'none', groupMessages });
         song = musica.parseMusicaAI(raw, style, theme || userName);
         if (song.fallback) throw new Error('a IA não devolveu uma letra no formato esperado');
       }
@@ -475,6 +477,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
             maxTokens: 8192,
             maxRetries: 0,
             reasoningEffort: 'low',
+            groupMessages,
           });
           const fixed = musica.parseMusicaAI(rawFixed, style, theme || userName);
           if (!fixed.fallback && !musica.findLyricIssues(fixed.lyrics, pedidoTexto)) song = fixed;

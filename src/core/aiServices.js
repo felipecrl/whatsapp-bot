@@ -1,0 +1,308 @@
+'use strict';
+/**
+ * ☁️ Serviços de IA da internet: Anthropic, OpenAI, Gemini e qualquer outro no formato da OpenAI, adicionado
+ * no painel pelo endereço.
+ *
+ * Aqui ficam a chave de cada um, a lista de modelos, o gasto do mês e a pausa depois de uma falha, em
+ * data/ia-servicos.json. Conectar não manda nada para o serviço: quem liga é a escolha do modelo
+ * (AI_CLOUD_MODEL = "serviço/modelo"). Quem decide quando usar é o services/ai.js.
+ *
+ * A chave vem do painel ou do .env e só sai daqui para o próprio serviço: list() nunca a devolve.
+ */
+const fs = require('fs');
+const path = require('path');
+const config = require('../config');
+const anthropic = require('../services/cloud/anthropic');
+const chat = require('../services/cloud/chat');
+const openai = require('../services/cloud/openai');
+const { CloudError, cloudError } = require('../services/cloud/errors');
+const prices = require('../services/cloud/prices');
+const { checkUrl, isPrivate } = require('../services/mcp');
+
+const FILE = path.join(__dirname, '..', '..', 'data', 'ia-servicos.json');
+const MAX_KEY = 1000;
+const MAX_SERVICES = 30;
+const LIST_TIMEOUT_MS = 15000;
+const LIST_KEEP_MS = 10 * 60 * 1000;
+const LIST_RETRY_MS = 30 * 1000;
+// depois de uma falha, os pedidos vão direto para a IA local por este tempo, em vez de esperar a mesma falha
+const PAUSE_MS = { key: 600000, credits: 600000, model: 600000, busy: 30000, down: 60000 };
+
+const BUILT_IN = [
+  {
+    id: 'anthropic', name: 'Anthropic', help: 'Os modelos Claude.', driver: anthropic, env: 'ANTHROPIC_API_KEY',
+    site: 'https://platform.claude.com/keys/api-keys',
+    keyHelp: 'Crie uma em platform.claude.com. A assinatura do Claude não serve de chave, mas os planos Max, Ultra e Team dão um crédito mensal para usar aqui.',
+  },
+  {
+    id: 'openai', name: 'OpenAI', help: 'Os modelos GPT.', driver: openai, env: 'OPENAI_API_KEY',
+    site: 'https://platform.openai.com/api-keys',
+    keyHelp: 'Crie uma em platform.openai.com. É cobrada à parte da assinatura do ChatGPT.',
+  },
+  {
+    id: 'gemini', name: 'Google Gemini', help: 'Os modelos Gemini.', driver: chat, env: 'GEMINI_API_KEY', sendsEffort: true,
+    url: (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, ''),
+    site: 'https://aistudio.google.com/apikey',
+    keyHelp: 'Crie uma no Google AI Studio.',
+  },
+];
+
+// ===== O que fica salvo =====
+let state = load(); // { services: { id: { key, custom: { name, url }, usage, last } }, spend: { month, cost } }
+
+function load() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    const services = {};
+    for (const [id, s] of Object.entries((saved && saved.services) || {})) {
+      if (!s || (s.custom && !URL.canParse(s.custom.url))) console.warn(`⚠️  IA na internet: o serviço "${id}" está estragado em ${FILE} e foi ignorado`);
+      else services[id] = s;
+    }
+    return { services, spend: (saved && saved.spend) || null };
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn(`⚠️  IA na internet: não consegui ler ${FILE} (${err.message}); nenhum serviço conectado`);
+    return { services: {}, spend: null };
+  }
+}
+
+/** Troca o estado e salva. Se não der para salvar, nada muda. */
+function commit(next) {
+  const before = state;
+  state = next;
+  try {
+    fs.mkdirSync(path.dirname(FILE), { recursive: true });
+    const tmp = `${FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify({ updatedAt: new Date().toISOString(), ...state }, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, FILE);
+  } catch (err) {
+    state = before;
+    throw new Error(`não consegui salvar ${FILE} (${err.message})`);
+  }
+}
+
+const patch = (id, changes) => ({ ...state, services: { ...state.services, [id]: { ...state.services[id], ...changes } } });
+const month = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
+// ===== Os serviços =====
+function customDef(id) {
+  const { name, url } = state.services[id].custom;
+  return {
+    id, name, url, driver: chat, custom: true, keyOptional: isPrivate(url), free: isPrivate(url),
+    help: new URL(url).host, site: new URL(url).origin, keyHelp: 'Crie uma no site do serviço.',
+  };
+}
+
+const all = () => [...BUILT_IN, ...Object.keys(state.services).filter((id) => state.services[id].custom).map(customDef)];
+
+function info(id) {
+  const def = all().find((d) => d.id === id);
+  if (!def) throw new Error(`serviço de IA desconhecido: ${String(id).slice(0, 40)}`);
+  return def;
+}
+
+const envKey = (def) => (def.env ? String(process.env[def.env] || '').trim() : '');
+const keyOf = (def) => (state.services[def.id] || {}).key || envKey(def);
+const connected = (def) => Boolean(def.custom || keyOf(def));
+
+/** "serviço/modelo" → { service, model }, ou null se o texto não for isso. O modelo pode ter barras. */
+function parse(ref) {
+  const at = String(ref || '').indexOf('/');
+  const [service, model] = [String(ref).slice(0, at), String(ref).slice(at + 1)];
+  return at > 0 && model && all().some((d) => d.id === service) ? { service, model } : null;
+}
+
+// ===== Gasto do mês =====
+const spent = () => (state.spend && state.spend.month === month() ? state.spend.cost : 0);
+const overLimit = () => spent() >= config.ai.cloudLimitUsd;
+const usageOf = (id) => {
+  const u = (state.services[id] || {}).usage;
+  return u && u.month === month() ? u : { month: month(), calls: 0, cost: 0 };
+};
+
+/** Anota o resultado de um pedido. Não conseguir salvar não pode derrubar a resposta. */
+function note(id, cost, error) {
+  const usage = usageOf(id);
+  const next = patch(id, {
+    usage: { month: usage.month, calls: usage.calls + (error ? 0 : 1), cost: usage.cost + cost },
+    last: { at: Date.now(), error: error || null },
+  });
+  try {
+    commit({ ...next, spend: { month: month(), cost: spent() + cost } });
+  } catch (err) {
+    console.warn(`⚠️  IA na internet: ${err.message}`);
+  }
+}
+
+// ===== Modelos =====
+const lists = new Map(); // id → { key, at, models, error }: a última lista de cada serviço
+
+const fetchModels = (def, key) => def.driver.listModels({ url: def.url, key, signal: AbortSignal.timeout(LIST_TIMEOUT_MS), timeoutMs: LIST_TIMEOUT_MS });
+const priceOf = (def, model) => model.price || (def.free ? [0, 0] : prices.lookup(def.id, model.id));
+
+function keep(def, key, models) {
+  lists.set(def.id, { key, at: Date.now(), models: models.map((m) => ({ ...m, price: priceOf(def, m) })), error: null });
+}
+
+/** Os modelos de um serviço: { models, error }. Se a busca falhar, vale a última lista. Nunca lança. */
+async function models(id) {
+  const def = info(id);
+  const key = keyOf(def);
+  const old = lists.get(id);
+  const same = old && old.key === key;
+  if (same && Date.now() - old.at < (old.error ? LIST_RETRY_MS : LIST_KEEP_MS)) return old;
+  try {
+    keep(def, key, await fetchModels(def, key));
+  } catch (err) {
+    lists.set(id, { key, at: Date.now(), models: same ? old.models : [], error: err.message });
+  }
+  return lists.get(id);
+}
+
+// ===== Conectar =====
+function cleanKey(text) {
+  const key = String(text || '').trim().replace(/^bearer\s+/i, '');
+  if (key.length > MAX_KEY || /[^\x21-\x7e]/.test(key)) throw new Error('essa chave não parece certa: copie de novo, sem espaços');
+  return key;
+}
+
+/** Busca os modelos com a chave nova. Só guarda a chave se o serviço a aceitar. */
+async function tryKey(def, key) {
+  const found = await fetchModels(def, key);
+  if (!found.length) throw new Error('o serviço respondeu, mas não tem nenhum modelo de texto');
+  return found;
+}
+
+/** Salva a chave de um serviço, depois de conferir com ele. */
+async function connect(id, text) {
+  const def = info(id);
+  const key = cleanKey(text);
+  if (!key) throw new Error('cole a chave de acesso');
+  const found = await tryKey(def, key);
+  commit(patch(id, { key, last: null }));
+  keep(def, key, found);
+  paused.delete(id);
+  return found.length;
+}
+
+/** Adiciona um serviço no formato da OpenAI. Devolve { id, keyTested }: há serviço que mostra os modelos sem conferir a chave. */
+async function add({ name, url, key: text }) {
+  const address = checkUrl(url).replace(/\/+$/, '').replace(/\/(chat\/completions|models)$/, '');
+  const key = cleanKey(text);
+  if (all().some((d) => d.url === address)) throw new Error('esse serviço já está na lista');
+  if (all().filter((d) => d.custom).length >= MAX_SERVICES) throw new Error(`já são ${MAX_SERVICES} serviços: remova um antes`);
+  if (!key && !isPrivate(address)) throw new Error('cole a chave de acesso');
+  const label = String(name || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40) || new URL(address).host.slice(0, 40);
+  const slug = label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'servico';
+  const found = await tryKey({ url: address, driver: chat }, key);
+  let id = slug;
+  for (let n = 2; all().some((d) => d.id === id); n++) id = `${slug}-${n}`;
+  commit(patch(id, { custom: { name: label, url: address }, ...(key ? { key } : {}) }));
+  keep(info(id), key, found);
+  const keyTested = !key || (await fetchModels(info(id), '').then(() => false, () => true));
+  return { id, keyTested };
+}
+
+/** Apaga a chave salva no painel; um serviço adicionado sai da lista. O gasto do mês continua contando. */
+function disconnect(id) {
+  const def = info(id);
+  const { [id]: old, ...rest } = state.services;
+  if (!def.custom && !(old && old.key)) throw new Error(envKey(def) ? `a chave está no .env (${def.env}): apague lá` : 'esse serviço não está conectado');
+  commit({ ...state, services: def.custom ? rest : { ...rest, [id]: { usage: old.usage } } });
+  lists.delete(id);
+  paused.delete(id);
+  return def;
+}
+
+// ===== Usar =====
+const paused = new Map(); // id → até quando os pedidos vão direto para a IA local
+const essentials = new Set(); // "serviço/modelo" que só aceita o pedido sem os campos opcionais
+
+/** O serviço que pode responder agora com o modelo escolhido, ou null: desconectado, em pausa ou no limite do mês. */
+function ready(ref) {
+  const target = parse(ref);
+  if (!target || !connected(info(target.service))) return null;
+  return overLimit() || (paused.get(target.service) || 0) > Date.now() ? null : target;
+}
+
+/** Para o painel: o modelo escolhido e se é ele que está respondendo. `why`: por que não. Sem modelo escolhido, null. */
+function status(ref) {
+  if (!ref) return null;
+  const target = parse(ref);
+  if (!target) return { name: '', model: ref, ready: false, why: 'o serviço não está mais conectado' };
+  const def = info(target.service);
+  const { last } = state.services[def.id] || {};
+  const why = !connected(def) ? 'o serviço está sem chave' : overLimit() ? 'o limite de gasto do mês acabou' : (paused.get(def.id) || 0) > Date.now() ? (last && last.error) || 'o serviço falhou' : null;
+  return { name: def.name, model: target.model, ready: !why, why };
+}
+
+/**
+ * Faz um pedido. Devolve { text, call, stop, usage, cost, name }:
+ * - stop: 'ok' | 'cut' (parou no teto de tokens) | 'refused' (o serviço não quis responder)
+ * - call: { name, args } quando a IA escolheu uma das tools ([{ name, description, parameters }])
+ * Falhou? Lança CloudError com a explicação e, conforme o motivo, deixa o serviço em pausa.
+ */
+async function ask({ service, model }, { timeoutMs, ...question }) {
+  const def = info(service);
+  const key = keyOf(def);
+  const ref = `${service}/${model}`;
+  // a lista velha serve: quem pediu no grupo não espera a busca de uma nova
+  const seen = lists.get(service);
+  const { models: found } = seen && seen.models.length ? seen : await models(service);
+  const known = found.find((m) => m.id === model) || null;
+  const signal = AbortSignal.timeout(timeoutMs);
+  const maxTokens = known && known.maxOutput ? Math.min(question.maxTokens, known.maxOutput) : question.maxTokens;
+  const send = (bare) => def.driver.ask({ url: def.url, key, model, info: known, sendsEffort: def.sendsEffort, ...question, maxTokens, timeoutMs, signal, bare });
+  try {
+    let answer;
+    try {
+      answer = await send(essentials.has(ref));
+    } catch (err) {
+      // cada modelo aceita uns campos e recusa outros: tenta de novo só com o que é obrigatório
+      if (err.kind !== 'params' || essentials.has(ref)) throw err;
+      answer = await send(true);
+      essentials.add(ref);
+    }
+    const cost = typeof answer.cost === 'number' ? answer.cost : prices.costOf(priceOf(def, known || { id: model }) || prices.UNKNOWN, answer.usage);
+    note(service, cost, null);
+    paused.delete(service);
+    return { ...answer, cost, name: def.name };
+  } catch (err) {
+    const why = err instanceof CloudError ? err : cloudError('params', err.message);
+    note(service, 0, why.message);
+    if (PAUSE_MS[why.kind]) paused.set(service, Date.now() + PAUSE_MS[why.kind]);
+    throw why;
+  }
+}
+
+/** Confere um modelo antes de o bot passar a usá-lo: um pedido mínimo, que também mostra se a conta tem crédito. */
+async function check(ref) {
+  const target = parse(ref);
+  if (!target) throw new Error('escolha um modelo da lista');
+  if (!connected(info(target.service))) throw new Error(`conecte o ${info(target.service).name} antes, na aba Conectores`);
+  await ask(target, { system: 'Responda só com a palavra ok.', question: 'Tudo certo?', effort: 'low', maxTokens: 2000, timeoutMs: 60000 });
+}
+
+/** Para o painel. A chave não vai: só se existe e de onde vem. */
+function list() {
+  return all().map((def) => {
+    const s = state.services[def.id] || {};
+    return {
+      id: def.id,
+      name: def.name,
+      help: def.help,
+      site: def.site,
+      keyHelp: def.keyHelp,
+      keyOptional: Boolean(def.keyOptional),
+      custom: Boolean(def.custom),
+      free: Boolean(def.free) && !usageOf(def.id).cost,
+      connected: connected(def),
+      key: s.key ? 'painel' : envKey(def) ? 'env' : null,
+      env: def.env || null,
+      usage: usageOf(def.id),
+      last: s.last || null,
+      models: lists.has(def.id) ? lists.get(def.id).models.length : null,
+    };
+  });
+}
+
+module.exports = { add, ask, check, connect, connected: (id) => connected(info(id)), disconnect, info, list, models, overLimit, parse, ready, spent, status };

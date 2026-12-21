@@ -1,5 +1,5 @@
 /** Os pedidos feitos ao bot: a situação, os tempos, a tabela e a gaveta com os detalhes de um deles. */
-import { $, ago, cap, clamp, clock, dur, esc, serverNow, timeOf } from './base.js';
+import { $, ago, cap, clamp, clock, dur, esc, serverNow, timeOf, usd } from './base.js';
 import { toast } from './pecas.js';
 import { api } from './api.js';
 
@@ -27,6 +27,7 @@ export function aiText(ai) {
   if (ai.tokens) parts.push(`${ai.tokens} tokens`);
   if (ai.tps) parts.push(`${String(ai.tps).replace('.', ',')} tok/s`);
   if (ai.coldLoad) parts.push('carregou o modelo');
+  if (ai.cost) parts.push(usd(ai.cost));
   return parts.join(' · ');
 }
 
@@ -111,7 +112,7 @@ async function openRecord(id) {
     ['Duração', `${dur(totalMs(rec))}${rec.state === 'running' ? ' até agora' : ''}`],
     rec.gpu ? ['Fila da GPU', `esperou ${dur(waitMs(rec))}${gpuMs(rec) != null ? ` · usou a GPU por ${dur(gpuMs(rec))}` : ''}`] : null,
     rec.stage ? ['Etapa agora', esc(rec.stage)] : null,
-    rec.ai ? ['IA de texto', `${esc(rec.ai.model)}<div class="muted small">${esc(aiText(rec.ai))}${rec.ai.sec != null ? ` · ${String(rec.ai.sec).replace('.', ',')} s` : ''}</div>`, true] : null,
+    rec.ai ? ['IA de texto', `${esc(rec.ai.model)}${rec.ai.service ? ` · ${esc(rec.ai.service)}` : ''}<div class="muted small">${esc(aiText(rec.ai))}${rec.ai.sec != null ? ` · ${String(rec.ai.sec).replace('.', ',')} s` : ''}</div>`, true] : null,
     rec.note ? ['Motivo', esc(rec.note), true] : null,
   ].filter(Boolean);
   $('dlg-body').innerHTML =

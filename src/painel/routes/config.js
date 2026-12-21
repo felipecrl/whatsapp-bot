@@ -1,5 +1,7 @@
 'use strict';
 /** Abas Grupos, Comandos e Cotas, e o salvar das opções de todas as abas. */
+const ai = require('../../services/ai');
+const aiServices = require('../../core/aiServices');
 const config = require('../../config');
 const botStatus = require('../../core/botStatus');
 const gallery = require('../../core/gallery');
@@ -50,12 +52,15 @@ async function saveOptions(changes) {
     if (!list.ok) throw refuse(400, `não consegui confirmar o modelo no servidor de IA (${list.error})`);
     ctx.serverModels = list.models.map((m) => m.id);
   }
-  const modelBefore = config.ai.model;
+  // o bot só passa a usar um modelo da internet depois de ele responder uma vez
+  if (changes.AI_CLOUD_MODEL) await aiServices.check(String(changes.AI_CLOUD_MODEL).trim());
+  const inGpu = () => (ai.cloudFor() ? '' : config.ai.model); // o modelo que a GPU precisa ter aberto
+  const before = inGpu();
   if (Object.keys(changes).some((k) => COMMAND_KEYS.has(k))) checkCommandNames(changes);
   const keys = settings.update(config, changes, (key, value) => validate(key, value, ctx));
   for (const key of keys) console.log(`⚙️  Painel: ${describeChange(key, changes[key])}`);
   if (keys.includes('GALERIA_DIAS')) gallery.prune();
-  return { preloading: config.ai.model !== modelBefore && preloadTextModel() };
+  return { preloading: inGpu() !== '' && inGpu() !== before && preloadTextModel() };
 }
 
 /** A aba que salvou recebe os próprios dados de volta. */

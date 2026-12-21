@@ -36,6 +36,7 @@ function checkConfig() {
   checkUrl('AI_BASE_URL', config.ai.baseUrl, errors);
   checkUrl('COMFYUI_BASE_URL', config.comfyui.baseUrl, errors);
   if (!config.ai.model) warnings.push('AI_MODEL vazio: os comandos de IA vão falhar até você definir o modelo.');
+  if (config.ai.cloudModel && !config.ai.cloudModel.includes('/')) warnings.push(`AI_CLOUD_MODEL: "${config.ai.cloudModel}" não é um modelo da internet. Use serviço/modelo (ex.: anthropic/claude-opus-5-5) ou escolha no painel.`);
   if (!config.ai.apiKey) warnings.push('AI_API_KEY vazio: o llama-swap exige a chave, e os pedidos de IA vão voltar com erro 401.');
 
   for (const id of config.groups) {

@@ -136,6 +136,7 @@ const NUMBERS = [
   ['RESUMO_MAX_MESSAGES', 20, 150, (c, v) => { c.resumoMaxMessages = v; }],
   ['HISTORIA_MAX_MESSAGES', 100, 5000, (c, v) => { c.historiaMaxMessages = v; }],
   ['AI_TIMEOUT_MS', 5000, 180000, (c, v) => { c.ai.timeoutMs = v; }],
+  ['AI_CLOUD_LIMIT_USD', 1, 20, (c, v) => { c.ai.cloudLimitUsd = v; }],
   ['GALERIA_DIAS', 0, 7, (c, v) => { c.galeria.days = v; }],
 ];
 
@@ -189,6 +190,20 @@ const DEFS = {
     build: (raw) => String(raw || '').trim(),
     assign: (c, v) => {
       c.ai.model = v;
+    },
+  },
+  // "serviço/modelo" de um serviço da internet (core/aiServices.js); vazio = só a IA local
+  AI_CLOUD_MODEL: {
+    build: (raw) => String(raw || '').trim(),
+    assign: (c, v) => {
+      c.ai.cloudModel = v;
+    },
+  },
+  // os comandos que leem a conversa do grupo também podem usar o serviço da internet?
+  AI_CLOUD_GROUP_MESSAGES: {
+    build: (raw) => bool(raw, false),
+    assign: (c, v) => {
+      c.ai.cloudGroupMessages = v;
     },
   },
   AI_MAX_TOKENS: {

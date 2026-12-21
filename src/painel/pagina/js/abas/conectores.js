@@ -1,11 +1,12 @@
-/** Aba Conectores: os serviços da internet que o bot consulta. */
+/** Aba Conectores: os serviços da internet. Aqui, os que o bot consulta; os de IA ficam no conectores-ia.js. */
 import { $, esc, fold, icon, num, plural, setHTML } from '../base.js';
 import { addTab } from '../menu.js';
 import { confirmDlg, groupAvatar, membersText, toast } from '../pecas.js';
 import { api } from '../api.js';
+import { loadServices } from './conectores-ia.js';
 
 addTab('conectores', {
-  title: 'Conectores', desc: 'Serviços da internet que o bot consulta para responder melhor.',
+  title: 'Conectores', desc: 'Serviços da internet que o bot usa para responder melhor.',
   load: loadConnectors, refresh: () => loadConnectors(true), every: 5,
 });
 
@@ -13,6 +14,7 @@ let conns = null; // { connectors, groups, maxTools }
 let cd = null; // gaveta aberta: { id, on, some, picked, tools, found, busy, msg, err }
 const connOf = (id) => conns.connectors.find((c) => c.id === id);
 async function loadConnectors(quiet) {
+  loadServices(quiet);
   try {
     conns = await api('/api/conectores');
     $('cn-error').innerHTML = '';

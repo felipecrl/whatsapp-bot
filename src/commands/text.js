@@ -6,11 +6,14 @@ const { answerQuestion } = require('../services/pesquisa');
 const config = require('../config');
 const { readGroupToday } = require('../core/history');
 const { blockedCommandMessage, commandAllowed, refuseBlocked } = require('../core/permissions');
-const { enqueue } = require('../core/queue');
+const { enqueueText } = require('../core/queue');
 const tasks = require('../core/tasks');
 const { consumeQuota, quotaStatusText, rateLimiter, refuseNoQuota } = require('../core/quota');
 const prompts = require('../core/prompts');
 const { chatId, contactName, getMentionedIds, isAdmin, normName, replyWithMention, senderId, shortId, stripDevice } = require('../core/whatsapp');
+
+// estes levam a conversa do grupo para a IA: só vão para um serviço da internet se o painel permitir
+const GROUP_TEXT = { groupMessages: true };
 
 // ===== Prompts (o painel edita; o texto em vigor é lido em cada pedido) =====
 prompts.define('zoa', {
@@ -65,11 +68,11 @@ prompts.define('decisao', {
 prompts.define('piada', {
   label: '!Piada',
   group: 'Zoeira',
-  help: 'Recebe o tema pedido (ou "Piada livre").',
+  help: 'Recebe o tema pedido. Sem tema, o bot sorteia um assunto.',
   sample: 'Piada sobre: segunda-feira',
   persona: true,
   text: [
-    'Conte UMA piada adulta, de stand-up de boteco, sobre o tema pedido ou, se for livre, sobre algo do dia a dia do brasileiro.',
+    'Conte UMA piada adulta, de stand-up de boteco, sobre o tema pedido.',
     'Comece com uma frase que parece séria e termine com a virada que a desmonta. A virada é curta, se entende na hora e é a última coisa que você escreve.',
     'No máximo 3 linhas.',
   ].join('\n'),
@@ -214,6 +217,29 @@ function normalizeSigno(arg) {
   return SIGNOS[limpo] || arg;
 }
 
+/**
+ * Os assuntos do !Piada sem tema. A IA não lembra das piadas anteriores: com o mesmo pedido todas as
+ * vezes, ela volta sempre ao mesmo lugar (boleto, salário, "o brasileiro…").
+ */
+const JOKE_TOPICS = [
+  'academia', 'aeroporto', 'aniversário', 'aplicativo de namoro', 'áudio de 5 minutos', 'banheiro de bar', 'bicicleta ergométrica',
+  'cachorro', 'camping', 'carnaval', 'carro velho', 'casamento', 'chá de bebê', 'churrasco', 'chuveiro elétrico', 'consultório médico',
+  'corretor de imóveis', 'cruzeiro marítimo', 'dentista', 'despedida de solteiro', 'dieta', 'divórcio', 'elevador', 'encontro às cegas',
+  'escola dos filhos', 'fila do mercado', 'festa da firma', 'futebol de domingo', 'gato', 'garçom', 'grupo da família', 'guarda-chuva',
+  'hotel barato', 'insônia', 'karaokê', 'mecânico', 'motel', 'mudança de casa', 'Natal', 'padaria', 'pescaria', 'praia',
+  'primeiro emprego', 'ressaca', 'reunião que podia ser um e-mail', 'rodízio', 'sogra', 'técnico de informática', 'terapia',
+  'transporte por aplicativo', 'velório', 'viagem de carro em família', 'videogame', 'vizinho barulhento', 'wi-fi',
+];
+let jokeBag = [];
+
+/** Um assunto por vez, sem repetir nenhum até a lista acabar. */
+function drawJokeTopic() {
+  if (!jokeBag.length) jokeBag = [...JOKE_TOPICS];
+  const [topic] = jokeBag.splice(Math.floor(Math.random() * jokeBag.length), 1);
+  console.log(`🎲 Piada sem tema: sorteei "${topic}"`);
+  return topic;
+}
+
 /** Pergunta de cada comando "IA fofa"; o prompt (persona) é o do painel, com a mesma chave. */
 function funQuestion(key, arg) {
   let question;
@@ -228,7 +254,7 @@ function funQuestion(key, arg) {
         : 'Decisão em aberto: (a pessoa nem deu opções — esculache a indecisão, invente 2 opções e escolha uma)';
       break;
     case 'piada':
-      question = arg ? `Piada sobre: ${arg}` : 'Piada livre (qualquer tema)';
+      question = `Piada sobre: ${arg || drawJokeTopic()}`;
       break;
     case 'horoscopo':
       question = arg ? `Horóscopo para: ${normalizeSigno(arg)}` : 'Horóscopo universal do dia';
@@ -258,7 +284,7 @@ async function handleSummary(msg, userName, chat) {
   const conversaPromise = buildTodayTranscript(chat, msg);
   conversaPromise.catch(() => {});
 
-  const result = await enqueue(async () => {
+  const result = await enqueueText(async () => {
     try {
       let conversa;
       try {
@@ -278,7 +304,7 @@ async function handleSummary(msg, userName, chat) {
           (conversa.mediaCount > 0
             ? `\n\n(Obs.: rolaram também ${conversa.mediaCount} mensagem(ns) de mídia/sticker sem texto — use isso na zoeira.)`
             : ''),
-        { systemPrompt: config.summaryPrompt }
+        { systemPrompt: config.summaryPrompt, ...GROUP_TEXT }
       );
 
       consumeQuota(msg);
@@ -288,7 +314,7 @@ async function handleSummary(msg, userName, chat) {
       console.error(`❌ Falha no resumo para ${userName}: ${err.message}`);
       return null;
     }
-  });
+  }, GROUP_TEXT);
 
   if (!result) {
     await replyWithMention(
@@ -346,7 +372,7 @@ async function handleFunAI(msg, userName, chat, label, question, systemPrompt) {
   await msg.reply(`🤖 ${userName}, ${label}...`);
   await chat.sendStateTyping().catch(() => {});
 
-  const result = await enqueue(async () => {
+  const result = await enqueueText(async () => {
     try {
       const answer = await askAI(question, { systemPrompt });
       if (!answer || !answer.trim()) throw new Error('A IA retornou uma resposta vazia.');
@@ -418,9 +444,9 @@ async function handleZoa(msg, userName, chat, alvo) {
   await msg.reply(`🔥 ${userName}, investigando o dia de ${nomeAlvo}...`);
   await chat.sendStateTyping().catch(() => {});
 
-  const result = await enqueue(async () => {
+  const result = await enqueueText(async () => {
     try {
-      const answer = await askAI(question, { systemPrompt });
+      const answer = await askAI(question, { systemPrompt, ...GROUP_TEXT });
       if (!answer || !answer.trim()) throw new Error('A IA retornou uma resposta vazia.');
       consumeQuota(msg);
       console.log(`✅ Zoeira de ${nomeAlvo} para ${userName} (${quotaStatusText(msg)})`);
@@ -429,7 +455,7 @@ async function handleZoa(msg, userName, chat, alvo) {
       console.error(`❌ Falha na zoeira para ${userName}: ${err.message}`);
       return null;
     }
-  });
+  }, GROUP_TEXT);
 
   if (!result) {
     await replyWithMention(
@@ -500,9 +526,9 @@ async function handleDuelo(msg, userName, chat, text, jid1, jid2) {
   await msg.reply(`⚖️ ${userName}, o tribunal está se reunindo para julgar ${nome1} vs ${nome2}...`);
   await chat.sendStateTyping().catch(() => {});
 
-  const result = await enqueue(async () => {
+  const result = await enqueueText(async () => {
     try {
-      const answer = await askAI(question, { systemPrompt });
+      const answer = await askAI(question, { systemPrompt, ...GROUP_TEXT });
       if (!answer || !answer.trim()) throw new Error('A IA retornou uma resposta vazia.');
       consumeQuota(msg);
       console.log(`⚖️ Duelo ${nome1} x ${nome2} julgado para ${userName} (${quotaStatusText(msg)})`);
@@ -511,7 +537,7 @@ async function handleDuelo(msg, userName, chat, text, jid1, jid2) {
       console.error(`❌ Falha no duelo para ${userName}: ${err.message}`);
       return null;
     }
-  });
+  }, GROUP_TEXT);
 
   if (!result) {
     await replyWithMention(
@@ -642,7 +668,7 @@ const commands = [
       await chat.sendStateTyping().catch(() => {});
 
       // Processa em fila (uma por vez)
-      const result = await enqueue(async () => {
+      const result = await enqueueText(async () => {
         try {
           const answer = await answerQuestion(question, { chatJid: chatId(msg) });
           consumeQuota(msg);

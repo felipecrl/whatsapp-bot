@@ -5,7 +5,7 @@
 .mrow-now { flex: 1; min-width: 0; }
 .mrow-now .grp-name { font-weight: 600; }
 .mrow .pill, .mp .pill { flex: none; height: 20px; font-size: 11.5px; }
-.grp-sub.bad { color: var(--err); }
+.grp-sub.bad { color: var(--err); white-space: normal; }
 .kd-note.md-note { margin: 0 0 6px; }
 #md-list { margin-top: 8px; }
 .mp-sec { display: flex; align-items: center; gap: 8px; padding: 20px 0 7px; border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--muted); }
@@ -22,3 +22,7 @@
 .mp-opts .mp-sec + .option { border-top: 0; }
 .mp-opts .seg button { padding: 0 9px; min-width: 30px; }
 .mp-opts .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: none; font-weight: 600; }
+.mp-all { margin: 8px 0 4px; padding: 0; }
+.mp-hint { padding: 16px 0 4px; }
+.mp-opts select { max-width: 100%; }
+#mod-local-note { margin: -4px 0 10px; }

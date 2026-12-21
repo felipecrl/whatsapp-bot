@@ -18,7 +18,7 @@ export const CMD_INFO = {
   DECISAO_COMMAND: { cat: 'ia', help: 'Ajuda a decidir entre opções', args: '[escolhas]', ex: ['café ou chá'], also: ['!decisao'] },
   ZOA_COMMAND: { cat: 'zoeira', help: 'Zoeira do dia com alguém', args: '<@pessoa ou nome>', ex: ['@Fulano', 'fulano'], also: (n) => [`${n}r`] },
   DUELO_COMMAND: { cat: 'zoeira', help: 'Julga a discussão entre duas pessoas', args: '<@pessoa> <@pessoa>', ex: ['@Fulano @Beltrano'], note: 'As duas pessoas precisam ser mencionadas com @.' },
-  PIADA_COMMAND: { cat: 'zoeira', help: 'Piada rápida', args: '[tema]', ex: ['de programador'] },
+  PIADA_COMMAND: { cat: 'zoeira', help: 'Piada rápida', args: '[tema]', ex: ['de programador'], note: 'Sem tema, o bot sorteia um assunto.' },
   HOROSCOPO_COMMAND: { cat: 'zoeira', help: 'Horóscopo do dia', args: '[signo]', ex: ['leão'], also: ['!horoscopo'] },
   RECEITA_COMMAND: { cat: 'zoeira', help: 'Receita rápida', args: '[ingrediente]', ex: ['frango'] },
   DRINK_COMMAND: { cat: 'zoeira', help: 'Drink fácil', args: '[ingrediente]', ex: ['limão'] },

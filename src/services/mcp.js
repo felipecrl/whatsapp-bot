@@ -32,6 +32,9 @@ const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 // ===== Endereço =====
 const PRIVATE_RE = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|\[::1\])|\.(local|internal|ts\.net)$|^[^.:[]+$/i;
 
+/** O endereço é deste computador ou da rede de casa? */
+const isPrivate = (href) => PRIVATE_RE.test(new URL(href).hostname);
+
 /** Confere o endereço de um serviço. A chave viaja nele: fora da rede de casa, só com https. */
 function checkUrl(text) {
   let url;
@@ -362,4 +365,4 @@ async function callTool(client, tool, args) {
   }
 }
 
-module.exports = { callTool, checkUrl, listTools, open, __test: { fitSchema, fitText, headerParams, headerValue, innerError, kindOf, slimSchema } };
+module.exports = { callTool, checkUrl, isPrivate, listTools, open, __test: { fitSchema, fitText, headerParams, headerValue, innerError, kindOf, slimSchema } };

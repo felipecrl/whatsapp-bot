@@ -1,4 +1,11 @@
 /* Conectores */
+#ia-list .grp:first-child { border-top: 0; }
+#ia-list .grp { cursor: pointer; }
+#ia-list .grp-name { flex-wrap: wrap; }
+#ia-foot { justify-content: space-between; }
+.ia-next { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; }
+.ax-which { display: flex; flex-wrap: wrap; overflow: visible; }
+#ax-about { margin: 10px 0 0; }
 .cn-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
 #cn-list .grp:first-child { border-top: 0; }
 #cn-list .grp-sub { white-space: normal; }

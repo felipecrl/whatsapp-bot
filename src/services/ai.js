@@ -1,8 +1,13 @@
+const { AsyncLocalStorage } = require('async_hooks');
+const aiServices = require('../core/aiServices');
 const config = require('../config');
 const tasks = require('../core/tasks');
 
 /**
- * IA de texto: llama-swap no servidor Ubuntu (AI_BASE_URL, ex.: http://meu-servidor:8080/v1), no
+ * IA de texto. Quem responde é o modelo de um serviço da internet, se houver um escolhido no painel
+ * (AI_CLOUD_MODEL), ou a IA local, que também é a reserva dele.
+ *
+ * A IA local: llama-swap no servidor Ubuntu (AI_BASE_URL, ex.: http://meu-servidor:8080/v1), no
  * formato da OpenAI e com a chave no cabeçalho (Authorization: Bearer). Modelos: qwen3.8-27b,
  * qwen3.8-27b-uncensored e qwen3.8-flash-next. O llama-swap abre o modelo pedido e o tira da GPU
  * depois de 5 min parado (ttl: 300).
@@ -73,7 +78,7 @@ async function getLoadedModels() {
 let lastUseAt = 0;
 let lastResult = null;
 
-/** Anota a resposta da IA no pedido e no painel: tokens gerados e velocidade. */
+/** Anota a resposta da IA local no pedido e no painel: tokens gerados e velocidade. */
 function noteResult(json, startedAt, coldSince, model) {
   const usage = json.usage || {};
   const timings = json.timings || {};
@@ -143,8 +148,107 @@ function httpHint(status, body, model = config.ai.model) {
   return '';
 }
 
+// ===== Serviços da internet =====
+const CLOUD_TIMEOUT_MS = 120000; // passou disso, a IA local já teria respondido
+const CLOUD_MIN_TOKENS = 16000; // o teto conta o raciocínio, e o AI_MAX_TOKENS é medido para a IA local
+const REFUSED = 'RECUSO';
+const REFUSAL_RULE = `Se você não puder ou não quiser atender a um pedido, escreva só a palavra ${REFUSED}, sem explicar.`;
+
 /**
- * Envia a pergunta à IA de texto e retorna o texto da resposta.
+ * O serviço da internet que responde este pedido ({ service, model }), ou null: é a IA local.
+ * - groupMessages: o pedido leva a conversa do grupo, que só sai do bot se o painel permitir
+ * - model: escolha só desta chamada (o "Testar" do painel): o nome de um modelo local ou { service, model }
+ */
+function cloudFor({ groupMessages = false, model = null } = {}) {
+  if (model) return typeof model === 'object' ? model : null;
+  return groupMessages && !config.ai.cloudGroupMessages ? null : aiServices.ready(config.ai.cloudModel);
+}
+
+const effortFor = (reasoningEffort) => reasoningEffort || (config.ai.reasoning ? null : 'none');
+/** O raciocínio nas palavras dos serviços. Vários não deixam desligar: o mínimo é "low". */
+const cloudEffort = (effort) => (effort === 'none' || effort === 'low' ? 'low' : 'medium');
+
+/** A pergunta como sai do bot: a menção do WhatsApp é o número da pessoa. */
+const hideNumbers = (text) => String(text).replace(/@\d{6,}/g, '@alguém');
+/** O destaque do WhatsApp é com um asterisco só; os modelos da internet insistem no Markdown. */
+const toChatFormat = (text) => text.replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '*$1*').replace(/^#{1,6}\s+(.+)$/gm, '*$1*');
+
+/** Faz o pedido a um serviço da internet. Lança se ele falhar, recusar ou não escrever nada. */
+async function askCloud(target, question, { systemPrompt, maxTokens, effort, timeoutMs, guard, tools = null }) {
+  const { name } = aiServices.info(target.service);
+  const startedAt = Date.now();
+  tasks.stage(`${name} (${target.model})`);
+  const answer = await aiServices.ask(target, {
+    system: [systemPrompt, guard, ...(tools ? [] : [REFUSAL_RULE])].join('\n\n'),
+    question: hideNumbers(question),
+    tools,
+    effort: cloudEffort(effort),
+    maxTokens: Math.max(CLOUD_MIN_TOKENS, maxTokens),
+    timeoutMs: Math.min(timeoutMs, CLOUD_TIMEOUT_MS),
+  });
+  lastResult = {
+    at: Date.now(),
+    model: target.model,
+    service: name,
+    tokens: answer.usage.out || null,
+    tps: null,
+    sec: Math.round((Date.now() - startedAt) / 100) / 10,
+    cost: answer.cost,
+  };
+  tasks.aiCall(lastResult);
+  if (answer.stop === 'refused' || new RegExp(`^\\W*${REFUSED}\\W*$`, 'i').test(answer.text)) throw new Error('o modelo não quis responder a isso');
+  if (!tools && !answer.text) throw new Error(answer.stop === 'cut' ? 'o modelo gastou o teto de tokens pensando' : 'a resposta veio vazia');
+  return { ...answer, text: toChatFormat(answer.text) };
+}
+
+// Um pedido que roda fora da fila (core/queue.js) guarda aqui como chegar na GPU, para o caso de a reserva responder
+const gpu = new AsyncLocalStorage();
+const outsideQueue = (enqueue, task) => gpu.run(enqueue, task);
+
+/** Roda na vez da GPU. Quem já está na fila segue direto. */
+async function onGpu(fn) {
+  const enqueue = gpu.getStore();
+  if (!enqueue) return fn();
+  // quem pediu decide o que fazer com a falha: para a fila, a tarefa só acabou
+  const done = await enqueue(() => gpu.run(null, () => fn().then((value) => ({ value }), (error) => ({ error }))));
+  if (!done) throw new Error('cancelado no painel');
+  if (done.error) throw done.error;
+  return done.value;
+}
+
+/**
+ * Pergunta ao serviço da internet, se for o caso, e à IA local quando ele não responde.
+ * No "Testar" do painel (options.model) não há reserva: a falha aparece.
+ */
+async function withReserve(options, cloud, local) {
+  const target = cloudFor(options);
+  if (target) {
+    try {
+      return await cloud(target);
+    } catch (err) {
+      if (options.model) throw err;
+      console.warn(`⚠️  ${aiServices.info(target.service).name}: ${err.message}. A IA local responde.`);
+    }
+  }
+  return onGpu(local);
+}
+
+/**
+ * Envia a pergunta à IA de texto e retorna o texto da resposta. Além das opções abaixo:
+ * groupMessages e model (ver cloudFor).
+ */
+function askAI(question, options = {}) {
+  const { systemPrompt = config.systemPrompt, maxTokens = config.ai.maxTokens, timeoutMs = config.ai.timeoutMs } = options;
+  const effort = effortFor(options.reasoningEffort);
+  return withReserve(
+    options,
+    async (target) => (await askCloud(target, question, { systemPrompt, maxTokens, timeoutMs, effort, guard: SECURITY_GUARD })).text,
+    () => askLocal(question, options)
+  );
+}
+
+/**
+ * Pergunta à IA local.
  *
  * Estratégia de robustez (o modelo pode gastar o orçamento de tokens
  * raciocinando internamente):
@@ -155,7 +259,7 @@ function httpHint(status, body, model = config.ai.model) {
  *  3. Erro de conexão (servidor reiniciando) → espera um pouco e repete igual
  *  4. Se tudo der errado, devolve a melhor resposta parcial; só lança erro se não houver texto
  */
-async function askAI(
+async function askLocal(
   question,
   {
     timeoutMs = config.ai.timeoutMs,
@@ -163,7 +267,7 @@ async function askAI(
     systemPrompt = config.systemPrompt,
     maxTokens = config.ai.maxTokens,
     reasoningEffort = null,
-    model = null, // outro modelo só nesta chamada (o "Testar" do painel); padrão: AI_MODEL
+    model = null, // outro modelo local só nesta chamada; padrão: AI_MODEL
   } = {}
 ) {
   const modelName = model || config.ai.model;
@@ -179,7 +283,7 @@ async function askAI(
 
   let tetoTentativa = maxTokens;
   // quem chama com reasoningEffort (letra do !Musica, cena do !Video) manda; o resto segue o AI_REASONING
-  let effort = reasoningEffort || (config.ai.reasoning ? null : 'none');
+  let effort = effortFor(reasoningEffort);
   for (let tentativa = 1; tentativa <= totalTentativas; tentativa++) {
     const tentativaInicio = Date.now();
     const controller = new AbortController();
@@ -289,7 +393,18 @@ async function askAI(
  * Devolve { name, args } ou null (nenhuma serve). Só escolhe: quem chama é que consulta o serviço.
  * Uma tentativa só: se falhar, lança, e quem chama segue sem ferramenta.
  */
-async function chooseTool(question, { systemPrompt, tools, maxTokens = 1024, timeoutMs = 60000, model = null }) {
+function chooseTool(question, { maxTokens = 1024, timeoutMs = 60000, ...options }) {
+  return withReserve(
+    options,
+    async (target) => {
+      const { call } = await askCloud(target, question, { ...options, maxTokens, timeoutMs, effort: 'none', guard: TOOL_GUARD });
+      return call && options.tools.some((t) => t.name === call.name) ? call : null;
+    },
+    () => chooseToolLocal(question, { ...options, maxTokens, timeoutMs })
+  );
+}
+
+async function chooseToolLocal(question, { systemPrompt, tools, maxTokens, timeoutMs, model = null }) {
   const modelName = model || config.ai.model;
   const coldSince = await noteColdLoad(modelName);
   const startedAt = Date.now();
@@ -471,9 +586,9 @@ async function loadModel() {
   }
 }
 
-/** O bot tirou a IA de texto da GPU e ainda não recarregou? */
+/** O bot tirou a IA local da GPU e ela faz falta? Com um serviço da internet respondendo, só volta se for usada. */
 function needsWarmUp() {
-  return unloadedForMedia;
+  return unloadedForMedia && !cloudFor();
 }
 
 /**
@@ -507,6 +622,8 @@ function getActivity() {
 module.exports = {
   askAI,
   chooseTool,
+  cloudFor,
+  outsideQueue,
   unloadModel,
   listModels,
   listModelsDetailed,

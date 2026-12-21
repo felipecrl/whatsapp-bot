@@ -8,7 +8,7 @@
  *    vontade, ele às vezes não busca e inventa a resposta.
  * 3. A memória da IA, com a conferência de fromMemory.
  */
-const { askAI, chooseTool } = require('./ai');
+const { askAI, chooseTool, cloudFor } = require('./ai');
 const connectors = require('../core/connectors');
 const prompts = require('../core/prompts');
 const tasks = require('../core/tasks');
@@ -246,8 +246,11 @@ const MEMORY_RULES = [
 async function fromMemory(question, { systemPrompt, model }) {
   // a data só vai quando a pergunta depende dela: em toda pergunta, ela puxava as respostas para o ano atual
   const asked = `${NOW_RE.test(plain(question)) ? `${nowText()}\n` : ''}Pergunta: ${question}`;
-  const notes = [];
-  for (let i = 0; i < NOTES; i++) notes.push(await askAI(asked, { systemPrompt: NOTES_PROMPT, maxTokens: MAX_TOKENS, model }));
+  const consultMemory = () => askAI(asked, { systemPrompt: NOTES_PROMPT, maxTokens: MAX_TOKENS, model });
+  const notes = [await consultMemory()];
+  // um serviço da internet responde várias ao mesmo tempo; a IA local, uma por vez
+  if (cloudFor({ model })) notes.push(...(await Promise.all(Array.from({ length: NOTES - 1 }, consultMemory))));
+  else while (notes.length < NOTES) notes.push(await consultMemory());
   return askAI(`${asked}\n\n${notes.map((note, i) => `Anotação ${i + 1}: ${note.trim()}`).join('\n\n')}`, {
     systemPrompt: `${systemPrompt}\n\n${MEMORY_RULES}`,
     maxTokens: MAX_TOKENS,
