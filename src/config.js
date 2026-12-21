@@ -259,7 +259,7 @@ module.exports = {
     // obrigatória quando PAINEL_HOST não é o próprio Mac (ex.: 0.0.0.0 para abrir pelo Tailscale)
     password: process.env.PAINEL_SENHA || '',
   },
-  // 💽 SSH do servidor de IA (usuario@servidor, com chave) para o painel ler o SSD. Vazio = desligado
+  // 💽 SSH do servidor de IA (usuario@servidor, com chave) para o painel ler o SSD e o uso da GPU. Vazio = desligado
   servidorSsh: (process.env.SERVIDOR_SSH || '').trim(),
 
   // Chave PIX opcional, exibida quando a cota diária acaba (vazio = só a piada)
