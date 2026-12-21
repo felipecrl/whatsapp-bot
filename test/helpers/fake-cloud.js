@@ -2,7 +2,7 @@
 /**
  * Os serviços de IA da internet, de mentira: a Anthropic, a OpenAI, o Gemini e um serviço qualquer no formato
  * da OpenAI, no mesmo servidor. `reply` decide a resposta e `fail` o defeito; `calls` guarda o que o bot mandou.
- * Os três últimos também desenham: devolvem um PNG azul, cada um no seu formato.
+ * Os três últimos também desenham: devolvem um PNG verde, cada um no seu formato. O Gemini também canta (Lyria): um MP3.
  */
 const http = require('http');
 const sharp = require('sharp');
@@ -17,7 +17,7 @@ const MODELS = {
     { type: 'model', id: 'claude-velho', display_name: 'Claude Velho', created_at: '2024-01-01T00:00:00Z', lifecycle: 'retired', max_input_tokens: 1, max_tokens: 1, capabilities: null },
   ],
   openai: ['gpt-6.2-sol', 'gpt-6.2-sol-2026-10-01', 'gpt-5.4-mini', 'gpt-realtime-3', 'gpt-image-3', 'text-embedding-4', 'whisper-1', 'gpt-4o-mini-tts'].map((id, n) => ({ id, object: 'model', created: 1790000000 - n })),
-  gemini: ['models/gemini-3.8-flash', 'models/gemini-3.1-pro-preview', 'models/gemini-embedding-2', 'models/imagen-5', 'models/gemini-3.8-flash-tts', 'models/gemini-nano-banana-3', 'models/gemini-3-pro-image', 'models/gemini-omni-1.2-flash'].map((id) => ({ id, object: 'model' })),
+  gemini: ['models/gemini-3.8-flash', 'models/gemini-3.1-pro-preview', 'models/gemini-embedding-2', 'models/imagen-5', 'models/gemini-3.8-flash-tts', 'models/gemini-nano-banana-3', 'models/gemini-3-pro-image', 'models/gemini-2.5-flash-image', 'models/gemini-omni-1.2-flash', 'models/lyria-4', 'models/lyria-realtime-exp'].map((id) => ({ id, object: 'model' })),
   outro: [
     { id: 'empresa/modelo-bom', name: 'Modelo <b>Bom</b>', context_length: 200000, pricing: { prompt: '0.000003', completion: '0.000015' }, architecture: { output_modalities: ['text'] }, top_provider: { max_completion_tokens: 9000 } },
     { id: 'empresa/desenho', name: 'Desenho', pricing: { prompt: '0', completion: '0' }, architecture: { output_modalities: ['image', 'text'] } },
@@ -90,7 +90,10 @@ function createCloud() {
     models: structuredClone(MODELS),
     checksList: true, // a lista de modelos do "outro" confere a chave?
     images: [], // { service, path, body }: os pedidos de imagem (body.photo: a foto que veio junto, em bytes)
+    songs: [], // { service, path, body }: os pedidos de música
     imageCost: 0.04, // o que o "outro" diz que cobrou
+    song: null, // o que o Gemini devolve como música (padrão: um MP3)
+    rejectStore: false, // o Gemini recusa o campo "store", como um modelo que não o conhece
   };
   cloud.server = http.createServer(async (req, res) => {
     const chunks = [];
@@ -106,7 +109,7 @@ function createCloud() {
     if (!open && key !== KEYS[service]) return answer(...ERRORS.chave[service]);
     if (path === '/models') return answer(200, { data: cloud.models[service], has_more: false, first_id: null, last_id: null });
     if (path === '/images/models' && service === 'outro') return answer(200, { data: IMAGE_MODELS });
-    if (IMAGE_PATHS[service] && IMAGE_PATHS[service].includes(path)) return drawImage(cloud, { service, path, req, raw: Buffer.concat(chunks), answer });
+    if (MEDIA_PATHS[service] && MEDIA_PATHS[service].includes(path)) return makeMedia(cloud, { service, path, req, raw: Buffer.concat(chunks), answer });
     const body = JSON.parse(Buffer.concat(chunks));
     cloud.calls.push({ service, path, key, body });
     const problem = cloud.fail && cloud.fail(service, body);
@@ -118,8 +121,8 @@ function createCloud() {
   return cloud;
 }
 
-// ===== Imagem =====
-const IMAGE_PATHS = { openai: ['/images/generations', '/images/edits'], gemini: ['/interactions'], outro: ['/images'] };
+// ===== Imagem e música =====
+const MEDIA_PATHS = { openai: ['/images/generations', '/images/edits'], gemini: ['/interactions'], outro: ['/images'] };
 
 /** Lê um multipart/form-data simples (o /images/edits da OpenAI): os campos de texto e o arquivo da foto. */
 function readForm(raw, type) {
@@ -143,13 +146,18 @@ function photoIn(service, body) {
   return body.photo;
 }
 
-async function drawImage(cloud, { service, path, req, raw, answer }) {
+const MP3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(4096, 1)]);
+
+async function makeMedia(cloud, { service, path, req, raw, answer }) {
   const multipart = /multipart\/form-data/.test(req.headers['content-type']);
   const body = multipart ? readForm(raw, req.headers['content-type']) : JSON.parse(raw);
-  cloud.images.push({ service, path, body: { ...body, photo: photoIn(service, body) }, multipart });
+  const music = /^lyria/.test(body.model);
+  (music ? cloud.songs : cloud.images).push({ service, path, body: music ? body : { ...body, photo: photoIn(service, body) }, multipart });
+  if (service === 'gemini' && cloud.rejectStore && 'store' in body) return answer(400, { error: { code: 400, message: 'Invalid JSON payload received. Unknown name "store": Cannot find field.', status: 'INVALID_ARGUMENT' } });
   const problem = cloud.fail && cloud.fail(service, body);
   if (problem === 'queda') return req.socket.destroy();
   if (problem) return answer(...ERRORS[problem][service]);
+  if (music) return answer(200, { id: 'i2', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: '[Verse] ...' }, { type: 'audio', mime_type: 'audio/mpeg', data: (cloud.song || MP3).toString('base64') }] }] });
   const png = (cloud.png ||= await sharp({ create: { width: 512, height: 512, channels: 3, background: '#2a6' } }).png().toBuffer()).toString('base64');
   if (service === 'gemini') return answer(200, { id: 'i1', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'pronto' }, { type: 'image', mime_type: 'image/png', data: png }] }] });
   if (service === 'outro') return answer(200, { created: 1, data: [{ b64_json: png }], usage: { cost: cloud.imageCost } });

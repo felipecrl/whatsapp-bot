@@ -122,5 +122,8 @@ require(path.join(root, 'src/media/meme')).generateMemeImage = async ({ outputPa
   tell({ gen: 'meme', withPhoto: !!imagePath && fs.existsSync(imagePath) });
   await sharp({ create: { width: 640, height: 640, channels: 3, background: '#37a' } }).png().toFile(outputPath);
 };
-require(path.join(root, 'src/media/musica')).generateSongAudio = async () => tempFile(`musica-${Date.now()}.mp3`);
+require(path.join(root, 'src/media/musica')).generateSongAudio = async () => {
+  tell({ gen: 'musica' });
+  return tempFile(`musica-${Date.now()}.mp3`);
+};
 require(path.join(root, 'src/media/video')).generateVideo = async () => ({ videoPath: tempFile(`video-${Date.now()}.mp4`), fastMode: true, elapsedSec: 5 });
