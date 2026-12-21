@@ -520,8 +520,10 @@
   .grp-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grp { position: relative; display: flex; align-items: center; gap: 14px; padding: 11px 16px 11px 18px; border-top: 1px solid var(--line); min-width: 0; }
   .grp:nth-child(even) { border-left: 1px solid var(--line); }
+  .grp-list:has(> .grp:last-child:nth-child(odd))::after { content: ""; border: solid var(--line); border-width: 1px 0 0 1px; } /* fecha a linha que ficou com um só */
   @media (max-width: 1060px) {
     .grp-list { grid-template-columns: minmax(0, 1fr); }
+    .grp-list::after { display: none; }
     .grp:nth-child(even) { border-left: 0; }
   }
   .grp:hover { background: var(--hover); }
@@ -749,14 +751,29 @@
   .viewer-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
   .viewer-foot .grow { flex: 1; font-size: 12.5px; color: var(--muted); }
 
-  /* Comandos */
-  .cmd-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(430px, 100%), 1fr)); align-items: start; }
-  .cmd-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 4px 18px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
-  .cmd-row:first-of-type { border-top: 0; padding-top: 2px; }
-  .cmd-row b { font-weight: 550; }
-  .cmd-row input { width: 100%; font-family: var(--mono); font-size: 13px; }
-  .cmd-row input.bad { border-color: var(--err-dot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err-dot) 18%, transparent); }
-  .cmd-row .err-text { grid-column: 2; font-size: 12px; color: var(--err); }
+  /* Comandos: a lista usa as linhas de Grupos (.grp); o uso e o nome de cada um ficam na gaveta (#kdlg) */
+  .grp-open .mono { font-size: 13.5px; font-weight: 600; flex: none; max-width: 100%; }
+  .cmd { min-height: 58px; }
+  .cmd .grp-sub.bad { color: var(--err); }
+  /* o que não cabe some aos poucos: sem sobra, o esmaecido cai na folga da direita */
+  .cmd-opts { display: flex; gap: 4px; min-width: 0; overflow: hidden; padding-right: 20px; -webkit-mask-image: linear-gradient(to left, transparent, #000 20px); mask-image: linear-gradient(to left, transparent, #000 20px); }
+  .cmd-opt { flex: none; font: 11.5px/18px var(--mono); padding: 0 6px; border-radius: 5px; background: var(--card-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+  .cmd-opt.hit { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+  .cmd-tag { flex: none; font-size: 12px; color: var(--faint); }
+  .cmd-sec .ic:first-child { margin: 0; transform: none; }
+  .cmd-sec > i { width: 7px; height: 7px; border-radius: 50%; background: var(--warn-dot); flex: none; }
+  .cmd-peek { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: 12px var(--mono); color: var(--faint); }
+  #kd-body > .dlg-section:first-child { margin-top: 0; }
+  .kd-tile { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent); }
+  .kd-use { margin: 0; padding: 9px 12px; border-radius: 8px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line); font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
+  .kd-use + .kd-use { margin-top: 6px; }
+  .kd-opts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 9px 14px; margin: 0; align-items: baseline; }
+  .kd-opts dt .cmd-opt { font-size: 12.5px; line-height: 21px; }
+  .kd-opts dd { margin: 0; }
+  .kd-note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+  .kd-name { width: 100%; font-family: var(--mono); }
+  .kd-name.bad { border-color: var(--err-dot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--err-dot) 18%, transparent); }
+  .kd-err { margin-top: 6px; font-size: 12.5px; color: var(--err); }
 
   /* Jogos */
   .game { display: grid; grid-template-columns: 36px minmax(0, 1fr) 170px auto; gap: 10px 16px; align-items: center; padding: 14px 18px; border-top: 1px solid var(--line); }
@@ -823,8 +840,6 @@
     .hero-meta b { max-width: none; }
     .live span { display: none; }
     .q-act span { display: none; }
-    .cmd-row { grid-template-columns: 1fr; }
-    .cmd-row .err-text { grid-column: 1; }
     .qr-art { width: 100%; max-width: 280px; margin: 0 auto; }
     .viewer-foot { flex-wrap: wrap; }
   }
@@ -1238,8 +1253,16 @@
   <!-- ===== Comandos ===== -->
   <section id="view-comandos" class="stack" hidden>
     <div id="cfg-error3"></div>
-    <div class="hint"><svg class="ic"><use href="#i-cmd"/></svg><span>O nome novo vale na hora, nos grupos e no menu do <span class="mono" id="k-help">!comandos</span>. Maiúsculas não importam. Atalhos fixos que sempre funcionam: <span class="mono">!vote, !voto, !sticker, !música, !vídeo, !dólar, !decisao, !horoscopo</span>.</span></div>
-    <div class="cmd-grid" id="cmd-cats"></div>
+    <div class="card flush">
+      <div class="card-head">
+        <h2><svg class="ic"><use href="#i-cmd"/></svg>Comandos do bot</h2>
+        <div class="right">
+          <label class="search" style="width:260px"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="k-search" placeholder="Buscar comando ou opção" aria-label="Buscar comando ou opção"></label>
+          <button class="ghost small" id="k-fold"></button>
+        </div>
+      </div>
+      <div id="cmds"></div>
+    </div>
     <div class="card">
       <h2><svg class="ic"><use href="#i-chat"/></svg>Leitura das conversas</h2>
       <div class="option">
@@ -1351,6 +1374,11 @@
   <div class="dlg-head gd"><div class="gd-head" id="gd-head"></div><button class="ghost" id="gd-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <div class="dlg-body" id="gd-body" tabindex="-1" autofocus></div>
   <div class="gd-foot" id="gd-foot"></div>
+</dialog>
+<dialog id="kdlg" class="drawer" aria-labelledby="kd-title">
+  <div class="dlg-head gd"><div class="gd-head" id="kd-head"></div><button class="ghost" id="kd-close" aria-label="Fechar"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="kd-body" tabindex="-1" autofocus></div>
+  <div class="gd-foot" id="kd-foot"></div>
 </dialog>
 <dialog id="confirm" class="confirm" aria-labelledby="cf-title" aria-describedby="cf-text">
   <form method="dialog">
@@ -1510,7 +1538,7 @@ const PAGES = {
   historico: ['Histórico', 'Os últimos 300 pedidos, com a espera na fila, o uso da GPU e a velocidade da IA.'],
   estatisticas: ['Estatísticas', 'Quanto o bot foi usado: pedidos por dia, comandos, horários de pico e quem mais usa.'],
   galeria: ['Galeria', 'Os memes, figurinhas, músicas e vídeos que o bot mandou nos últimos dias.'],
-  comandos: ['Comandos', 'O nome de cada comando e quantas mensagens o bot lê para resumir e buscar.'],
+  comandos: ['Comandos', 'O que cada comando faz, as opções que ele aceita e o nome dele.'],
   jogos: ['Jogos', 'Os jogos rolando agora e quanto tempo cada um dura.'],
   avisos: ['Avisos', 'O que o painel vigia e onde ele avisa quando algo cai.'],
   logs: ['Logs', 'O terminal do bot, ao vivo.'],
@@ -2620,6 +2648,7 @@ function renderConfig() {
   for (const key of [...GROUP_KEYS, ...QUOTA_KEYS]) { const el = $(`src-${key}`); if (el) el.innerHTML = sourceText(key); }
   sortGroups(); renderGroups(); renderQuota(); renderCommands(); updateSaveBars();
   if ($('gdlg').open) renderGroupDlg();
+  if ($('kdlg').open) renderCmdDlg();
 }
 
 function renderGroups() {
@@ -2778,9 +2807,9 @@ function openGroup(id) {
 function groupCats() {
   const left = new Map(cfg.commands.map((c) => [c.key, { key: c.key, name: c.label.split(' ')[0], help: '' }]));
   const groupKey = new Map(cfg.commandNames.map((x) => [x.key, x.group]));
-  const cats = CMD_CATS.map(([name, , keys]) => [name, keys.map((k) => {
+  const cats = cmdCats().map(([name, , keys]) => [name, keys.map((k) => {
     const c = left.get(groupKey.get(k));
-    if (c) { c.help = CMD_HELP[k] || ''; left.delete(c.key); }
+    if (c) { c.help = cmdInfo(k).help; left.delete(c.key); }
     return c;
   }).filter(Boolean)]);
   return [...cats, ['Outros', [...left.values()]]].filter(([, items]) => items.length);
@@ -3004,11 +3033,12 @@ document.addEventListener('click', async (ev) => {
     try { cfg = await api('/api/cota/zerar', { id: t.dataset.resetQuota }); renderQuota(); toast('Cota zerada.'); } catch (err) { toast(err.message, true); }
   } else if (t.dataset.reset) {
     const key = t.dataset.reset;
-    if (!(await confirmDlg({ title: `Voltar ${key} ao valor do .env?`, text: 'O valor salvo no painel é apagado e volta a valer o do .env (ou o padrão, se o .env não tiver).', ok: 'Voltar ao .env' }))) return;
+    if (!(await confirmDlg({ title: draft && key in draft.cmds ? `Voltar o nome ${cfg.commandNames.find((x) => x.key === key).value} ao do .env?` : `Voltar ${key} ao valor do .env?`, text: 'O valor salvo no painel é apagado e volta a valer o do .env (ou o padrão, se o .env não tiver).', ok: 'Voltar ao .env' }))) return;
     if (MKEYS.includes(key)) await saveModels({ [key]: null });
     else if (GAME_KEYS.includes(key)) await saveGames({ [key]: null });
     else if (ALERT_KEYS.includes(key)) await saveAlerts({ [key]: null });
     else if (key === 'GALERIA_DIAS') await saveGalleryDays(null);
+    else if ($('kdlg').open) await resetName(key);
     else await save({ [key]: null });
   }
 });
@@ -3023,7 +3053,7 @@ function updateSaveBars() {
   markDirty('cotas', q.length);
   const k = changedKeys(CMD_KEYS);
   $('savebar-comandos').hidden = !k.length;
-  $('savebar-comandos-text').textContent = `${k.length} opção(ões) alterada(s), ainda não salva(s)`;
+  if (k.length) $('savebar-comandos-text').textContent = commandChangesText(k);
   markDirty('comandos', k.length);
   if (cfg && draft) { renderGroupKpis(); renderQuotaKpis(); }
 }
@@ -3614,28 +3644,62 @@ async function saveGalleryDays(value) {
 }
 
 // ===================== Comandos =====================
-const CMD_HELP = {
-  COMMAND: 'Pergunta qualquer coisa para a IA', RESUMO_COMMAND: 'Resume a conversa de hoje', TRADUZA_COMMAND: 'Traduz um texto',
-  MELHORA_COMMAND: 'Reescreve um texto melhor', DECISAO_COMMAND: 'Ajuda a decidir entre opções',
-  ZOA_COMMAND: 'Zoeira do dia com alguém', DUELO_COMMAND: 'Julga a discussão entre duas pessoas', PIADA_COMMAND: 'Piada rápida',
-  HOROSCOPO_COMMAND: 'Horóscopo do dia', RECEITA_COMMAND: 'Receita rápida', DRINK_COMMAND: 'Drink fácil',
-  MEME_COMMAND: 'Cria um meme (aceita foto)', FIGURINHA_COMMAND: 'Transforma em figurinha', MUSICA_COMMAND: 'Cria uma música', VIDEO_COMMAND: 'Cria um vídeo',
-  SEG10_COMMAND: 'Desafio: quem responder primeiro paga a rodada', QUIZ_COMMAND: 'Quiz valendo a coroa', VOTACAO_COMMAND: 'Votação de sim ou não',
-  IMPOSTOR_COMMAND: 'Adivinhe quem mandou a frase',
-  META_COMMAND: 'Top 5 armas e builds', ARMA_COMMAND: 'Build de uma arma', DIFF_COMMAND: 'Buffs e nerfs do patch',
-  CLIMA_COMMAND: 'Tempo agora e hoje', MEGA_COMMAND: 'Último resultado da Mega-Sena', DOLAR_COMMAND: 'Dólar, euro e bitcoin',
-  TOP10_COMMAND: 'Ranking de quem mais falou hoje', QUEMDISSE_COMMAND: 'Busca quem disse algo hoje',
-  HELP_COMMAND: 'Mostra o menu de comandos', LIST_GROUPS_COMMAND: 'Lista os grupos (só admins)',
+const CMD_CATS = {
+  ia: ['Pesquisa e IA', 'sparkles'], zoeira: ['Zoeira', 'chat'], midia: ['Mídia', 'image'], jogos: ['Jogos do grupo', 'dice'],
+  consultas: ['Consultas e histórico', 'search'], cod: ['COD (MetaRadar)', 'globe'], menu: ['Menu e admin', 'list'],
 };
-const CMD_CATS = [
-  ['Pesquisa e IA', 'sparkles', ['COMMAND', 'RESUMO_COMMAND', 'TRADUZA_COMMAND', 'MELHORA_COMMAND', 'DECISAO_COMMAND']],
-  ['Zoeira', 'chat', ['ZOA_COMMAND', 'DUELO_COMMAND', 'PIADA_COMMAND', 'HOROSCOPO_COMMAND', 'RECEITA_COMMAND', 'DRINK_COMMAND']],
-  ['Mídia', 'image', ['MEME_COMMAND', 'FIGURINHA_COMMAND', 'MUSICA_COMMAND', 'VIDEO_COMMAND']],
-  ['Jogos do grupo', 'dice', ['SEG10_COMMAND', 'QUIZ_COMMAND', 'VOTACAO_COMMAND', 'IMPOSTOR_COMMAND']],
-  ['Consultas e histórico', 'search', ['CLIMA_COMMAND', 'MEGA_COMMAND', 'DOLAR_COMMAND', 'TOP10_COMMAND', 'QUEMDISSE_COMMAND']],
-  ['COD (MetaRadar)', 'globe', ['META_COMMAND', 'ARMA_COMMAND', 'DIFF_COMMAND']],
-  ['Menu e admin', 'list', ['HELP_COMMAND', 'LIST_GROUPS_COMMAND']],
-];
+const COD_GAMES = [['warzone', 'Warzone (também “wz”).'], ['mw4', 'Modern Warfare 4.'], ['bo7', 'Black Ops 7.']];
+// Um comando novo ganha uma linha aqui; sem ela, ele aparece em "Outros", só com o nome.
+// args: o que vem depois do nome · opts: as palavras que ele entende (aparecem na lista e na busca) · ex: exemplos, sem o nome
+// also: outros nomes que sempre funcionam · cost: 'livre', 'admin' ou um texto (sem nada, gasta 1 da cota) · tag: aviso na lista
+const CMD_INFO = {
+  COMMAND: { cat: 'ia', help: 'Pergunta qualquer coisa para a IA', args: '<pergunta>', ex: ['o que é computação quântica?'] },
+  RESUMO_COMMAND: { cat: 'ia', help: 'Resume a conversa de hoje', note: 'Quantas mensagens ele lê fica em “Leitura das conversas”, no fim desta aba.' },
+  TRADUZA_COMMAND: { cat: 'ia', help: 'Traduz um texto', args: '<texto>', ex: ['see you later alligator'], note: 'Traduz para o português. Se o texto já estiver em português, vai para o inglês.' },
+  MELHORA_COMMAND: { cat: 'ia', help: 'Reescreve um texto melhor', args: '<texto>', ex: ['cara preciso falar com o chefe hoje'], note: 'O texto volta em tom profissional, de e-mail de trabalho.' },
+  DECISAO_COMMAND: { cat: 'ia', help: 'Ajuda a decidir entre opções', args: '[escolhas]', ex: ['café ou chá'], also: ['!decisao'] },
+  ZOA_COMMAND: { cat: 'zoeira', help: 'Zoeira do dia com alguém', args: '<@pessoa ou nome>', ex: ['@Fulano', 'fulano'], also: (n) => [`${n}r`] },
+  DUELO_COMMAND: { cat: 'zoeira', help: 'Julga a discussão entre duas pessoas', args: '<@pessoa> <@pessoa>', ex: ['@Fulano @Beltrano'], note: 'As duas pessoas precisam ser mencionadas com @.' },
+  PIADA_COMMAND: { cat: 'zoeira', help: 'Piada rápida', args: '[tema]', ex: ['de programador'] },
+  HOROSCOPO_COMMAND: { cat: 'zoeira', help: 'Horóscopo do dia', args: '[signo]', ex: ['leão'], also: ['!horoscopo'] },
+  RECEITA_COMMAND: { cat: 'zoeira', help: 'Receita rápida', args: '[ingrediente]', ex: ['frango'] },
+  DRINK_COMMAND: { cat: 'zoeira', help: 'Drink fácil', args: '[ingrediente]', ex: ['limão'] },
+  MEME_COMMAND: { cat: 'midia', help: 'Cria um meme (aceita foto)', args: '[rapido] <tema>', ex: ['dia de segunda-feira', 'rapido dia de segunda-feira'],
+    opts: [['rapido', 'Desenha com o FLUX 3 Klein, mais rápido que o modelo padrão.']],
+    note: 'A foto pode ir junto com o comando, ou o comando pode responder a uma foto. Com foto, o tema é opcional.' },
+  FIGURINHA_COMMAND: { cat: 'midia', help: 'Transforma foto ou texto em figurinha', args: '[rapido] [texto]', ex: ['gato de óculos'], also: ['!sticker'],
+    opts: [['rapido', 'Só sem foto: desenha com o FLUX 3 Klein, mais rápido que o modelo padrão.']],
+    note: 'Com uma foto (junto ou respondida), ela vira a figurinha e o texto vai em cima. Sem foto, a IA desenha o tema.',
+    cost: 'Grátis com foto. Só com texto, gasta 1 por pedido', tag: 'grátis com foto' },
+  MUSICA_COMMAND: { cat: 'midia', help: 'Cria uma música', args: '[hq] [estilo] [tema ou @pessoa]', ex: ['pagode sobre boleto atrasado', 'hq rock @Fulano'], also: ['!música'],
+    opts: [['hq', 'Canta com o MiniMax Music 3, de mais qualidade.'], ['rapido', 'Canta com o ACE-Step 1.5 XL.']],
+    note: 'Estilos: pagode, samba, funk, sertanejo, piseiro, forró, rap, trap, rock, metal, MPB, reggae, gospel, jingle e dezenas de outros. Sem estilo, a IA escolhe. Sem tema, a letra sai das mensagens de hoje.' },
+  VIDEO_COMMAND: { cat: 'midia', help: 'Cria um vídeo (aceita foto)', args: '[opções] <cena>', ex: ['um cachorro de terno bebendo café', '10s horizontal uma praia ao pôr do sol'], also: ['!vídeo'],
+    opts: [['10s', 'Vídeo de 10 segundos, em vez da duração padrão. Demora mais.'], ['hq', 'Mais qualidade. Demora bem mais.'], ['horizontal', 'Deitado (16:9).'],
+      ['vertical', 'Em pé, para o celular (9:16).'], ['quadrado', 'Quadrado (1:1).'], ['rapido', 'Geração rápida, se o padrão for hq.']],
+    note: 'Dá para juntar opções, sempre antes da cena. Com uma foto (junto ou respondida), o vídeo começa nela e segue o formato dela.' },
+  SEG10_COMMAND: { cat: 'jogos', help: 'Desafio: quem responder primeiro paga a rodada', note: 'Só funciona em grupo.', cost: 'livre' },
+  QUIZ_COMMAND: { cat: 'jogos', help: 'Quiz valendo a coroa', args: '[tema]', ex: ['futebol'], cost: 'Quem pede a pergunta gasta 1. Responder é grátis' },
+  VOTACAO_COMMAND: { cat: 'jogos', help: 'Votação de sim ou não', args: '<tema>', ex: ['pizza hoje?'], note: 'O grupo vota com !vote sim ou !vote não.', cost: 'livre' },
+  IMPOSTOR_COMMAND: { cat: 'jogos', help: 'Adivinhe quem mandou a frase', args: '[placar]', opts: [['placar', 'Em vez de jogar, mostra quem mais pontuou no grupo.']], note: 'Só funciona em grupo.', cost: 'livre' },
+  CLIMA_COMMAND: { cat: 'consultas', help: 'Tempo agora e hoje', args: '<cidade>', ex: ['Curitiba'], cost: 'livre' },
+  MEGA_COMMAND: { cat: 'consultas', help: 'Último resultado da Mega-Sena', cost: 'livre' },
+  DOLAR_COMMAND: { cat: 'consultas', help: 'Dólar, euro e bitcoin', also: ['!dólar'], cost: 'livre' },
+  TOP10_COMMAND: { cat: 'consultas', help: 'Ranking de quem mais falou hoje', cost: 'livre' },
+  QUEMDISSE_COMMAND: { cat: 'consultas', help: 'Busca quem disse algo hoje', args: '<texto>', ex: ['pizza'], cost: 'livre' },
+  META_COMMAND: { cat: 'cod', help: 'Top 5 armas e builds', args: '[jogo]', ex: ['mw4'], opts: COD_GAMES, note: 'Sem o jogo, vale o jogo padrão do bot.' },
+  ARMA_COMMAND: { cat: 'cod', help: 'Build de uma arma', args: '[nome da arma] [jogo]', ex: ['kg7', 'kg7 mw4'], also: (n) => [`${n}s`], opts: COD_GAMES, note: 'O jogo vem depois do nome; sem ele, vale o jogo padrão do bot. Sem o nome da arma, mostra o top 5.' },
+  DIFF_COMMAND: { cat: 'cod', help: 'Buffs e nerfs do patch', args: '[jogo]', ex: ['warzone'], opts: COD_GAMES, note: 'Sem o jogo, vale o jogo padrão do bot.' },
+  HELP_COMMAND: { cat: 'menu', help: 'Mostra o menu de comandos', cost: 'livre' },
+  LIST_GROUPS_COMMAND: { cat: 'menu', help: 'Lista os grupos em que o bot está', note: 'Pedida num grupo, a lista vai no privado de quem pediu.', cost: 'admin' },
+};
+const cmdInfo = (k) => CMD_INFO[k] || { help: '' };
+/** [nome, ícone, chaves] de cada categoria; o que não está em CMD_INFO cai em "Outros". */
+function cmdCats() {
+  const names = cfg.commandNames.map((x) => x.key);
+  return [...Object.entries(CMD_CATS).map(([id, [name, ic]]) => [name, ic, Object.keys(CMD_INFO).filter((k) => CMD_INFO[k].cat === id && names.includes(k))]),
+    ['Outros', 'list', names.filter((k) => !CMD_INFO[k])]].filter(([, , keys]) => keys.length);
+}
 const CMD_RE = /^![\p{L}\p{N}_-]{2,24}$/u;
 const FIXED_ALIASES = ['!vote', '!voto', '!sticker', '!música', '!vídeo', '!dólar', '!decisao', '!horoscopo'];
 const normCmd = (v) => String(v).trim().toLowerCase();
@@ -3650,55 +3714,167 @@ function commandErrors() {
     else if (FIXED_ALIASES.includes(v)) errs[k] = `${v} já é um atalho fixo do bot.`;
     else {
       const other = Object.keys(draft.cmds).find((o) => o !== k && normCmd(draft.cmds[o]) === v);
-      if (other) errs[k] = `Já é o nome de “${CMD_HELP[other] || other}”.`;
+      if (other) errs[k] = `Já é o nome de “${cmdInfo(other).help || other}”.`;
     }
   }
   return errs;
 }
+
+const FOLD_ABOVE = 40; // com mais comandos que isso, as categorias começam fechadas
+const kOpen = new Map(); // categoria → aberta ou fechada pelo clique
+const catOpen = (name) => (kOpen.has(name) ? kOpen.get(name) : cfg.commandNames.length <= FOLD_ABOVE);
 function renderCommands() {
   if (!cfg || !draft) return;
-  const byKey = Object.fromEntries(cfg.commandNames.map((x) => [x.key, x]));
-  const listed = new Set(CMD_CATS.flatMap(([, , keys]) => keys));
-  const cats = [...CMD_CATS, ['Outros', 'list', cfg.commandNames.map((x) => x.key).filter((k) => !listed.has(k))]]
-    .map(([name, ic, keys]) => [name, ic, keys.filter((k) => byKey[k])]).filter(([, , keys]) => keys.length);
-  $('cmd-cats').innerHTML = cats.map(([name, ic, keys]) => `<div class="card"><h2>${icon(ic)}${esc(name)}</h2>` +
-    keys.map((k) => `<div class="cmd-row"><div><b>${esc(CMD_HELP[k] || k)}</b><div class="source muted" id="src-${k}">${sourceText(k)}</div></div>` +
-      `<input type="text" data-cmdkey="${k}" value="${esc(draft.cmds[k])}" placeholder="${esc(byKey[k].fallback.toLowerCase())}" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="25" aria-label="${esc(`Nome do comando: ${CMD_HELP[k] || k}`)}">` +
-      `<div class="err-text" id="cmd-err-${k}" hidden></div></div>`).join('') + `</div>`).join('');
-  const help = byKey.HELP_COMMAND;
-  $('k-help').textContent = help ? help.value : '!comandos';
   $('opt-RESUMO_MAX_MESSAGES').value = draft.resumo;
   $('opt-HISTORIA_MAX_MESSAGES').value = draft.historia;
   for (const k of ['RESUMO_MAX_MESSAGES', 'HISTORIA_MAX_MESSAGES']) $(`src-${k}`).innerHTML = sourceText(k);
-  showCommandErrors();
+  renderCommandList();
 }
-function showCommandErrors() {
-  const errs = commandErrors();
-  for (const input of document.querySelectorAll('[data-cmdkey]')) {
-    const k = input.dataset.cmdkey, e = errs[k];
-    input.classList.toggle('bad', !!e);
-    input.setAttribute('aria-invalid', e ? 'true' : 'false');
-    const box = $(`cmd-err-${k}`);
-    box.hidden = !e; box.textContent = e || '';
-  }
-  return errs;
+function renderCommandList() {
+  const q = fold($('k-search').value.trim());
+  const errs = commandErrors(), changed = new Set(changedKeys(cfg.commandNames.map((x) => x.key)));
+  const cats = cmdCats();
+  const html = cats.map(([name, ic, keys]) => {
+    const shown = q ? keys.filter((k) => cmdFind(k, name).includes(q)) : keys;
+    if (!shown.length) return '';
+    const open = !!q || catOpen(name);
+    const head = `${icon(ic)}${esc(name)} <span class="n">${num(shown.length)}</span>`;
+    return (q ? `<div class="grp-sec cmd-sec">${head}</div>`
+      : `<button type="button" class="grp-sec cmd-sec" data-act="cat" data-cat="${esc(name)}" aria-expanded="${open}">${head}` +
+        (open ? '' : `${shown.some((k) => changed.has(k)) ? '<i title="alterado, falta salvar"></i>' : ''}<span class="cmd-peek">${esc(shown.map((k) => draft.cmds[k]).join('  '))}</span>`) + `${icon('right')}</button>`) +
+      (open ? `<div class="grp-list">${shown.map((k) => commandRow(k, q, errs[k], changed.has(k))).join('')}</div>` : '');
+  }).join('');
+  setHTML($('cmds'), html || `<div class="empty">Nenhum comando com “${esc($('k-search').value.trim())}”.</div>`);
+  const anyOpen = cats.some(([name]) => catOpen(name));
+  $('k-fold').hidden = !!q;
+  $('k-fold').textContent = anyOpen ? 'Fechar tudo' : 'Abrir tudo';
 }
-$('cmd-cats').addEventListener('input', (ev) => {
-  const k = ev.target.dataset && ev.target.dataset.cmdkey;
-  if (!k || !draft) return;
-  draft.cmds[k] = ev.target.value; showCommandErrors(); updateSaveBars();
+/** O texto em que a busca procura: nome, atalhos, descrição, opções e categoria. */
+function cmdFind(k, cat) {
+  const c = cmdInfo(k);
+  return fold([draft.cmds[k], ...cmdAlso(k), c.help, c.note || '', ...(c.opts || []).flat(), cat].join(' '));
+}
+/** Os outros nomes do comando; alguns acompanham o nome salvo (!zoa → !zoar). */
+function cmdAlso(k) {
+  const also = cmdInfo(k).also || [];
+  return typeof also === 'function' ? also(cfg.commandNames.find((x) => x.key === k).value) : also;
+}
+const OPTS_AT_ONCE = 4; // opções por linha da lista; a gaveta mostra todas
+function commandRow(k, q, err, changed) {
+  const c = cmdInfo(k), hit = (o) => !!q && fold(o).includes(q);
+  const opts = (c.opts || []).map(([o]) => o).sort((a, b) => hit(b) - hit(a)); // a opção buscada vem na frente
+  const more = opts.length - OPTS_AT_ONCE;
+  const chips = opts.slice(0, OPTS_AT_ONCE).map((o) => `<span class="cmd-opt ${hit(o) ? 'hit' : ''}">${esc(o)}</span>`).join('') + (more > 0 ? `<span class="cmd-opt">+${more}</span>` : '');
+  const tag = c.tag || { livre: 'grátis', admin: 'só admins' }[c.cost] || '';
+  return `<div class="grp cmd" data-cmd="${esc(k)}"><div class="grp-main">` +
+    `<button type="button" class="grp-open" data-act="open" aria-label="${esc([draft.cmds[k], c.help, opts.length ? `opções: ${opts.join(', ')}` : '', tag].filter(Boolean).join(', '))}">` +
+    `<span class="grp-name"><span class="mono">${esc(draft.cmds[k] || '(sem nome)')}</span>${changed ? '<i title="alterado, falta salvar"></i>' : ''}${chips ? `<span class="cmd-opts">${chips}</span>` : ''}</span></button>` +
+    `<div class="grp-sub ${err ? 'bad' : ''}">${esc(err || c.help || k)}</div></div>${tag ? `<span class="cmd-tag">${tag}</span>` : ''}${icon('right')}</div>`;
+}
+/** "2 nomes e 1 opção alterados · falta salvar" */
+function commandChangesText(keys) {
+  const opts = keys.filter((k) => /_MAX_MESSAGES$/.test(k)).length, names = keys.length - opts;
+  return `${[names && plural(names, 'nome alterado', 'nomes alterados'), opts && plural(opts, 'opção alterada', 'opções alteradas')].filter(Boolean).join(' e ')} · falta salvar`;
+}
+$('k-search').addEventListener('input', () => { if (cfg && draft) renderCommandList(); });
+$('k-fold').addEventListener('click', () => {
+  const open = $('k-fold').textContent === 'Abrir tudo';
+  for (const [name] of cmdCats()) kOpen.set(name, open);
+  renderCommandList();
+});
+$('cmds').addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  if (el.dataset.act === 'open') return openCommand(el.closest('[data-cmd]').dataset.cmd);
+  kOpen.set(el.dataset.cat, el.getAttribute('aria-expanded') !== 'true');
+  renderCommandList();
+  $('cmds').querySelector(`[data-cat="${CSS.escape(el.dataset.cat)}"]`).focus(); // a lista foi redesenhada
 });
 $('opt-RESUMO_MAX_MESSAGES').addEventListener('input', (ev) => { draft.resumo = ev.target.value; updateSaveBars(); });
 $('opt-HISTORIA_MAX_MESSAGES').addEventListener('input', (ev) => { draft.historia = ev.target.value; updateSaveBars(); });
 $('k-save').addEventListener('click', () => {
-  if (Object.keys(showCommandErrors()).length) {
-    const first = document.querySelector('[data-cmdkey].bad');
-    if (first) first.focus();
-    return toast('Corrija os nomes marcados em vermelho.', true);
-  }
-  saveKeys(CMD_KEYS);
+  const bad = Object.keys(commandErrors())[0];
+  if (!bad) return saveKeys(CMD_KEYS);
+  openCommand(bad); $('kd-name').focus();
 });
 $('k-discard').addEventListener('click', () => { draft = draftFrom(cfg); renderConfig(); });
+
+// --- gaveta de um comando: como usar, as opções e o nome
+let kd = null; // { key, msg, err }
+function openCommand(key) {
+  kd = { key, msg: '', err: false };
+  renderCmdDlg();
+  $('kdlg').showModal();
+  $('kd-body').scrollTop = 0;
+}
+function cmdGroupsText(k) {
+  const key = cfg.commandNames.find((x) => x.key === k).group;
+  if (!cfg.groups.ok) return '';
+  const on = cfg.groups.groups.filter((g) => answersIn(draft, g.id));
+  const n = key ? on.filter((g) => { const rule = ruleOf(draft, g.id); return !rule || rule.includes(key); }).length : on.length;
+  if (!on.length) return 'O bot não responde em nenhum grupo';
+  if (n === on.length) return n === 1 ? 'No único grupo em que o bot responde' : `Nos ${num(n)} grupos em que o bot responde`;
+  return n ? `Em ${num(n)} dos ${num(on.length)} grupos em que o bot responde` : 'Em nenhum grupo';
+}
+function renderCmdDlg() {
+  const k = kd.key, c = cmdInfo(k), saved = cfg.commandNames.find((x) => x.key === k);
+  if (!saved) return $('kdlg').close();
+  const [cat, ic] = cmdCats().find(([, , keys]) => keys.includes(k));
+  setHTML($('kd-head'), `<span class="kd-tile">${icon(ic)}</span><div class="grp-main"><div class="dlg-title mono" id="kd-title">${esc(saved.value)}</div><div class="grp-sub">${esc([c.help, cat].filter(Boolean).join(' · '))}</div></div>`);
+  const cost = { livre: 'Grátis, não gasta cota', admin: 'Só para admins, sem gastar cota' }[c.cost] || c.cost || 'Gasta 1 por pedido';
+  const section = (title, html) => `<div class="dlg-section"><div class="section-label">${title}</div>${html}</div>`;
+  const line = (rest) => `<p class="kd-use">${esc(`${saved.value} ${rest}`.trim())}</p>`;
+  const known = !!CMD_INFO[k], where = cmdGroupsText(k), also = cmdAlso(k);
+  $('kd-body').innerHTML =
+    section('Como usar', line(c.args || '') + (c.note ? `<p class="kd-note">${esc(c.note)}</p>` : '')) +
+    (c.opts ? section('Opções', `<dl class="kd-opts">${c.opts.map(([o, what]) => `<dt><span class="cmd-opt">${esc(o)}</span></dt><dd>${esc(what)}</dd>`).join('')}</dl>`) : '') +
+    (c.ex ? section(c.ex.length > 1 ? 'Exemplos' : 'Exemplo', c.ex.map(line).join('')) : '') +
+    `<div class="dlg-section"><dl class="facts">${known ? `<div><dt>Cota</dt><dd>${esc(cost)}</dd></div>` : ''}${where ? `<div><dt>Onde funciona</dt><dd>${where} · <a href="#grupos" data-act="groups">ver grupos</a></dd></div>` : ''}</dl></div>` +
+    section('Nome do comando', `<input type="text" class="kd-name" id="kd-name" value="${esc(draft.cmds[k])}" placeholder="${esc(saved.fallback.toLowerCase())}" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="25" aria-label="Nome do comando" aria-describedby="kd-err">` +
+      `<div class="kd-err" id="kd-err" hidden></div><div class="source muted">${sourceText(k)}</div>` +
+      `<p class="kd-note">O nome novo vale na hora, nos grupos e no menu do bot. Maiúsculas não importam.${also.length ? ` Também funciona como <span class="mono">${also.map(esc).join('</span> e <span class="mono">')}</span>.` : ''}</p>`);
+  syncCmdDlg();
+}
+/** Erro do nome e rodapé, sem redesenhar o campo em que se está digitando. */
+function syncCmdDlg() {
+  const err = commandErrors()[kd.key] || '';
+  $('kd-name').classList.toggle('bad', !!err);
+  $('kd-name').setAttribute('aria-invalid', String(!!err));
+  $('kd-err').hidden = !err; $('kd-err').textContent = err;
+  setHTML($('kd-foot'), (kd.msg ? `<div class="gd-msg ${kd.err ? 'err' : ''}" role="status">${esc(kd.msg)}</div>` : '') +
+    `<span class="grow"></span><button type="button" data-act="close">Fechar</button><button type="button" class="primary" data-act="save" ${changedKeys(CMD_KEYS).length && !err ? '' : 'disabled'}>Salvar</button>`);
+}
+function cmdMsg(text, err = false) { kd.msg = text; kd.err = err; syncCmdDlg(); }
+// o aviso da página fica atrás da gaveta: aqui, o resultado aparece no rodapé dela
+async function saveCmdDlg() {
+  const bad = Object.keys(commandErrors()).find((k) => k !== kd.key);
+  if (bad) return cmdMsg(`Não salvei: o nome ${draft.cmds[bad] || '(vazio)'}, de “${cmdInfo(bad).help || bad}”, também foi mudado e não vale. Corrija ou descarte antes.`, true);
+  $('kd-foot').querySelector('[data-act=save]').disabled = true;
+  if (await saveKeys(CMD_KEYS, (why) => { $('kd-foot')._html = null; cmdMsg(`Não salvei: ${why}`, true); })) $('kdlg').close();
+}
+async function resetName(key) {
+  if (await save({ [key]: null }, (why) => cmdMsg(`Não mudei: ${why}`, true))) cmdMsg('Voltou ao valor do .env. Já está valendo no bot.');
+}
+$('kd-body').addEventListener('input', (ev) => {
+  if (ev.target.id !== 'kd-name') return;
+  draft.cmds[kd.key] = ev.target.value; kd.msg = '';
+  syncCmdDlg(); renderCommandList(); updateSaveBars();
+});
+$('kd-body').addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Enter' || ev.target.id !== 'kd-name') return;
+  const b = $('kd-foot').querySelector('[data-act=save]');
+  if (!b.disabled) b.click();
+});
+$('kdlg').addEventListener('click', (ev) => {
+  if (ev.target === $('kdlg')) return $('kdlg').close();
+  const act = (ev.target.closest('[data-act]') || { dataset: {} }).dataset.act;
+  if (act === 'save') saveCmdDlg();
+  else if (act === 'close' || act === 'groups') $('kdlg').close();
+});
+$('kd-close').addEventListener('click', () => $('kdlg').close());
+$('kdlg').addEventListener('close', () => { // o foco volta para o comando na lista (que foi redesenhada)
+  const el = kd && $('cmds').querySelector(`[data-cmd="${CSS.escape(kd.key)}"] [data-act=open]`);
+  if (el) el.focus({ preventScroll: true });
+});
 
 // ===================== Jogos =====================
 const GAME_KEYS = ['SEG10_WINDOW_SEC', 'QUIZ_WINDOW_SEC', 'VOTACAO_WINDOW_SEC', 'IMPOSTOR_WINDOW_SEC'];
