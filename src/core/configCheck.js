@@ -6,6 +6,7 @@
  */
 const config = require('../config');
 const { GROUP_COMMAND_DEFS } = require('./permissions');
+const { isValidHost } = require('./serverDisk');
 
 function checkUrl(label, value, errors) {
   try {
@@ -72,6 +73,9 @@ function checkConfig() {
     warnings.push(`Valor numérico inválido no .env para "${field}" (veio texto no lugar de número).`);
   }
 
+  if (config.servidorSsh && !isValidHost(config.servidorSsh)) {
+    warnings.push(`SERVIDOR_SSH: "${config.servidorSsh}" não parece um destino de SSH (ex.: usuario@meu-servidor). O painel fica sem o SSD.`);
+  }
   return { errors, warnings };
 }
 

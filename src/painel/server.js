@@ -34,6 +34,7 @@ const logBuffer = require('../core/logBuffer');
 const prompts = require('../core/prompts');
 const queue = require('../core/queue');
 const settings = require('../core/settings');
+const serverDisk = require('../core/serverDisk');
 const stats = require('../core/stats');
 const tasks = require('../core/tasks');
 const { GROUP_COMMAND_DEFS } = require('../core/permissions');
@@ -204,11 +205,11 @@ async function namesFor(ids) {
   return out;
 }
 
-// ===== Histórico de VRAM e RAM do servidor (os gráficos da aba Agora) =====
+// ===== Histórico de VRAM, RAM e SSD do servidor (os gráficos da aba Agora) =====
 // Uma amostra a cada 10 s, também com o painel fechado, para o gráfico já abrir com os últimos 30 min.
 const HW_EVERY_MS = 10000;
 const HW_KEEP = 180;
-const hwHistory = []; // [quando, VRAM em uso (MB), RAM em uso (MB)]; null = servidor sem resposta
+const hwHistory = []; // [quando, VRAM em uso (MB), RAM em uso (MB), leitura do SSD (MB/s)]; null = sem resposta
 const mb = (bytes) => Math.round(bytes / 1048576);
 function noteHardware(status) {
   const now = Date.now();
@@ -216,7 +217,13 @@ function noteHardware(status) {
   if (last && now - last[0] < HW_EVERY_MS - 1500) return;
   const g = status && status.ok ? status.gpu : null;
   const r = status && status.ok ? status.ram : null;
-  hwHistory.push([now, g && g.vramTotal ? mb(g.vramTotal - g.vramFree) : null, r && r.total ? mb(r.total - r.free) : null]);
+  const read = serverDisk.readRateSinceLast();
+  hwHistory.push([
+    now,
+    g && g.vramTotal ? mb(g.vramTotal - g.vramFree) : null,
+    r && r.total ? mb(r.total - r.free) : null,
+    read == null ? null : Math.round(read / 1e5) / 10, // MB/s decimal, como os fabricantes de SSD
+  ]);
   if (hwHistory.length > HW_KEEP) hwHistory.splice(0, hwHistory.length - HW_KEEP);
 }
 function sampleHardware() {
@@ -416,7 +423,7 @@ async function buildState() {
       unloadedForMedia: activity.unloadedForMedia,
     },
     comfy: { server: hostOf(config.comfyui.baseUrl), ...comfyServer },
-    hardware: { everyMs: HW_EVERY_MS, history: hwHistory },
+    hardware: { everyMs: HW_EVERY_MS, history: hwHistory, disk: serverDisk.snapshot() },
     today: tasks.todayStats(),
     recent: tasks.list(12),
     alerts: health.snapshot().active,
@@ -956,6 +963,7 @@ function startPainel(client, guard = null) {
   server.listen(port, host, () => {
     const shown = isLoopback(host) ? 'localhost' : host === '0.0.0.0' || host === '::' ? os.hostname() : host;
     console.log(`🖥️  Painel: http://${shown}:${port}${password ? ' (com senha)' : ' (só neste Mac)'}`);
+    serverDisk.start();
     sampleHardware();
     setInterval(sampleHardware, HW_EVERY_MS).unref();
   });

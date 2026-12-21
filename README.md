@@ -135,7 +135,7 @@ Pelo WhatsApp: mande `!Grupos` (como **dono**) em qualquer grupo e o bot manda *
 
 Com o bot ligado, abra **http://localhost:3210** no navegador do Mac. As abas ficam no menu lateral (no celular, no botão ☰), e o tema segue o sistema ou fica claro ou escuro pelo botão no pé do menu. O painel mostra:
 
-- **Agora:** o que o bot está fazendo, os números do dia, a GPU e a RAM do servidor (ícones que se enchem conforme o uso, a VRAM dividida entre a IA de texto e o ComfyUI e um gráfico dos últimos 30 min), qual modelo está na GPU (e quando sai dela), a fila de pedidos com a etapa de cada um (ex.: "ComfyUI: gerando") e os pedidos por hora e por comando. Quando o WhatsApp pede login, o QR code aparece aqui. Os controles:
+- **Agora:** o que o bot está fazendo, os números do dia, a GPU e a RAM do servidor (ícones que se enchem conforme o uso, a VRAM dividida entre a IA de texto e o ComfyUI e um gráfico dos últimos 30 min), o SSD do servidor (se `SERVIDOR_SSH` estiver preenchido: espaço, leitura e gravação ao vivo, swap, temperatura e a leitura dos últimos 30 min, que sobe quando um modelo não cabe na VRAM e na RAM), qual modelo está na GPU (e quando sai dela), a fila de pedidos com a etapa de cada um (ex.: "ComfyUI: gerando") e os pedidos por hora e por comando. Quando o WhatsApp pede login, o QR code aparece aqui. Os controles:
   - **Reconectar** o WhatsApp (com a sessão salva, sem QR) e **Reiniciar o bot** (só com `npm run start:forever`, que religa o processo);
   - **Tirar da GPU** a IA de texto e **Liberar a VRAM** do ComfyUI;
   - na fila, **Cancelar** um pedido que espera e **Interromper** a geração no ComfyUI. Quem pediu recebe o aviso e a cota não é gasta.
@@ -214,6 +214,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `PAINEL_PORT` | `3210` | Porta do [painel](#painel) (`0` desliga) |
 | `PAINEL_HOST` | `127.0.0.1` | Onde o painel escuta. `127.0.0.1` = só este Mac; `0.0.0.0` = também pela rede/Tailscale (exige `PAINEL_SENHA`) |
 | `PAINEL_SENHA` | *(vazio)* | Senha do painel. Obrigatória quando `PAINEL_HOST` não é o próprio Mac |
+| `SERVIDOR_SSH` | *(vazio)* | `usuario@meu-servidor`, para o [painel](#painel) mostrar o SSD do servidor de IA. O bot mantém uma conexão SSH que só lê o espaço e os contadores do disco; nada é instalado. Exige entrar com chave, sem senha. Vazio = sem o SSD |
 | `ALERT_WHATSAPP` | `bot` | Onde os [avisos](#painel) de queda chegam no WhatsApp: `off` \| `bot` (chat do próprio bot) \| `admins` (privado de cada `ADMIN_IDS`) |
 | `ALERT_MAC` | `true` | Avisos de queda também na central de notificações do Mac |
 | `GALERIA_DIAS` | `7` | Dias que as mídias geradas ficam na galeria do painel (`0` = não guarda) |
@@ -242,6 +243,7 @@ src/core/                o que os comandos compartilham
   prompts.js             prompts da IA: cada comando registra o seu; o painel edita (data/painel-prompts.json)
   tasks.js               registro de cada pedido para o painel (fila, etapa, tempos, logs); logBuffer.js (logs)
   stats.js               resumo de cada dia para as estatísticas; gallery.js (galeria de mídias)
+  serverDisk.js          SSD do servidor de IA por SSH (espaço, velocidade, swap), para a aba Agora
   health.js              confere a IA, o ComfyUI, o WhatsApp e a fila e avisa quando algo cai
   botStatus.js           estado do WhatsApp; dnsCache.js (consultas de DNS simultâneas atrasavam 5 s no Tailscale)
 src/painel/              o painel: server.js (servidor HTTP e API) e pagina.html (a página)
