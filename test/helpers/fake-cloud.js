@@ -61,6 +61,10 @@ const FORMATS = {
     ],
     usage: { input_tokens: 1000, output_tokens: 500, output_tokens_details: { reasoning_tokens: 100 } },
   }),
+  google: ({ text, stop, sources = [] }) => ({
+    candidates: [{ content: { role: 'model', parts: [{ text: 'pensando', thought: true }, ...(text ? [{ text }] : [])] }, finishReason: stop === 'refused' ? 'SAFETY' : 'STOP', groundingMetadata: { webSearchQueries: sources.length ? ['x'] : [], groundingChunks: sources.map((uri) => ({ web: { uri, title: 't' } })) } }],
+    usageMetadata: { promptTokenCount: 600, toolUsePromptTokenCount: 400, candidatesTokenCount: 300, thoughtsTokenCount: 200 },
+  }),
   chat: ({ text, call, stop }) => ({
     choices: [{ message: { role: 'assistant', content: text || null, ...(call ? { tool_calls: [{ type: 'function', function: { name: call[0], arguments: JSON.stringify(call[1]) } }] } : {}) }, finish_reason: stop === 'cut' ? 'length' : stop === 'refused' ? 'content_filter' : 'stop' }],
     usage: { prompt_tokens: 1000, completion_tokens: 300, total_tokens: 1500 },
@@ -80,7 +84,7 @@ function createCloud() {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const [service, path] = routeOf(req.url.split('?')[0]);
-    const key = req.headers['x-api-key'] || String(req.headers.authorization || '').replace('Bearer ', '');
+    const key = req.headers['x-api-key'] || req.headers['x-goog-api-key'] || String(req.headers.authorization || '').replace('Bearer ', '');
     const answer = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(typeof body === 'string' ? body : JSON.stringify(body));
@@ -95,13 +99,13 @@ function createCloud() {
     if (problem === 'queda') return req.socket.destroy();
     if (problem) return answer(...ERRORS[problem][service]);
     const reply = await cloud.reply({ service, body, text: questionOf(body), system: systemOf(body) });
-    return answer(200, (FORMATS[service] || FORMATS.chat)(typeof reply === 'string' ? { text: reply } : reply));
+    return answer(200, (FORMATS[path.endsWith(':generateContent') ? 'google' : service] || FORMATS.chat)(typeof reply === 'string' ? { text: reply } : reply));
   });
   return cloud;
 }
 
-const questionOf = (body) => (typeof body.input === 'string' ? body.input : body.messages.findLast((m) => m.role === 'user').content);
-const systemOf = (body) => body.system || body.instructions || body.messages[0].content;
+const questionOf = (body) => (body.contents ? body.contents[0].parts[0].text : typeof body.input === 'string' ? body.input : body.messages.findLast((m) => m.role === 'user').content);
+const systemOf = (body) => (body.systemInstruction ? body.systemInstruction.parts[0].text : '') || body.system || body.instructions || body.messages[0].content;
 
 /** As variáveis que apontam o bot para estes serviços. */
 const cloudEnv = (port) => ({ ANTHROPIC_URL: `http://127.0.0.1:${port}`, OPENAI_URL: `http://127.0.0.1:${port}/openai/v1`, GEMINI_URL: `http://127.0.0.1:${port}/gemini` });

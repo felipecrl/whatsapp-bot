@@ -127,11 +127,12 @@ function renderServices(st, now) {
   const lastRow = ia.last && ['Última resposta', `${agoSpan(ia.last.at)}${lastStats ? `<div class="muted small">${esc(lastStats)}</div>` : ''}`];
   $('ia-host').textContent = ia.cloud && ia.cloud.name ? ia.cloud.name : ia.server;
   if (ia.cloud) { // um modelo da internet responde, e o do servidor é a reserva
-    const { model, ready, why } = ia.cloud;
+    const { model, ready, why, search } = ia.cloud;
     const spare = !ia.ok ? `<span style="color:var(--err)">fora do ar</span><div class="muted small">${esc(ia.error)}</div>`
       : `${esc(ia.configuredModel || 'nenhuma')}<div class="muted small">${ia.loaded.some((m) => m.model === ia.configuredModel && m.state === 'ready') ? 'na GPU' : 'sobe quando precisar'}</div>`;
     setHTML($('card-ia'), `<div class="svc-top"><span class="svc-model">${esc(model)}</span><span class="pill ${ready ? 'ok' : 'err'}">${ready ? 'na internet' : 'parado'}</span></div>` + rowsHtml([
       !ready && ['Por quê', esc(why)],
+      ready && search && !search.ready && ['Internet', `sem busca<div class="muted small">${esc(search.why)}</div>`],
       ['Reserva', spare],
       lastRow,
     ]) + (ia.ok && ia.loaded.some((m) => m.state !== 'stopped') ? cardActions(`<button data-acao="tirar-ia">${icon('eject')}Tirar a reserva da GPU</button>`) : ''));

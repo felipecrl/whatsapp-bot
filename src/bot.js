@@ -165,7 +165,7 @@ function createBot() {
     if (serversReported) return;
     serversReported = true;
     const cloud = aiServices.status(config.ai.cloudModel);
-    if (cloud) console.log(cloud.ready ? `☁️  IA de texto na internet: ${cloud.model} (${cloud.name}). A IA local é a reserva.` : `⚠️  IA de texto na internet (${cloud.model}): ${cloud.why}. A IA local responde.`);
+    if (cloud) console.log(cloud.ready ? `☁️  IA de texto na internet: ${cloud.model} (${cloud.name}), ${cloud.search.ready ? 'com busca na internet' : `sem busca na internet: ${cloud.search.why}`}. A IA local é a reserva.` : `⚠️  IA de texto na internet (${cloud.model}): ${cloud.why}. A IA local responde.`);
     const text = await ai.checkServer();
     if (!text.ok) console.warn(`⚠️  IA de texto (${config.ai.baseUrl}): ${text.error}`);
     else if (!text.models.includes(config.ai.model)) {

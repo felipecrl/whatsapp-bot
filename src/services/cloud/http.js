@@ -30,13 +30,14 @@ function translate(status, text, key) {
   return cloudError('params', `o serviço respondeu erro ${status}${message ? `: ${shorten(message, key)}` : ''}`);
 }
 
-async function once(url, { key, body, signal }) {
+/** headers: no lugar do Authorization, para quem recebe a chave de outro jeito. key: também some dos erros. */
+async function once(url, { key, headers, body, signal }) {
   let res;
   let text;
   try {
     res = await fetch(url, {
       method: body ? 'POST' : 'GET',
-      headers: { Accept: 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Accept: 'application/json', ...(headers || (key ? { Authorization: `Bearer ${key}` } : {})), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       redirect: 'error', // a chave só vai para o endereço combinado
       signal,

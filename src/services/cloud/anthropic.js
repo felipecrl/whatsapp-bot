@@ -60,7 +60,7 @@ function listModels({ key, timeoutMs }) {
 
 // A busca que a própria Anthropic faz. 'direct': sem a filtragem por código, que nem todo modelo tem
 const SEARCH_TOOL = {
-  type: 'web_search_20260318', name: 'web_search', allowed_callers: ['direct'], max_uses: 5,
+  type: 'web_search_20260318', name: 'web_search', allowed_callers: ['direct'],
   user_location: { type: 'approximate', country: 'BR', timezone: 'America/Sao_Paulo' },
 };
 const MAX_PAUSES = 3;
@@ -76,7 +76,7 @@ function ask({ key, model, info, system, question, tools, search, effort, maxTok
       messages: [{ role: 'user', content: question }],
       ...(useEffort ? { output_config: { effort } } : {}),
       ...(tools ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })), tool_choice: { type: 'auto' } } : {}),
-      ...(search ? { tools: [SEARCH_TOOL] } : {}),
+      ...(search ? { tools: [{ ...SEARCH_TOOL, max_uses: search }] } : {}),
     };
     const usage = { in: 0, out: 0 };
     const content = [];
@@ -106,4 +106,4 @@ function ask({ key, model, info, system, question, tools, search, effort, maxTok
   });
 }
 
-module.exports = { ask, listModels, canSearch: true };
+module.exports = { ask, listModels, canSearch: () => true };

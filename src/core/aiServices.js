@@ -14,6 +14,7 @@ const path = require('path');
 const config = require('../config');
 const anthropic = require('../services/cloud/anthropic');
 const chat = require('../services/cloud/chat');
+const gemini = require('../services/cloud/gemini');
 const openai = require('../services/cloud/openai');
 const { CloudError, cloudError } = require('../services/cloud/errors');
 const prices = require('../services/cloud/prices');
@@ -27,6 +28,8 @@ const LIST_KEEP_MS = 10 * 60 * 1000;
 const LIST_RETRY_MS = 30 * 1000;
 // depois de uma falha, os pedidos vão direto para a IA local por este tempo, em vez de esperar a mesma falha
 const PAUSE_MS = { key: 600000, credits: 600000, model: 600000, busy: 30000, down: 60000 };
+// falhou um pedido com busca na internet: pode ser só ela (desligada na conta, fora do plano). Para a busca, não o serviço
+const SEARCH_PAUSE_MS = { params: 600000, credits: 600000, busy: 30000 };
 
 const BUILT_IN = [
   {
@@ -40,7 +43,7 @@ const BUILT_IN = [
     keyHelp: 'Crie uma em platform.openai.com. É cobrada à parte da assinatura do ChatGPT.',
   },
   {
-    id: 'gemini', name: 'Google Gemini', help: 'Os modelos Gemini.', driver: chat, env: 'GEMINI_API_KEY', sendsEffort: true,
+    id: 'gemini', name: 'Google Gemini', help: 'Os modelos Gemini.', driver: gemini, env: 'GEMINI_API_KEY', sendsEffort: true,
     url: (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, ''),
     site: 'https://aistudio.google.com/apikey',
     keyHelp: 'Crie uma no Google AI Studio.',
@@ -180,7 +183,7 @@ async function connect(id, text) {
   const found = await tryKey(def, key);
   commit(patch(id, { key, last: null }));
   keep(def, key, found);
-  paused.delete(id);
+  resume(id);
   return found.length;
 }
 
@@ -209,19 +212,37 @@ function disconnect(id) {
   if (!def.custom && !(old && old.key)) throw new Error(envKey(def) ? `a chave está no .env (${def.env}): apague lá` : 'esse serviço não está conectado');
   commit({ ...state, services: def.custom ? rest : { ...rest, [id]: { usage: old.usage } } });
   lists.delete(id);
-  paused.delete(id);
+  resume(id);
   return def;
 }
 
 // ===== Usar =====
 const paused = new Map(); // id → até quando os pedidos vão direto para a IA local
+const searchPaused = new Map(); // "serviço/modelo" → { until, why }: responde, mas sem a busca na internet
 const essentials = new Set(); // "serviço/modelo" que só aceita o pedido sem os campos opcionais
+
+/** A chave mudou: tenta de novo tudo o que estava parado. */
+function resume(id) {
+  paused.delete(id);
+  for (const ref of searchPaused.keys()) if (ref.startsWith(`${id}/`)) searchPaused.delete(ref);
+}
 
 /** O serviço que pode responder agora com o modelo escolhido, ou null: desconectado, em pausa ou no limite do mês. */
 function ready(ref) {
   const target = parse(ref);
   if (!target || !connected(info(target.service))) return null;
   return overLimit() || (paused.get(target.service) || 0) > Date.now() ? null : target;
+}
+
+/** O serviço tem uma busca própria na internet? */
+const hasSearch = (def) => Boolean(def.driver.canSearch && def.driver.canSearch(def));
+
+/** A busca na internet do modelo escolhido: { ready, why }, com why = por que não. */
+function searchOf({ service, model }) {
+  const def = info(service);
+  const stopped = searchPaused.get(`${service}/${model}`);
+  const why = !hasSearch(def) ? 'este serviço não busca na internet' : !config.ai.cloudSearch ? 'desligada nos ajustes do modelo' : stopped && stopped.until > Date.now() ? stopped.why : null;
+  return { ready: !why, why };
 }
 
 /** Para o painel: o modelo escolhido e se é ele que está respondendo. `why`: por que não. Sem modelo escolhido, null. */
@@ -231,16 +252,18 @@ function status(ref) {
   if (!target) return { name: '', model: ref, ready: false, why: 'o serviço não está mais conectado' };
   const def = info(target.service);
   const { last } = state.services[def.id] || {};
+  const search = searchOf(target);
   const why = !connected(def) ? 'o serviço está sem chave' : overLimit() ? 'o limite de gasto do mês acabou' : (paused.get(def.id) || 0) > Date.now() ? (last && last.error) || 'o serviço falhou' : null;
-  return { name: def.name, model: target.model, ready: !why, why };
+  return { name: def.name, model: target.model, ready: !why, why, search };
 }
 
 /**
  * Faz um pedido. Devolve { text, call, stop, usage, cost, name }:
  * - stop: 'ok' | 'cut' (parou no teto de tokens) | 'refused' (o serviço não quis responder)
  * - call: { name, args } quando a IA escolheu uma das tools ([{ name, description, parameters }])
- * - com search: true (só onde canSearch), o serviço busca na internet: searches (quantas) e sources (os links citados)
- * Falhou? Lança CloudError com a explicação e, conforme o motivo, deixa o serviço em pausa.
+ * - com search (o máximo de buscas; ver searchOf), o serviço busca na internet: searches (quantas) e sources (os links)
+ * Falhou? Lança CloudError com a explicação e, conforme o motivo, deixa o serviço em pausa. Com searchFailed, o
+ * problema pode ser só a busca: vale repetir sem ela.
  */
 async function ask({ service, model }, { timeoutMs, ...question }) {
   const def = info(service);
@@ -263,14 +286,17 @@ async function ask({ service, model }, { timeoutMs, ...question }) {
       answer = await send(true);
       essentials.add(ref);
     }
-    const cost = typeof answer.cost === 'number' ? answer.cost : prices.costOf(priceOf(def, known || { id: model }) || prices.UNKNOWN, answer.usage) + (answer.searches || 0) * prices.SEARCH;
+    const cost = typeof answer.cost === 'number' ? answer.cost : prices.costOf(priceOf(def, known || { id: model }) || prices.UNKNOWN, answer.usage) + (answer.searches || 0) * (prices.SEARCH[service] || 0);
     note(service, cost, null);
     paused.delete(service);
     return { ...answer, cost, name: def.name };
   } catch (err) {
     const why = err instanceof CloudError ? err : cloudError('params', err.message);
     note(service, 0, why.message);
-    if (PAUSE_MS[why.kind]) paused.set(service, Date.now() + PAUSE_MS[why.kind]);
+    if (question.search && SEARCH_PAUSE_MS[why.kind]) {
+      searchPaused.set(ref, { until: Date.now() + SEARCH_PAUSE_MS[why.kind], why: why.message });
+      why.searchFailed = true;
+    } else if (PAUSE_MS[why.kind]) paused.set(service, Date.now() + PAUSE_MS[why.kind]);
     throw why;
   }
 }
@@ -301,12 +327,10 @@ function list() {
       env: def.env || null,
       usage: usageOf(def.id),
       last: s.last || null,
+      search: hasSearch(def),
       models: lists.has(def.id) ? lists.get(def.id).models.length : null,
     };
   });
 }
 
-/** O serviço tem uma busca própria na internet? */
-const canSearch = (id) => Boolean(info(id).driver.canSearch);
-
-module.exports = { add, ask, canSearch, check, connect, connected: (id) => connected(info(id)), disconnect, info, list, models, overLimit, parse, ready, spent, status };
+module.exports = { add, ask, check, connect, connected: (id) => connected(info(id)), disconnect, info, list, models, overLimit, parse, ready, searchOf, spent, status };

@@ -33,7 +33,6 @@ function parseArgs(text) {
 
 // a busca que a própria OpenAI faz
 const SEARCH_TOOL = { type: 'web_search', user_location: { type: 'approximate', country: 'BR', timezone: 'America/Sao_Paulo' } };
-const MAX_SEARCHES = 5;
 
 async function ask({ key, model, system, question, tools, search, effort, maxTokens, signal, bare }) {
   const res = await request(`${URL}/responses`, {
@@ -46,7 +45,7 @@ async function ask({ key, model, system, question, tools, search, effort, maxTok
       store: false,
       ...(bare ? {} : { max_output_tokens: maxTokens, reasoning: { effort } }),
       ...(tools ? { tools: tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters, strict: false })), tool_choice: 'auto' } : {}),
-      ...(search ? { tools: [SEARCH_TOOL], max_tool_calls: MAX_SEARCHES } : {}),
+      ...(search ? { tools: [SEARCH_TOOL], max_tool_calls: search * 2 } : {}),
     },
   });
   if (res.status === 'failed') throw cloudError(/server_error/.test(res.error && res.error.code) ? 'down' : 'params', shorten(res.error && res.error.message, key));
@@ -62,10 +61,10 @@ async function ask({ key, model, system, question, tools, search, effort, maxTok
     call: args ? { name: used.name, args } : null,
     stop: reason === 'content_filter' || parts.some((p) => p.type === 'refusal') ? 'refused' : reason ? 'cut' : 'ok',
     usage: { in: (res.usage && res.usage.input_tokens) || 0, out: (res.usage && res.usage.output_tokens) || 0 },
-    // abrir uma página achada (open_page) não conta como busca
+    // abrir uma página achada (open_page) conta no max_tool_calls, mas não é cobrada como busca
     searches: output.filter((o) => o.type === 'web_search_call' && o.status !== 'failed' && (!o.action || o.action.type === 'search')).length,
     sources: parts.flatMap((p) => p.annotations || []).filter((a) => a.type === 'url_citation').map((a) => a.url),
   };
 }
 
-module.exports = { ask, listModels, parseArgs, canSearch: true };
+module.exports = { ask, listModels, parseArgs, canSearch: () => true };

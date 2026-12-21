@@ -3,6 +3,7 @@
 const ai = require('../../services/ai');
 const aiServices = require('../../core/aiServices');
 const config = require('../../config');
+const connectors = require('../../core/connectors');
 const queue = require('../../core/queue');
 const settings = require('../../core/settings');
 const tasks = require('../../core/tasks');
@@ -94,10 +95,11 @@ async function cloudModels() {
     aiServices.list().filter((s) => s.connected).map(async (s) => {
       const { models, error } = await aiServices.models(s.id);
       const newest = [...models].sort((a, b) => (b.created || 0) - (a.created || 0) || b.id.localeCompare(a.id, 'en', { numeric: true }));
-      return { id: s.id, name: s.name, free: s.free, error, models: newest.map(({ id, name, context, price }) => ({ id, name, context, price })) };
+      return { id: s.id, name: s.name, free: s.free, search: s.search, error, models: newest.map(({ id, name, context, price }) => ({ id, name, context, price })) };
     })
   );
-  return { services, spent: aiServices.spent(), status: aiServices.status(config.ai.cloudModel) };
+  // firecrawl: a internet do !Pesquisa quando o serviço não tem uma busca própria
+  return { services, spent: aiServices.spent(), status: aiServices.status(config.ai.cloudModel), firecrawl: connectors.available('firecrawl') };
 }
 
 async function buildModels() {

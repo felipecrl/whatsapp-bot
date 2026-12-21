@@ -66,7 +66,7 @@ function lookup(service, model) {
 // sem preço conhecido, conta como um modelo caro: o limite do mês para antes, nunca depois
 const UNKNOWN = [10, 50];
 
-const SEARCH = 0.01; // cada busca na internet, na Anthropic e na OpenAI
+const SEARCH = { anthropic: 0.01, openai: 0.01, gemini: 0.014 }; // cada busca na internet
 
 const costOf = (price, usage) => ((usage.in || 0) * price[0] + (usage.out || 0) * price[1]) / 1e6;
 

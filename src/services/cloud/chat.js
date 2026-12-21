@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Qualquer serviço no formato "compatível com a OpenAI" (Chat Completions): o Gemini, o OpenRouter, a Groq, a
- * DeepSeek, um servidor na rede de casa… Só muda o endereço.
+ * DeepSeek, um servidor na rede de casa… Só muda o endereço. Destes, só o OpenRouter busca na internet neste formato.
  */
 const { parseArgs } = require('./openai');
 const { request } = require('./http');
@@ -44,7 +44,10 @@ function textOf(content) {
   return text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
 }
 
-async function ask({ url, key, model, system, question, tools, effort, maxTokens, signal, bare, sendsEffort }) {
+/** O serviço busca na internet? O OpenRouter tem uma busca que serve para qualquer modelo dele. */
+const canSearch = ({ url }) => /(^|\.)openrouter\.ai$/.test(new URL(url).hostname);
+
+async function ask({ url, key, model, system, question, tools, search, effort, maxTokens, signal, bare, sendsEffort }) {
   const res = await request(`${url}/chat/completions`, {
     key,
     signal,
@@ -54,21 +57,24 @@ async function ask({ url, key, model, system, question, tools, effort, maxTokens
       ...(bare ? {} : { max_tokens: maxTokens }),
       ...(!bare && sendsEffort ? { reasoning_effort: effort } : {}),
       ...(tools ? { tools: tools.map((t) => ({ type: 'function', function: t })), tool_choice: 'auto' } : {}),
+      ...(search ? { tools: [{ type: 'openrouter:web_search', parameters: { max_uses: search } }] } : {}),
     },
   });
   const choice = (res.choices && res.choices[0]) || {};
   const message = choice.message || {};
   const used = ((message.tool_calls || [])[0] || {}).function;
   const args = used && (typeof used.arguments === 'string' ? parseArgs(used.arguments) : used.arguments);
-  const { prompt_tokens: input = 0, completion_tokens: output = 0, total_tokens: total = 0, cost } = res.usage || {};
+  const { prompt_tokens: input = 0, completion_tokens: output = 0, total_tokens: total = 0, cost, server_tool_use_details: server } = res.usage || {};
   return {
     text: textOf(message.content),
     call: args ? { name: used.name, args } : null,
     stop: message.refusal || /content_filter|safety|prohibited|blocklist/i.test(choice.finish_reason) ? 'refused' : choice.finish_reason === 'length' ? 'cut' : 'ok',
     // há serviço que conta o raciocínio só no total, mas ele também é cobrado
     usage: { in: input, out: Math.max(output, total - input) },
-    cost: typeof cost === 'number' && cost >= 0 ? cost : null, // o OpenRouter diz quanto cobrou
+    cost: typeof cost === 'number' && cost >= 0 ? cost : null, // o OpenRouter diz quanto cobrou, com as buscas
+    searches: (server && server.web_search_requests) || 0,
+    sources: (message.annotations || []).map((a) => (a.url_citation || a).url).filter(Boolean),
   };
 }
 
-module.exports = { ask, listModels };
+module.exports = { ask, listModels, canSearch };

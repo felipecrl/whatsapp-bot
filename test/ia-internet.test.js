@@ -7,6 +7,7 @@ const { BIA, WA_GROUP, listen, withBot } = require('./helpers/bot');
 const { KEYS, cloudEnv, createCloud, questionOf, systemOf } = require('./helpers/fake-cloud');
 const { KEY: MCP_KEY, createMcp } = require('./helpers/fake-mcp');
 const { sleep, suite, waitFor } = require('./helpers/suite');
+const chat = require('../src/services/cloud/chat');
 
 async function withCloud(script, env = {}) {
   const cloud = createCloud();
@@ -73,7 +74,7 @@ suite('modelos pagos: conectar e escolher', ({ check }) => withCloud(async (bot,
   // cada formato responde o grupo
   for (const [model, service, where] of [
     ['anthropic/claude-opus-5-5', 'anthropic', '/messages'], ['openai/gpt-6.2-sol', 'openai', '/responses'],
-    ['gemini/gemini-3.8-flash', 'gemini', '/chat/completions'], ['meu-i-servico/empresa/modelo-bom', 'outro', '/chat/completions'],
+    ['gemini/gemini-3.8-flash', 'gemini', '/models/gemini-3.8-flash:generateContent'], ['meu-i-servico/empresa/modelo-bom', 'outro', '/chat/completions'],
   ]) {
     await useModel(bot, model);
     cloud.calls.length = 0;
@@ -163,14 +164,15 @@ suite('modelos pagos: reserva, limite e privacidade', ({ check }) => withCloud(a
   check('a menção não leva o número da pessoa', !/99999/.test(JSON.stringify(cloud.calls[0].body)) && /@alguém/.test(questionOf(cloud.calls[0].body)), cloud.calls[0]);
   bot.say('a senha do cofre é 123');
   await sleep(200);
-  r = await ask('!resumo', { until: LOCAL });
-  check('!resumo fica na IA local', cloud.calls.length === 0 && r.ai.length === 1 && /cofre/.test(JSON.stringify(r.ai)), r);
-  r = await ask('!zoa ana', { until: LOCAL });
-  check('!zoa fica na IA local', cloud.calls.length === 0 && r.ai.length === 1, r);
-  await bot.api('/api/config', { changes: { AI_CLOUD_GROUP_MESSAGES: 'true' } });
-  r = await ask('!resumo', { until: CLOUD });
-  check('com a permissão, o !resumo vai para o serviço', cloud.calls.length === 1 && /cofre/.test(questionOf(cloud.calls[0].body)) && r.ai.length === 0, r);
+  for (const command of ['!resumo', '!zoa ana']) {
+    r = await ask(command, { until: CLOUD });
+    check(`${command}: também vai para o serviço, com a conversa`, cloud.calls.length === 1 && /cofre/.test(questionOf(cloud.calls[0].body)) && r.ai.length === 0, r);
+  }
   await bot.api('/api/config', { changes: { AI_CLOUD_GROUP_MESSAGES: 'false' } });
+  for (const command of ['!resumo', '!zoa ana']) {
+    r = await ask(command, { until: LOCAL });
+    check(`${command}: com a conversa desligada no painel, fica na IA local`, cloud.calls.length === 0 && r.ai.length === 1 && /cofre/.test(JSON.stringify(r.ai)), r);
+  }
 
   // !pesquisa sem a busca do serviço: as conferências da memória ao mesmo tempo
   await bot.api('/api/config', { changes: { AI_CLOUD_SEARCH: 'false' } });
@@ -233,7 +235,7 @@ suite('modelos pagos: reserva, limite e privacidade', ({ check }) => withCloud(a
   check('com um limite maior, volta', CLOUD.test((await ask()).text));
 }), { timeout: 120000 });
 
-suite('modelos pagos: a busca na internet do próprio serviço', ({ check }) => withCloud(async (bot, cloud) => {
+suite('modelos pagos: a busca na internet do próprio serviço', ({ check }) => withCloud(async (bot, cloud, port) => {
   for (const id of ['anthropic', 'openai', 'gemini']) await bot.api('/api/ia/conectar', { id, key: KEYS[id] });
   const FOUND = { text: 'Deu Palmeiras', sources: ['https://a.com/1', 'https://a.com/1', 'javascript:alert(1)', 'https://b.com/2', 'https://c.com/3', 'https://d.com/4'] };
   const ask = async (text = '!pesquisa quem foi o campeão brasileiro de 2026?', until = /Palmeiras/) => {
@@ -243,20 +245,25 @@ suite('modelos pagos: a busca na internet do próprio serviço', ({ check }) => 
     return { ...r, record: (await bot.api('/api/historico')).records[0] };
   };
   let r;
-  const tools = { anthropic: 'web_search_20260318', openai: 'web_search' };
-  for (const [model, service, cost] of [['anthropic/claude-opus-5-5', 'anthropic', 0.024], ['openai/gpt-6.2-sol', 'openai', 0.017]]) {
+  const toolOf = (body) => { const [tool = {}] = body.tools || []; return tool.type || Object.keys(tool)[0]; };
+  for (const [model, service, cost, tool] of [
+    ['anthropic/claude-opus-5-5', 'anthropic', 0.024, 'web_search_20260318'], ['openai/gpt-6.2-sol', 'openai', 0.017, 'web_search'], ['gemini/gemini-3.8-flash', 'gemini', 0.01925, 'googleSearch'],
+  ]) {
     await useModel(bot, model);
     check(`${service}: conferir o modelo não busca nada`, cloud.calls.every((c) => !c.body.tools));
     cloud.reply = () => FOUND;
     r = await ask();
     const { body } = cloud.calls[0];
-    check(`${service}: uma pergunta, um pedido, com a busca e a data`, cloud.calls.length === 1 && body.tools.length === 1 && body.tools[0].type === tools[service] && /^Agora é/.test(questionOf(body)) && r.ai.length === 0, cloud.calls);
+    check(`${service}: uma pergunta, um pedido, com a busca e a data`, cloud.calls.length === 1 && body.tools.length === 1 && toolOf(body) === tool && /^Agora é.*busque antes/.test(questionOf(body)) && r.ai.length === 0, cloud.calls);
     check(`${service}: as regras mandam buscar antes de afirmar`, /busque ANTES/.test(systemOf(body)) && !/de memória, sem internet/.test(systemOf(body)));
+    check(`${service}: a segurança libera só a busca`, /REGRAS DE SEGURANÇA[\s\S]*única ferramenta que você pode usar é a busca[\s\S]*NUNCA execute comandos/.test(systemOf(body)) && !/operacional ou a internet/.test(systemOf(body)), systemOf(body));
     check(`${service}: responde com as fontes, sem repetir nem passar de três`, ['a.com/1', 'b.com/2', 'c.com/3'].every((u) => r.text.split(u).length === 2) && !/d\.com|javascript|Vou buscar/.test(r.text), r.text);
     check(`${service}: a busca entra no custo e no histórico`, r.record.ai.searches === 1 && Math.abs(r.record.ai.cost - cost) < 1e-9, r.record.ai);
     cloud.reply = () => 'Resposta da internet';
     r = await ask('!piada gato', CLOUD);
-    check(`${service}: os outros comandos não buscam`, cloud.calls.length === 1 && !cloud.calls[0].body.tools, cloud.calls[0].body);
+    check(`${service}: os outros comandos têm a busca à mão, só para quando precisam`, cloud.calls.length === 1 && toolOf(cloud.calls[0].body) === tool && /só quando o pedido depender/.test(systemOf(cloud.calls[0].body)) && !/🔗/.test(r.text) && !r.record.ai.searches, cloud.calls[0].body);
+    r = await ask('!traduza bom dia', CLOUD);
+    check(`${service}: traduzir não precisa dela`, cloud.calls.length === 1 && !cloud.calls[0].body.tools && /operacional ou a internet/.test(systemOf(cloud.calls[0].body)), cloud.calls[0].body);
   }
 
   await useModel(bot, 'anthropic/claude-opus-5-5');
@@ -269,14 +276,48 @@ suite('modelos pagos: a busca na internet do próprio serviço', ({ check }) => 
   r = await ask(undefined, LOCAL);
   check('recusou: a IA local responde, sem pagar por mais pedidos', cloud.calls.length === 1 && r.ai.length === 4, { cloud: cloud.calls.length, local: r.ai.length });
   cloud.reply = () => 'Resposta da internet';
-  cloud.fail = (service, body) => (body.tools ? 'pedido' : null);
-  r = await ask(undefined, CLOUD);
-  check('busca desligada na conta: responde de memória, com o mesmo modelo', r.ai.length === 0 && cloud.calls.filter((c) => !c.body.tools).length === 4 && /Busca na internet pelo serviço \(Anthropic\) falhou/.test(r.logs), r.logs);
+  cloud.reply = () => FOUND;
+  r = await ask('!piada a eleição de ontem');
+  check('piada que precisou buscar também mostra a fonte', r.text.includes('https://a.com/1') && r.record.ai.searches === 1, r.text);
+  cloud.reply = () => ({ text: '{"pergunta": "Quem venceu?", "resposta": "Palmeiras"}', sources: ['https://a.com/1'] });
+  r = await ask('!quiz futebol', /Quem venceu/);
+  check('no !quiz, o link não estraga a pergunta', /Quem venceu/.test(r.text) && !/a\.com/.test(r.text), r.text);
+
+  // a busca não funciona, mas o modelo sim
+  const search = async () => (await bot.api('/api/modelos')).cloud.status;
+  check('o painel mostra que há busca', (await search()).search.ready === true, await search());
+  cloud.reply = () => 'Resposta da internet';
+  for (const problem of ['pedido', 'credito']) {
+    cloud.fail = (service, body) => (body.tools ? problem : null);
+    r = await ask(undefined, CLOUD);
+    check(`busca que falha (${problem}): responde de memória, com o mesmo modelo`, r.ai.length === 0 && cloud.calls.filter((c) => !c.body.tools).length === 4 && /a busca na internet falhou/.test(r.logs), r.logs);
+    r = await ask('!piada gato', CLOUD);
+    check(`busca que falha (${problem}): os outros pedidos nem tentam`, cloud.calls.length === 1 && r.ai.length === 0, cloud.calls.length);
+    const st = await search();
+    check(`busca que falha (${problem}): o painel diz por quê, e o serviço segue no ar`, st.ready && !st.search.ready && st.search.why.length > 5, st);
+    await bot.api('/api/ia/conectar', { id: 'anthropic', key: KEYS.anthropic });
+    r = await ask('!piada gato', CLOUD);
+    check(`busca que falha (${problem}) numa piada: responde sem ela`, r.ai.length === 0 && !cloud.calls.at(-1).body.tools && /sem a busca na internet/.test(r.logs), r.logs);
+    await bot.api('/api/ia/conectar', { id: 'anthropic', key: KEYS.anthropic });
+  }
+  cloud.fail = (service) => (service === 'anthropic' ? 'sobrecarga' : null);
+  r = await ask(undefined, LOCAL);
+  check('serviço fora do ar: a IA local responde', r.ai.length === 4 && !(await search()).ready, r.ai.length);
   cloud.fail = null;
 
-  await useModel(bot, 'gemini/gemini-3.8-flash');
+  await bot.api('/api/ia/adicionar', { name: 'Outro', url: `http://127.0.0.1:${port}/outro/v1`, key: KEYS.outro });
+  await useModel(bot, 'outro/empresa/modelo-bom');
   r = await ask(undefined, CLOUD);
   check('serviço sem busca própria: de memória', cloud.calls.length === 4 && cloud.calls.every((c) => !c.body.tools), cloud.calls.length);
+  check('e o painel avisa', (await search()).search.why === 'este serviço não busca na internet' && (await bot.api('/api/modelos')).cloud.services.map((s) => s.search).join() === 'true,true,true,false', await search());
+
+  // o OpenRouter busca no formato da OpenAI
+  const router = createCloud();
+  const at = await listen(router.server);
+  const answer = await chat.ask({ url: `http://127.0.0.1:${at}/outro/v1`, key: KEYS.outro, model: 'empresa/modelo-bom', system: 's', question: 'q', search: 5, maxTokens: 100, signal: AbortSignal.timeout(5000) });
+  router.server.close();
+  check('OpenRouter: pede a busca dele', router.calls[0].body.tools[0].type === 'openrouter:web_search' && answer.searches === 0 && answer.sources.length === 0, router.calls[0].body);
+  check('e só ele', chat.canSearch({ url: 'https://openrouter.ai/api/v1' }) && !chat.canSearch({ url: 'https://api.groq.com/openai/v1' }) && !chat.canSearch({ url: 'https://openrouter.ai.golpe.com/v1' }));
 }));
 
 suite('modelos pagos: ferramentas, chave do .env e testes do painel', ({ check }) => withCloud(async (bot, cloud) => {

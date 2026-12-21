@@ -199,14 +199,14 @@ const DEFS = {
       c.ai.cloudModel = v;
     },
   },
-  // os comandos que leem a conversa do grupo também podem usar o serviço da internet?
+  // os comandos que leem a conversa do grupo também usam o serviço da internet?
   AI_CLOUD_GROUP_MESSAGES: {
-    build: (raw) => bool(raw, false),
+    build: (raw) => bool(raw, true),
     assign: (c, v) => {
       c.ai.cloudGroupMessages = v;
     },
   },
-  // no !Pesquisa, o serviço da internet pode usar a busca dele? (cobrada à parte)
+  // o serviço da internet pode usar a busca dele? (cobrada à parte)
   AI_CLOUD_SEARCH: {
     build: (raw) => bool(raw, true),
     assign: (c, v) => {

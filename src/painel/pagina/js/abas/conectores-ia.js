@@ -53,7 +53,7 @@ function renderServiceDlg() {
       `<div class="cn-key"><input type="password" id="id-key" autocomplete="off" spellcheck="false" placeholder="${s.key ? 'Cole aqui para trocar' : 'Cole a chave aqui'}"></div>` +
       `<div class="muted small">${s.key ? `${IA_KEY_FROM[s.key]} ${s.key === 'painel' && !s.custom ? '<button type="button" class="link small danger" data-act="forget">Apagar</button>' : ''}` : esc(s.keyOptional ? 'Só se o serviço pedir uma.' : s.keyHelp)} ` +
       `<a href="${esc(s.site)}" target="_blank" rel="noopener noreferrer">${s.custom ? 'Abrir o site' : 'Abrir a página das chaves'}</a></div></div>` +
-    `<div class="dlg-section muted small"><b>O que sai do bot:</b> o que a pessoa escreveu no comando e as instruções dele, sem dizer quem pediu nem de que grupo. A conversa do grupo só vai se você permitir, na aba Modelos.</div>` +
+    `<div class="dlg-section muted small"><b>O que sai do bot:</b> o que a pessoa escreveu no comando e as instruções dele, sem dizer quem pediu nem de que grupo. O !Resumo, o !Zoa, o !Duelo e o !Musica sem tema mandam também as mensagens de hoje do grupo, com os nomes; dá para desligar isso na aba Modelos.</div>` +
     (s.connected ? `<div class="dlg-section"><div class="section-label"><span>Uso neste mês: ${plural(s.usage.calls, 'resposta', 'respostas')}</span><span>${s.free ? 'sem custo' : `${usd(s.usage.cost)} (estimativa)`}</span></div></div>` : '') +
     (s.custom ? `<div class="dlg-section cn-end"><button type="button" class="danger" data-act="forget">Remover serviço</button></div>` : '');
   syncServiceDlg();
