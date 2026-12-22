@@ -148,7 +148,6 @@ async function freeMemory(contextLabel = '') {
  * Retorna o nome que o LoadImage entende ("whatsapp-bot/arquivo.jpg [temp]").
  */
 async function uploadImage(localPath) {
-  const buf = fs.readFileSync(localPath);
   const ext = path.extname(localPath).toLowerCase();
   const mimeTypes = {
     '.jpg': 'image/jpeg',
@@ -158,9 +157,13 @@ async function uploadImage(localPath) {
     '.png': 'image/png',
     '.mp4': 'video/mp4', // 1º trecho do !Video acima de 5s
   };
-  const mime = mimeTypes[ext] || 'image/png';
+  return uploadBytes(fs.readFileSync(localPath), path.basename(localPath), mimeTypes[ext] || 'image/png');
+}
+
+/** O mesmo, com a foto já na memória (o !Video com foto do ComfyUI pago). */
+async function uploadBytes(buf, name, mime) {
   const form = new FormData();
-  form.append('image', new Blob([buf], { type: mime }), path.basename(localPath));
+  form.append('image', new Blob([buf], { type: mime }), name);
   form.append('overwrite', 'true');
   form.append('subfolder', BOT_SUBFOLDER);
   form.append('type', 'temp');
@@ -470,6 +473,8 @@ module.exports = {
   currentJob,
   interruptJob,
   uploadImage,
+  uploadBytes,
+  BOT_SUBFOLDER,
   __prepareWorkflowForBot: prepareWorkflowForBot, // para testes
   runWorkflowAndDownload,
   cleanOldFiles,

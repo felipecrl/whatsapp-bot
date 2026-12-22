@@ -108,7 +108,8 @@ async function cloudModels() {
       return {
         id: s.id, name: s.name, free: s.free, search: s.search, error,
         models: newestFirst(models).map(({ id, name, context, price }) => ({ id, name, context, price })),
-        media: Object.fromEntries(kinds.map((kind, n) => [kind, { models: newestFirst(media[n].models).map(({ id, name, photo, price, note }) => ({ id, name, photo, price, note: note || null })), error: media[n].error }])),
+        // o ComfyUI pago já vem em ordem: por empresa, depois pelo nome
+        media: Object.fromEntries(kinds.map((kind, n) => [kind, { models: (s.mediaOnly ? media[n].models : newestFirst(media[n].models)).map(({ id, name, photo, price, note }) => ({ id, name, photo, price, note: note || null })), error: media[n].error }])),
       };
     })
   );

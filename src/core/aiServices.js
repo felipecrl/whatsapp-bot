@@ -9,7 +9,8 @@
  *
  * Alguns serviços também desenham, compõem e fazem vídeo (media.image, media.music e media.video no driver): a escolha
  * é o IMAGE_CLOUD_MODEL, o MUSIC_CLOUD_MODEL, o VIDEO_CLOUD_MODEL e o VIDEO_PHOTO_CLOUD_MODEL, e quem usa é o
- * media/cloudImage.js, o media/cloudMusic.js e o media/cloudVideo.js.
+ * media/cloudImage.js, o media/cloudMusic.js e o media/cloudVideo.js. O ComfyUI pago (mediaOnly) só faz mídia: ele não
+ * tem modelos de texto, e a chave se confere pelo saldo.
  *
  * A chave vem do painel ou do .env e só sai daqui para o próprio serviço: list() nunca a devolve.
  */
@@ -18,6 +19,7 @@ const path = require('path');
 const config = require('../config');
 const anthropic = require('../services/cloud/anthropic');
 const chat = require('../services/cloud/chat');
+const comfy = require('../services/cloud/comfy');
 const gemini = require('../services/cloud/gemini');
 const openai = require('../services/cloud/openai');
 const { CloudError, cloudError } = require('../services/cloud/errors');
@@ -51,6 +53,11 @@ const BUILT_IN = [
     url: (process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com/v1beta/openai').replace(/\/+$/, ''),
     site: 'https://aistudio.google.com/apikey',
     keyHelp: 'Crie uma no Google AI Studio.',
+  },
+  {
+    id: 'comfy', name: 'ComfyUI pago', help: 'Os nós pagos do seu ComfyUI: Kling, Veo, Flux e outros.', driver: comfy, env: 'COMFY_API_KEY', mediaOnly: true,
+    site: 'https://platform.comfy.org',
+    keyHelp: 'Crie uma em platform.comfy.org. Os créditos são comprados lá, e quem faz o pedido é o seu ComfyUI.',
   },
 ];
 
@@ -145,7 +152,7 @@ function note(id, cost, error, kind = 'text') {
 
 // ===== Modelos =====
 const lists = new Map(); // id → { key, at, models, error }: a última lista de cada serviço
-const mediaLists = new Map(); // "tipo:id" → o mesmo, dos modelos de imagem e de música
+const mediaLists = new Map(); // "tipo:id" → o mesmo, dos modelos de imagem, de música e de vídeo (com os que só vão com foto)
 
 const fetchModels = (def, key) => def.driver.listModels({ url: def.url, key, signal: AbortSignal.timeout(LIST_TIMEOUT_MS), timeoutMs: LIST_TIMEOUT_MS });
 const priceOf = (def, model) => model.price || (def.free ? [0, 0] : prices.lookup(def.id, model.id));
@@ -182,16 +189,20 @@ const sourceOf = (kind) => KINDS[kind].source || kind;
 const LISTED = Object.keys(KINDS).filter((kind) => !KINDS[kind].source); // os tipos com lista própria
 const makes = (def, kind) => Boolean(def.driver.media && def.driver.media[sourceOf(kind)]);
 const forgetMedia = (id) => LISTED.forEach((kind) => mediaLists.delete(`${kind}:${id}`));
+// needsPhoto: o modelo só funciona com foto (há vídeo que só anima uma): fica só na lista do vídeo com foto
+const fits = (kind, m) => (KINDS[kind].source ? m.photo : !m.needsPhoto);
 
 /**
- * Os modelos de um tipo de mídia (kind: image, music) de um serviço: { models, error }, com o preço de cada
- * (null: depende do uso). Se a busca falhar, vale a última lista. Nunca lança.
+ * Os modelos de um tipo de mídia (kind: image, music, video, videoPhoto) de um serviço: { models, error }, com o preço
+ * de cada (null: depende do uso). Se a busca falhar, vale a última lista. Nunca lança.
  */
 async function mediaModels(kind, id) {
-  if (KINDS[kind].source) {
-    const all = await mediaModels(KINDS[kind].source, id);
-    return { ...all, models: all.models.filter((m) => m.photo) };
-  }
+  const found = await mediaList(sourceOf(kind), id);
+  return { ...found, models: found.models.filter((m) => fits(kind, m)) };
+}
+
+/** A lista inteira de um tipo com lista própria, guardada por 10 min. */
+async function mediaList(kind, id) {
   const def = info(id);
   const key = keyOf(def);
   if (!makes(def, kind) || !connected(def)) return { models: [], error: null };
@@ -201,7 +212,9 @@ async function mediaModels(kind, id) {
   if (same && Date.now() - old.at < (old.error ? LIST_RETRY_MS : LIST_KEEP_MS)) return old;
   try {
     const found = await def.driver.media[kind].list({ url: def.url, key, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
-    mediaLists.set(slot, { key, at: Date.now(), models: found.map((m) => ({ ...m, price: def.free ? 0 : prices.mediaPrice(kind, id, m.id) })), error: null });
+    // o preço vem do driver quando ele sabe (o ComfyUI pago calcula pela etiqueta de cada nó)
+    const priced = found.map((m) => ({ ...m, price: def.free ? 0 : m.price !== undefined ? m.price : prices.mediaPrice(kind, id, m.id) }));
+    mediaLists.set(slot, { key, at: Date.now(), models: priced, error: null });
   } catch (err) {
     mediaLists.set(slot, { key, at: Date.now(), models: same ? old.models : [], error: err.message });
   }
@@ -215,8 +228,9 @@ function cleanKey(text) {
   return key;
 }
 
-/** Busca os modelos com a chave nova. Só guarda a chave se o serviço a aceitar. */
+/** Busca os modelos com a chave nova. Só guarda a chave se o serviço a aceitar. O que só faz mídia confere de outro jeito. */
 async function tryKey(def, key) {
+  if (def.mediaOnly) return def.driver.checkKey({ key, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
   const found = await fetchModels(def, key);
   if (!found.length) throw new Error('o serviço respondeu, mas não tem nenhum modelo de texto');
   return found;
@@ -232,7 +246,7 @@ async function connect(id, text) {
   keep(def, key, found);
   forgetMedia(id);
   resume(id);
-  for (const kind of LISTED) mediaModels(kind, id); // já para a aba Conectores dizer o que mais ele faz
+  for (const kind of LISTED) mediaList(kind, id); // já para a aba Conectores dizer o que mais ele faz
   return found.length;
 }
 
@@ -384,12 +398,15 @@ function list() {
       usage: usageOf(def.id),
       last: s.last || null,
       search: hasSearch(def),
+      mediaOnly: Boolean(def.mediaOnly),
       models: lists.has(def.id) ? lists.get(def.id).models.length : null,
-      // quantos modelos de imagem e de música (null: a lista ainda não veio)
+      // quantos modelos de imagem, de música e de vídeo (null: a lista ainda não veio)
       media: Object.fromEntries(LISTED.map((kind) => {
         const seen = mediaLists.get(`${kind}:${def.id}`);
-        return [kind, !makes(def, kind) ? 0 : seen ? seen.models.length : null];
+        return [kind, !makes(def, kind) ? 0 : seen ? seen.models.filter((m) => fits(kind, m)).length : null];
       })),
+      // o saldo da conta, para quem mostra (o ComfyUI pago); null: ainda não leu
+      balance: def.driver.balance && connected(def) ? def.driver.balance(keyOf(def)) : null,
     };
   });
 }
@@ -434,7 +451,7 @@ function mediaStatus(kind, ref = mediaRef(kind)) {
 }
 
 /**
- * Faz a mídia. request: o que o driver pede (imagem: { prompt, photo, aspect }; música: { prompt };
+ * Faz a mídia. request: o que o driver pede (imagem: { prompt, photo, aspect }; música: { prompt, style, lyrics, title, seconds };
  * vídeo: { prompt, photo, aspect, seconds }). Devolve { data, mime, cost, name }. Falhou? Lança CloudError e, conforme o motivo, deixa aquele tipo de mídia do
  * serviço em pausa (a chave e o saldo valem para tudo, o texto também).
  */

@@ -31,17 +31,17 @@ suite('modelos pagos: conectar e escolher', ({ check }) => withCloud(async (bot,
   let r = await bot.ask('!piada gato', { until: ANSWER });
   check('sem nada conectado, responde a IA local', LOCAL.test(r.text) && r.ai.length === 1 && cloud.calls.length === 0, r);
   let list = await services();
-  check('começam os três desconectados', list.map((s) => s.id).join() === 'anthropic,openai,gemini' && list.every((s) => !s.connected && s.key === null), list);
+  check('começam os quatro desconectados (o ComfyUI pago também)', list.map((s) => s.id).join() === 'anthropic,openai,gemini,comfy' && list.every((s) => !s.connected && s.key === null), list);
 
   check('chave errada não é salva', /não aceitou a chave/.test(await refused(bot.api('/api/ia/conectar', { id: 'anthropic', key: 'errada' }))) && !(await services())[0].connected);
   check('chave com espaço é recusada antes de sair', /não parece certa/.test(await refused(bot.api('/api/ia/conectar', { id: 'openai', key: 'a b' }))));
   for (const id of ['anthropic', 'openai', 'gemini']) await bot.api('/api/ia/conectar', { id, key: KEYS[id] });
   list = await services();
-  check('os três conectam', list.every((s) => s.connected && s.key === 'painel'), list);
+  check('os três conectam', list.filter((s) => s.id !== 'comfy').every((s) => s.connected && s.key === 'painel'), list);
   check('conectar não pergunta nada a nenhum modelo', cloud.calls.length === 0);
 
   const added = await bot.api('/api/ia/adicionar', { name: 'Meu <i>serviço', url: `http://127.0.0.1:${port}/outro/v1/`, key: KEYS.outro });
-  check('um quarto serviço entra pelo endereço', added.added === 'meu-i-servico' && added.keyTested === true && added.services.length === 4, added);
+  check('um quarto serviço entra pelo endereço', added.added === 'meu-i-servico' && added.keyTested === true && added.services.length === 5, added);
   check('o mesmo endereço não entra duas vezes', /já está na lista/.test(await refused(bot.api('/api/ia/adicionar', { url: `http://127.0.0.1:${port}/outro/v1`, key: KEYS.outro }))));
   check('endereço de fora sem https é recusado', /https/.test(await refused(bot.api('/api/ia/adicionar', { url: 'http://site.com/v1', key: 'x' }))));
   check('página que não é serviço de IA é recusada', (await refused(bot.api('/api/ia/adicionar', { url: `${bot.panelUrl}/`, key: 'x' }))).length > 5);
@@ -86,7 +86,7 @@ suite('modelos pagos: conectar e escolher', ({ check }) => withCloud(async (bot,
     check(`${service}: não manda a criatividade da IA local`, !('temperature' in call.body));
   }
   const costs = { anthropic: 0.014, openai: 0.007, gemini: 0.00525, 'meu-i-servico': 0.0105 }; // 1.000 tokens de pedido e 500 de resposta
-  const used = (await services()).map((s) => [s.id, s.usage.calls, s.usage.cost]);
+  const used = (await services()).filter((s) => s.id in costs).map((s) => [s.id, s.usage.calls, s.usage.cost]);
   check('o gasto usa o preço de cada um', used.every(([id, calls, cost]) => calls >= 2 && Math.abs(cost - calls * costs[id]) < 1e-9), used);
 
   // o formato de cada um
@@ -121,7 +121,7 @@ suite('modelos pagos: conectar e escolher', ({ check }) => withCloud(async (bot,
   const spent = (await bot.api('/api/ia')).spent;
   await bot.api('/api/ia/desconectar', { id: 'meu-i-servico' });
   const after = await bot.api('/api/ia');
-  check('remover um serviço tira da lista, mas o gasto do mês continua', after.services.length === 3 && after.spent === spent && spent > 0, after);
+  check('remover um serviço tira da lista, mas o gasto do mês continua', after.services.length === 4 && after.spent === spent && spent > 0, after);
 }));
 
 suite('modelos pagos: reserva, limite e privacidade', ({ check }) => withCloud(async (bot, cloud) => {
