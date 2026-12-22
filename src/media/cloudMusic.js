@@ -26,11 +26,19 @@ function target({ model = null, groupMessages = false } = {}) {
   return aiServices.mediaReady('music');
 }
 
-/** O pedido ao serviço: o estilo (em inglês, que os modelos de música entendem melhor), a duração e a letra. */
-function promptOf(song, profile) {
+/**
+ * O pedido ao serviço: o estilo (em inglês, que os modelos de música entendem melhor), a duração e a letra num texto só
+ * (prompt), e também separados, para quem tem um campo para a letra (o ComfyUI pago).
+ */
+function requestOf(song, profile) {
   const seconds = musica.resolveSongDuration(song, false);
+  const style = profile.minimaxCaption || profile.tags;
+  return { prompt: promptOf(song, style, seconds), style, lyrics: song.lyrics, title: song.title, seconds };
+}
+
+function promptOf(song, style, seconds) {
   return [
-    profile.minimaxCaption || profile.tags,
+    style,
     `Sung in Brazilian Portuguese with clear diction, following the lyrics below exactly. Length: about ${seconds} seconds.`,
     `Title: ${song.title}`,
     `Lyrics:\n${song.lyrics}`,
@@ -45,7 +53,7 @@ async function viaService(found, { song, profile }) {
   const { name } = aiServices.info(found.service);
   const startedAt = Date.now();
   tasks.stage(`${name} compondo (${found.model})`);
-  const answer = await aiServices.makeMedia('music', found, { prompt: promptOf(song, profile) });
+  const answer = await aiServices.makeMedia('music', found, requestOf(song, profile));
   tasks.mediaCall({ kind: 'music', model: found.model, service: name, sec: Math.round((Date.now() - startedAt) / 100) / 10, cost: answer.cost });
   if (!isMp3(answer.data)) throw new Error('o serviço mandou algo que não é um MP3');
   fs.mkdirSync(config.musica.outputDir, { recursive: true });

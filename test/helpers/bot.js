@@ -42,6 +42,7 @@ async function openBot({ env = {}, start = true, quickRetry = false } = {}) {
     dir,
     telegram,
     ai,
+    comfy, // o ComfyUI de mentira (e a conta da Comfy, do ComfyUI pago)
     logs: '',
     exited: null, // código de saída, quando o bot encerra
     whatsapp: [], // o que o bot mandou para o WhatsApp de mentira
@@ -67,6 +68,7 @@ async function openBot({ env = {}, start = true, quickRetry = false } = {}) {
           AI_API_KEY: 'x',
           AI_MODEL: 'modelo',
           COMFYUI_BASE_URL: `http://127.0.0.1:${ports.comfy}`,
+          COMFY_API_URL: `http://127.0.0.1:${ports.comfy}/comfy-org`, // nunca a api.comfy.org de verdade
           ALLOWED_GROUPS: `${WA_GROUP},${GROUP.id}@tg,${OTHER_GROUP.id}@tg`,
           ADMIN_IDS: '900@tg,901@tg',
           PAINEL_PORT: String(ports.panel),

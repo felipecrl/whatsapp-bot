@@ -20,7 +20,7 @@ function buildServices() {
 async function connect({ id, key }) {
   const { name } = aiServices.info(id);
   const count = await aiServices.connect(id, key);
-  console.log(`☁️  Painel: ${name} conectado (${count} modelos)`);
+  console.log(`☁️  Painel: ${name} conectado${count ? ` (${count} modelos)` : ''}`);
 }
 
 async function add(body) {
