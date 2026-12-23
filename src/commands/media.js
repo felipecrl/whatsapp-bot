@@ -10,6 +10,7 @@ const cloudImage = require('../media/cloudImage');
 const cloudMusic = require('../media/cloudMusic');
 const cloudVideo = require('../media/cloudVideo');
 const memeCaption = require('../media/memeCaption');
+const { writeLyrics } = require('../media/letra');
 const musica = require('../media/musica');
 const sticker = require('../media/sticker');
 const video = require('../media/video');
@@ -342,24 +343,35 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
 // Fidelidade em 1º lugar: a versão antiga trazia cenas prontas (chefe cobrando, atestado falso,
 // café de 3 horas) que puxavam TODA letra para esse assunto, e regras de rima tão rígidas que a IA
 // passava minutos testando rimas até estourar o limite e não entregar nada.
+// Depois, a regra "se o pedido trouxer uma frase, coloque-a no refrão" fazia a IA colar o pedido
+// inteiro na letra, sem história. Agora ela primeiro entende o pedido ("ideia") e só então escreve.
 const MUSICA_SYSTEM_PROMPT =
-  'Você é um compositor brasileiro que escreve músicas engraçadas para um grupo de amigos. ' +
-  'Escreva a letra de uma música em português do Brasil, no estilo pedido, sobre EXATAMENTE o pedido do usuário.\n' +
-  'Responda SOMENTE com JSON válido (sem markdown, sem cercas) no formato: {"title":"...","lyrics":"..."}\n' +
-  'FIDELIDADE AO PEDIDO (o mais importante):\n' +
-  '- A letra inteira fala do pedido: use os nomes, apelidos, lugares, objetos, slogans e acontecimentos citados. ' +
-  'Se o pedido trouxer um slogan ou uma frase, coloque-a no refrão.\n' +
-  '- Não troque de assunto nem acrescente temas que ninguém pediu.\n' +
+  'Você é um compositor brasileiro que escreve músicas engraçadas para um grupo de amigos adultos. ' +
+  'O pedido é o ASSUNTO da música, não um texto para copiar: entenda o que ele quer dizer e conte uma história em cima dele, em português do Brasil, no estilo pedido.\n' +
+  'Responda SOMENTE com JSON válido (sem markdown, sem cercas) no formato: {"ideia":"...","title":"...","lyrics":"..."}\n' +
+  '1. ENTENDA O PEDIDO (campo "ideia", 2 ou 3 frases):\n' +
+  '- Quem é o personagem? Os pedidos costumam zoar um amigo do grupo, e o nome ou apelido pode ser uma palavra comum: ' +
+  'em "Testa pescador mentiroso", Testa é o apelido de um homem que pesca e mente, não o verbo testar nem a parte do corpo.\n' +
+  '- O que o pedido diz dele? Leia as gírias no sentido da rua, sem suavizar nem trocar por outro: ' +
+  '"comedor" ou "pegador" de alguém = homem que vai para a cama com essas pessoas; "gigolô" = homem sustentado pelas mulheres com quem sai; ' +
+  '"corno manso" = traído que sabe e aceita. A história é sobre isso.\n' +
+  '- Qual é a história: o que ele apronta, o que dá errado e como termina?\n' +
+  '2. ESCREVA A LETRA contando essa história:\n' +
+  '- O personagem aparece pelo nome e age: mostre o que ele faz, com quem, onde e o que acontece por causa disso. ' +
+  'As características do pedido viram cenas, em vez de rótulos repetidos.\n' +
+  '- Não cole a frase do pedido na letra: diga com as suas palavras. Só um slogan ou uma frase que o pedido mande cantar entra igual, no refrão.\n' +
+  '- Cada verso continua o anterior, e o [Verse 2] continua a história do primeiro até o desfecho.\n' +
+  '- O refrão resume a graça da história e tem o nome do personagem, se houver um.\n' +
+  '- Fique no assunto pedido: exagere a situação, sem trocar de tema. Só fale de roda, pandeiro, festa ou plateia se isso fizer parte da história.\n' +
   '- Se o pedido citar uma música ou artistas famosos, use só o clima e o estilo deles: escreva uma letra nova, nunca a letra original.\n' +
-  '- Exagere para fazer graça, mas sempre dentro da situação pedida.\n' +
-  'COMO ESCREVER:\n' +
-  '- Frases com sentido completo, na ordem natural do português falado: cada verso se entende sozinho. Nada de palavra colocada só para rimar.\n' +
+  '3. FORMA:\n' +
+  '- Frases com sentido completo, na ordem natural do português falado. O sentido vem antes da rima: nada de palavra colocada só para rimar.\n' +
   '- Versos curtos (5 a 9 palavras), com ortografia e acentuação corretas ("tá", "não", "irmão").\n' +
-  '- Em cada estrofe, o 2º e o 4º verso rimam (ex.: "paixão / razão", "cerveja / peleja"); rima aproximada vale. ' +
+  '- Em cada estrofe, o 2º e o 4º verso rimam, com palavras diferentes (ex.: "paixão / razão", "cerveja / peleja"); rima aproximada vale. ' +
   'Escreva de primeira, sem testar várias versões.\n' +
-  '- Estrutura:\n[Verse]\n(4 versos que começam a história do pedido)\n[Chorus]\n(4 versos de refrão chiclete com o tema)\n' +
-  '[Verse 2]\n(4 versos com cenas novas do mesmo pedido)\n[Chorus]\n(repita o refrão exatamente igual)\n' +
-  '- O título resume o pedido em poucas palavras.';
+  '- Estrutura:\n[Verse]\n(4 versos: quem é o personagem e o que ele apronta)\n[Chorus]\n(4 versos de refrão chiclete)\n' +
+  '[Verse 2]\n(4 versos: a confusão e o desfecho)\n[Chorus]\n(repita o refrão exatamente igual)\n' +
+  '- O título resume a história em poucas palavras.';
 
 const JINGLE_SYSTEM_PROMPT =
   'Você é um publicitário brasileiro especialista em jingles de rádio e TV super chicletes (com humor ácido quando combinar). ' +
@@ -426,7 +438,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
   } else {
     // Troca @123456789 (LID) pelo nome legível
     const cleanTheme = await resolveMentionNames(msg, theme);
-    pedidoTexto = `Pedido do usuário (siga à risca): ${cleanTheme}`;
+    pedidoTexto = `Pedido do usuário (o assunto da música): ${cleanTheme}`;
     styleRequest = cleanTheme;
     avisoFonte = style ? `no estilo ${style}` : 'no estilo que combina com o pedido';
   }
@@ -451,49 +463,15 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
         `Estilo musical: ${style}\n` + `Guia do estilo "${style}": ${styleProfile.lyricGuide}\n` +
         musica.lyricLengthHint(styleProfile) + pedidoTexto;
       const sysPrompt = prompts.system(styleProfile.isJingle ? 'jingle' : 'musica');
-      // 1ª tentativa com raciocínio curto (letra melhor). Se a IA travar ou fugir do formato,
-      // o plano B é a mesma IA sem raciocínio (~3s) — nunca mais a letra pronta genérica.
-      let song = null;
-      try {
-        const raw = await askAI(contextoPrompt, {
-          systemPrompt: sysPrompt,
-          maxTokens: 8192,
-          maxRetries: 0,
-          reasoningEffort: 'low',
-          groupMessages,
-        });
-        song = musica.parseMusicaAI(raw, style, theme || userName);
-      } catch (err) {
-        console.log(`⚠️  !Musica: a IA não entregou a letra (${err.message})`);
-      }
-      if (!song || song.fallback) {
-        console.log('🔄 !Musica: tentando de novo sem raciocínio...');
-        const raw = await askAI(contextoPrompt, { systemPrompt: sysPrompt, maxTokens: 2048, reasoningEffort: 'none', groupMessages, search: false });
-        song = musica.parseMusicaAI(raw, style, theme || userName);
-        if (song.fallback) throw new Error('a IA não devolveu uma letra no formato esperado');
-      }
-      const issue = styleProfile.isJingle ? null : musica.findLyricIssues(song.lyrics, pedidoTexto);
-      if (issue) {
-        console.log(`🔄 !Musica: letra repetitiva detectada (${issue}) — pedindo revisão...`);
-        const fixPrompt =
-          `${contextoPrompt}\n\n` +
-          `Sua tentativa anterior ficou repetitiva (${issue}):\n${song.lyrics}\n\n` +
-          `Reescreva mantendo o JSON {"title":"...","lyrics":"..."}, eliminando repetições e usando rimas com palavras DIFERENTES e versos inéditos no [Verse 2].`;
-        try {
-          const rawFixed = await askAI(fixPrompt, {
-            systemPrompt: sysPrompt,
-            maxTokens: 8192,
-            maxRetries: 0,
-            reasoningEffort: 'low',
-            groupMessages,
-            search: false,
-          });
-          const fixed = musica.parseMusicaAI(rawFixed, style, theme || userName);
-          if (!fixed.fallback && !musica.findLyricIssues(fixed.lyrics, pedidoTexto)) song = fixed;
-        } catch (err) {
-          console.log(`⚠️  !Musica: revisão falhou (${err.message}) — fico com a 1ª letra`);
-        }
-      }
+      const song = await writeLyrics({
+        question: contextoPrompt,
+        systemPrompt: sysPrompt,
+        request: pedidoTexto,
+        style,
+        theme: theme || userName,
+        isJingle: Boolean(styleProfile.isJingle),
+        groupMessages,
+      });
       const made = await cloudMusic.make({ found, song, profile: styleProfile, model: effectiveMusicModel });
       const audioPath = trackTempFile(msg, made.audioPath);
       consumeQuota(msg);
@@ -627,13 +605,13 @@ prompts.define('meme-foto', {
 prompts.define('musica', {
   label: '!Musica',
   group: 'Mídia',
-  help: 'Recebe o estilo, o guia do estilo e o pedido. "lyrics" usa as marcações [Verse] e [Chorus], que o gerador de música canta.',
+  help: 'Recebe o estilo, o guia do estilo e o pedido. "ideia" é onde a IA entende o pedido antes de escrever (não aparece no grupo). "lyrics" usa as marcações [Verse] e [Chorus], que o gerador de música canta.',
   json: ['title', 'lyrics'],
   sample:
     'Estilo musical: forro\n' +
     `Guia do estilo "forro": ${musica.getStyleProfile('forro').lyricGuide}\n` +
-    'Pedido do usuário (siga à risca): o churrasco do Bruno que nunca sai do papel',
-  ask: { maxTokens: 8192, maxRetries: 0, reasoningEffort: 'low' },
+    'Pedido do usuário (o assunto da música): o churrasco do Bruno que nunca sai do papel',
+  ask: { maxTokens: 2048, maxRetries: 0, reasoningEffort: 'none', search: false },
   text: MUSICA_SYSTEM_PROMPT,
 });
 prompts.define('jingle', {
@@ -644,7 +622,7 @@ prompts.define('jingle', {
   sample:
     'Estilo musical: jingle\n' +
     `Guia do estilo "jingle": ${musica.getStyleProfile('jingle').lyricGuide}\n` +
-    'Pedido do usuário (siga à risca): Borracharia do Zé, aberta 24 horas',
+    'Pedido do usuário (o assunto da música): Borracharia do Zé, aberta 24 horas',
   ask: { maxTokens: 8192, maxRetries: 0, reasoningEffort: 'low' },
   text: JINGLE_SYSTEM_PROMPT,
 });

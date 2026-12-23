@@ -238,7 +238,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `AI_BASE_URL` | `http://localhost:8080/v1` | IA de texto (llama-swap no Ubuntu: `http://meu-servidor:8080/v1`) |
 | `AI_API_KEY` | *(vazio)* | Chave do llama-swap (`~/.config/llama-swap/chave.txt` no servidor) |
 | `AI_MODEL` | *(vazio)* | Modelo de texto (`qwen3.8-27b` \| `qwen3.8-27b-uncensored` \| `qwen3.8-flash-next`) |
-| `AI_REASONING` | `true` | `false` = a IA de texto responde sem raciocinar antes (mais rápido). A letra do `!Musica` e a cena do `!Video` sempre raciocinam |
+| `AI_REASONING` | `true` | `false` = a IA de texto responde sem raciocinar antes (mais rápido). A cena do `!Video` sempre raciocina; a letra do `!Musica`, só quando a rima não sai nos rascunhos rápidos, no jingle e nos modelos pagos |
 | `AI_MAX_TOKENS` / `AI_TEMPERATURE` / `AI_TIMEOUT_MS` | `512` / `0.7` / `180000` | Teto de tokens, temperatura e prazo de cada resposta |
 | `AI_CLOUD_MODEL` | *(vazio)* | [Modelo pago](#usar-modelos-pagos-claude-gpt-gemini-e-outros) que responde os comandos de texto, como `serviço/modelo` (ex.: `anthropic/claude-opus-5-5`). Vazio = IA local. Com ele, o `AI_MODEL` vira a reserva |
 | `AI_CLOUD_LIMIT_USD` | `20` | Limite de gasto por mês com modelos pagos, em dólares (estimativa do bot). No limite, a IA local responde |
@@ -304,7 +304,7 @@ src/services/            serviços de fora: ai.js (a IA de texto: local ou da in
   cloud/                 um arquivo por formato de IA paga: anthropic.js, openai.js, gemini.js, comfy.js (o ComfyUI pago), chat.js (os demais); prices.js (preços)
   firecrawl.js           busca na internet (conector); pesquisa.js (a resposta do !Pesquisa: serviços, busca ou memória)
   mcp.js                 conversa com os serviços MCP adicionados no painel
-src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme
+src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme, letra.js a letra da música (rimas.js confere a rima)
 src/games/               jogos.js (os jogos em andamento em cada conversa) e impostor.js
 src/workflows/           os fluxos do ComfyUI (JSON) que src/media usa
 src/painel/              o servidor do painel: server.js (quem pode entrar e o caminho até a rota)
@@ -373,6 +373,7 @@ test/firecrawl.test.js        a busca na internet; mcp.test.js e mcp-cliente.tes
 test/ia-internet.test.js      os modelos pagos: conectar, escolher, reserva, limite e o que sai do bot
 test/ia-imagem.test.js        o !Meme e a !Figurinha desenhados na internet, com o ComfyUI de reserva
 test/ia-musica.test.js        o !Musica cantado na internet (Lyria), com o ComfyUI de reserva
+test/musica-letra.test.js     a letra do !Musica: ler a resposta da IA, recusar a frase do pedido colada e conferir a rima
 test/ia-video.test.js         o !Video feito na internet (Omni, Grok), com o ComfyUI de reserva
 test/ia-comfy.test.js         o ComfyUI pago: os nós pagos fazendo imagem, música e vídeo, com a GPU de reserva
 test/painel-servidor.test.js  o servidor do painel: senha, pedidos hostis e cada rota
