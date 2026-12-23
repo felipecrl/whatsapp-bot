@@ -851,6 +851,18 @@ async function inferStyle(request) {
   return RANDOM_STYLES[Math.floor(Math.random() * RANDOM_STYLES.length)];
 }
 
+/** Lê o JSON da IA. Ela às vezes quebra a linha de verdade dentro do texto, o que o JSON não aceita. */
+function parseLooseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    const inStrings = text.replace(/"(?:[^"\\]|\\[\s\S])*"/g, (str) =>
+      str.replace(/\r?\n/g, '\\n').replace(/\t/g, ' ')
+    );
+    return JSON.parse(inStrings);
+  }
+}
+
 /** Extrai { title, lyrics } da resposta da IA e combina com o perfil sonoro curado do gênero. */
 function parseMusicaAI(raw, fallbackStyle, fallbackTheme) {
   const profile = getStyleProfile(fallbackStyle);
@@ -859,7 +871,7 @@ function parseMusicaAI(raw, fallbackStyle, fallbackTheme) {
   const last = text.lastIndexOf('}');
   if (first !== -1 && last > first) {
     try {
-      const obj = JSON.parse(text.slice(first, last + 1));
+      const obj = parseLooseJson(text.slice(first, last + 1));
       const title = String(obj.title || obj.titulo || '').trim();
       const lyrics = String(obj.lyrics || obj.letra || '').trim();
       if (lyrics) {
@@ -1067,6 +1079,26 @@ function cleanOldMusicas(maxAgeMs = 24 * 60 * 60 * 1000) {
   return comfy.cleanOldFiles(config.musica.outputDir, maxAgeMs);
 }
 
+const COPIED_WORDS = 4;
+
+/**
+ * A letra cola um pedaço do pedido (4 palavras seguidas ou mais) em vários versos? Uma vez passa:
+ * pode ser o slogan. Devolve o pedaço, ou null. lines: os versos, sem contar o refrão repetido.
+ */
+function copiedFromRequest(lines, request, normWord) {
+  // sem o "Pedido do usuário (...):" do começo; o que está entre aspas é slogan, para cantar igual
+  const text = String(request).replace(/^Pedido do usuário[^:]*:/, '').replace(/["“][^"”]*["”]/g, ' | ');
+  const words = text.split(/\s+/).filter(Boolean);
+  const sung = lines.map((l) => ` ${l.split(/\s+/).map(normWord).filter(Boolean).join(' ')} `);
+  for (let i = 0; i + COPIED_WORDS <= words.length; i++) {
+    const piece = words.slice(i, i + COPIED_WORDS);
+    const norm = piece.map(normWord);
+    if (norm.some((w) => !w)) continue;
+    if (sung.filter((l) => l.includes(` ${norm.join(' ')} `)).length >= 2) return piece.join(' ');
+  }
+  return null;
+}
+
 /**
  * Detecta defeitos óbvios de repetição na letra:
  * - duas linhas da mesma estrofe terminando com a MESMA palavra (ex.: some/some)
@@ -1074,7 +1106,7 @@ function cleanOldMusicas(maxAgeMs = 24 * 60 * 60 * 1000) {
  * Retorna null se estiver boa, ou uma string descrevendo o problema para pedir correção.
  */
 /**
- * Procura repetição que deixa a letra pobre (dispara uma reescrita).
+ * Procura a frase do pedido colada em vários versos e a repetição que deixa a letra pobre (dispara uma reescrita).
  * Não conta como defeito: gancho repetido no refrão ("É Natal, é Natal") e palavras do próprio
  * pedido (nomes, slogan) — reescrever por causa delas fazia a IA tirar o nome da pessoa da letra.
  */
@@ -1113,10 +1145,12 @@ function findLyricIssues(lyrics, request = '') {
   // Conta palavras fora de estrofes duplicadas (2º refrão)
   const seenBlocks = new Set();
   const counts = new Map();
+  const uniqueLines = [];
   for (const { lines } of blocks) {
     const sig = lines.map((l) => normWord(l)).join('|');
     if (seenBlocks.has(sig)) continue;
     seenBlocks.add(sig);
+    uniqueLines.push(...lines);
     for (const l of lines) {
       for (const rawW of l.split(/\s+/)) {
         const w = normWord(rawW);
@@ -1126,6 +1160,8 @@ function findLyricIssues(lyrics, request = '') {
       }
     }
   }
+  const copied = copiedFromRequest(uniqueLines, request, normWord);
+  if (copied) return `a frase do pedido ("${copied}") foi colada em vários versos, em vez de virar história`;
   for (const [w, n] of counts.entries()) {
     if (n >= 4) {
       return `a palavra "${w}" foi repetida ${n} vezes na letra`;
