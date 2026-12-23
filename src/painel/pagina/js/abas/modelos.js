@@ -17,7 +17,7 @@ stateRead.on(() => { if (tab === 'modelos') renderModelInfo(); }); // o que est�
 // ajustes que ficam na gaveta de cada tarefa, abaixo do modelo; `row` é como aparecem na linha da tarefa
 const TASK_OPTS = {
   IMAGE_ASPECT_RATIO: { task: 'IMAGE_MODEL', name: 'Formato do !Meme', help: 'Com foto, o meme segue o formato da foto. A figurinha é sempre quadrada.', row: (label) => label.toLowerCase() },
-  MUSICA_DURATION_SEC: { task: 'MUSIC_MODEL', name: 'Duração', help: 'Automática: o bot calcula pelo ritmo e pela letra. No MiniMax é o tempo máximo: ele para quando a letra acaba. O jingle tem sempre uns 22 s.', row: (label) => (/^\d/.test(label) ? label : `duração ${label.toLowerCase()}`) },
+  MUSICA_DURATION_SEC: { task: 'MUSIC_MODEL', name: 'Duração', help: 'Automática: o bot calcula pelo tamanho da letra. No MiniMax é o tempo máximo: ele para quando a letra acaba. O jingle tem sempre uns 22 s.', row: (label) => (/^\d/.test(label) ? label : `duração ${label.toLowerCase()}`) },
   VIDEO_FORMAT: { task: 'VIDEO_FAST_MODE', name: 'Formato', help: 'Com foto, o vídeo segue o formato da foto.', row: (label) => label.toLowerCase() },
   VIDEO_DURATION_SEC: { task: 'VIDEO_FAST_MODE', name: 'Duração em segundos', help: 'Vale também para o vídeo com foto. Acima de 5 s são dois trechos emendados, e demora mais.', row: (label) => `${label} s` },
 };

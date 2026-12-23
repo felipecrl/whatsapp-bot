@@ -171,7 +171,7 @@ function cloudFor({ groupMessages = false, model = null } = {}) {
 
 const effortFor = (reasoningEffort) => reasoningEffort || (config.ai.reasoning ? null : 'none');
 /** O raciocínio nas palavras dos serviços. Vários não deixam desligar: o mínimo é "low". */
-const cloudEffort = (effort) => (effort === 'none' || effort === 'low' ? 'low' : 'medium');
+const cloudEffort = (effort) => (effort === 'none' || effort === 'low' ? 'low' : effort === 'high' ? 'high' : 'medium');
 
 /** A pergunta como sai do bot: a menção do WhatsApp é o número da pessoa. */
 const hideNumbers = (text) => String(text).replace(/@\d{6,}/g, '@alguém');

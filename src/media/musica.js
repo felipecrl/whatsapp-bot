@@ -851,15 +851,21 @@ async function inferStyle(request) {
   return RANDOM_STYLES[Math.floor(Math.random() * RANDOM_STYLES.length)];
 }
 
-/** Lê o JSON da IA. Ela às vezes quebra a linha de verdade dentro do texto, o que o JSON não aceita. */
-function parseLooseJson(text) {
+/** Lê o JSON da IA, que às vezes quebra a linha de verdade dentro do texto ou esquece a chave do fim. */
+function parseLooseJson(raw) {
+  const end = raw.lastIndexOf('}');
+  const text = end > 0 ? raw.slice(0, end + 1) : raw;
   try {
     return JSON.parse(text);
   } catch {
     const inStrings = text.replace(/"(?:[^"\\]|\\[\s\S])*"/g, (str) =>
       str.replace(/\r?\n/g, '\\n').replace(/\t/g, ' ')
     );
-    return JSON.parse(inStrings);
+    try {
+      return JSON.parse(inStrings);
+    } catch {
+      return JSON.parse(`${inStrings}}`); // esqueceu de fechar a chave
+    }
   }
 }
 
@@ -868,15 +874,15 @@ function parseMusicaAI(raw, fallbackStyle, fallbackTheme) {
   const profile = getStyleProfile(fallbackStyle);
   let text = String(raw || '').trim().replace(/```[a-zA-Z]*/g, '').trim();
   const first = text.indexOf('{');
-  const last = text.lastIndexOf('}');
-  if (first !== -1 && last > first) {
+  if (first !== -1) {
     try {
-      const obj = parseLooseJson(text.slice(first, last + 1));
+      const obj = parseLooseJson(text.slice(first));
       const title = String(obj.title || obj.titulo || '').trim();
       const lyrics = String(obj.lyrics || obj.letra || '').trim();
       if (lyrics) {
         return {
           title: title || `Hino de ${fallbackStyle}`,
+          idea: String(obj.ideia || '').trim(),
           tags: profile.tags,
           caption: profile.minimaxCaption,
           bpm: profile.bpm,
@@ -909,10 +915,13 @@ function parseMusicaAI(raw, fallbackStyle, fallbackTheme) {
   };
 }
 
+/** Marca o fim para o ACE-Step: sem isso, ele corre com a letra ou engole versos. Só vai no áudio, não na letra do grupo. */
+const withEnding = (song) => (song.isJingle || /\[outro/i.test(song.lyrics) ? song.lyrics : `${song.lyrics.trim()}\n\n[Outro]`);
+
 function buildAceStepXLWorkflow({ song, duration, seed }) {
   const wf = comfy.loadWorkflow('ace_step_1_5_xl_turbo.json');
   wf['94'].inputs.tags = song.tags;
-  wf['94'].inputs.lyrics = song.lyrics;
+  wf['94'].inputs.lyrics = withEnding(song);
   wf['94'].inputs.language = 'pt';
   wf['94'].inputs.bpm = song.bpm;
   wf['94'].inputs.keyscale = song.keyscale || 'C major';
@@ -944,7 +953,7 @@ function buildAceStepAIOWorkflow({ song, duration, seed }) {
       inputs: {
         clip: ['ckpt', 1],
         tags: song.tags,
-        lyrics: song.lyrics,
+        lyrics: withEnding(song),
         seed,
         bpm: song.bpm,
         duration,
@@ -1013,9 +1022,28 @@ function lyricLengthHint(profile) {
   return '';
 }
 
+const SEC_PER_SYLLABLE = 0.52;
+
+/** As sílabas cantadas da letra, sem as marcações: grupos de vogais, juntando a do fim de uma palavra com a do começo da outra. */
+function countSyllables(lyrics) {
+  return String(lyrics || '')
+    .split('\n')
+    .filter((l) => l.trim() && !/^\s*\[.*\]\s*$/.test(l))
+    .map((l) =>
+      l
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z\s]/g, '')
+        .replace(/([gq])u(?=[ei])/g, '$1')
+        .replace(/([aeiou])\s+h?(?=[aeiou])/g, '$1')
+    )
+    .reduce((n, l) => n + (l.match(/[aeiou]+/g) || []).length, 0);
+}
+
 /**
- * Duração da música: a do jingle (~22s), a fixa (MUSICA_DURATION_SEC) ou a ideal pelo BPM e
- * pela letra. No MiniMax é o máximo: ele termina quando a letra acaba.
+ * Duração da música: a do jingle (~22s), a fixa (MUSICA_DURATION_SEC) ou a ideal pelas
+ * sílabas da letra. No MiniMax é o máximo: ele termina quando a letra acaba.
  */
 function resolveSongDuration(song, isMinimax = false) {
   if (isMinimax && config.musica.minimaxMaxDurationSec) return config.musica.minimaxMaxDurationSec;
@@ -1024,14 +1052,9 @@ function resolveSongDuration(song, isMinimax = false) {
   }
   if (config.musica.durationSec) return config.musica.durationSec;
 
-  const bpm = Number(song && song.bpm) || 110;
-  let base = bpm <= 95 ? 85 : bpm <= 115 ? 75 : 65;
-
-  const lineCount = String((song && song.lyrics) || '')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !/^\[.*\]$/.test(l)).length;
-  if (lineCount > 16) base = Math.min(120, base + (lineCount - 16) * 4);
+  // Com pouco tempo, o ACE-Step engole versos inteiros; com tempo demais, a letra acaba e sobra instrumental.
+  // Medido nos áudios: o canto depende das sílabas (não do número de versos). Os 20 s são a introdução e o final.
+  const base = Math.min(150, Math.max(50, Math.round(20 + countSyllables(song && song.lyrics) * SEC_PER_SYLLABLE)));
 
   return isMinimax ? Math.min(180, base + 10) : base;
 }
@@ -1109,8 +1132,9 @@ function copiedFromRequest(lines, request, normWord) {
  * Procura a frase do pedido colada em vários versos e a repetição que deixa a letra pobre (dispara uma reescrita).
  * Não conta como defeito: gancho repetido no refrão ("É Natal, é Natal") e palavras do próprio
  * pedido (nomes, slogan) — reescrever por causa delas fazia a IA tirar o nome da pessoa da letra.
+ * onlyCopied: só a frase colada (os modelos da internet repetem palavra de propósito).
  */
-function findLyricIssues(lyrics, request = '') {
+function findLyricIssues(lyrics, request = '', { onlyCopied = false } = {}) {
   const normWord = (w) =>
     String(w || '')
       .normalize('NFD')
@@ -1131,7 +1155,7 @@ function findLyricIssues(lyrics, request = '') {
     .filter((b) => b.lines.length > 0);
 
   for (const { isChorus, lines } of blocks) {
-    if (isChorus) continue;
+    if (isChorus || onlyCopied) continue;
     const ends = lines.map((l) => normWord(l.split(/\s+/).pop())).filter(Boolean);
     const seen = new Set();
     for (const w of ends) {
@@ -1162,6 +1186,7 @@ function findLyricIssues(lyrics, request = '') {
   }
   const copied = copiedFromRequest(uniqueLines, request, normWord);
   if (copied) return `a frase do pedido ("${copied}") foi colada em vários versos, em vez de virar história`;
+  if (onlyCopied) return null;
   for (const [w, n] of counts.entries()) {
     if (n >= 4) {
       return `a palavra "${w}" foi repetida ${n} vezes na letra`;

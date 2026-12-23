@@ -229,7 +229,7 @@ Ao iniciar, o bot confere o `.env` e avisa no terminal o que estiver errado. Por
 | `VIDEO_COMMAND` | `!Video` | Cria cena (IA) + vídeo MP4 via Wan 2.2 14B no ComfyUI (consome cota) |
 | `IMAGE_MODEL` | `qwen21` | Modelo padrão de imagem t2i (`qwen21` \| `flux3` \| `flux1` \| `z-image`) |
 | `MUSIC_MODEL` | `acestep-xl` | Modelo padrão de música (`acestep-xl` \| `minimax` \| `acestep-aio`) |
-| `MUSICA_DURATION_SEC` | vazio | Duração do `!Musica`, de 15 a 180 s; a letra acompanha. Vazio = automática, pelo ritmo e pela letra. No MiniMax é o máximo: ele para quando a letra acaba. O jingle tem sempre ~22 s |
+| `MUSICA_DURATION_SEC` | vazio | Duração do `!Musica`, de 15 a 180 s; a letra acompanha. Vazio = automática, pelo tamanho da letra. No MiniMax é o máximo: ele para quando a letra acaba. O jingle tem sempre ~22 s |
 | `IMAGE_ASPECT_RATIO` | `1:1 (Square)` | Formato do `!Meme` sem foto: `3:4 (Portrait Standard)`, `4:3 (Standard)`, `16:9 (Widescreen)`... (os do ResolutionSelector do ComfyUI). A figurinha é sempre quadrada |
 | `VIDEO_FORMAT` | `quadrado` | Formato do `!Video` sem foto: `quadrado` \| `vertical` \| `horizontal`. Vazio com `VIDEO_WIDTH`/`VIDEO_HEIGHT` definidos = esse tamanho |
 | `VIDEO_DURATION_SEC` | `5` | Duração do `!Video`, de 1 a 8 s. Acima de 5, são dois trechos emendados e leva o dobro do tempo |
@@ -304,7 +304,7 @@ src/services/            serviços de fora: ai.js (a IA de texto: local ou da in
   cloud/                 um arquivo por formato de IA paga: anthropic.js, openai.js, gemini.js, comfy.js (o ComfyUI pago), chat.js (os demais); prices.js (preços)
   firecrawl.js           busca na internet (conector); pesquisa.js (a resposta do !Pesquisa: serviços, busca ou memória)
   mcp.js                 conversa com os serviços MCP adicionados no painel
-src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme, letra.js a letra da música (rimas.js confere a rima)
+src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme, letra.js a letra da música (rimas.js confere a rima; letrasFeitas.js lembra as que o grupo já ouviu, em data/letras.json)
 src/games/               jogos.js (os jogos em andamento em cada conversa) e impostor.js
 src/workflows/           os fluxos do ComfyUI (JSON) que src/media usa
 src/painel/              o servidor do painel: server.js (quem pode entrar e o caminho até a rota)

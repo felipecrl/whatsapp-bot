@@ -38,29 +38,38 @@ function rhymeScore(lineA, lineB) {
   return vowels(ta) === vowels(tb) ? 0.5 : 0;
 }
 
-/** Os pares que precisam rimar: o 2º verso com o 4º de cada estrofe. O refrão repetido conta uma vez. */
+/** As estrofes da letra, sem as marcações. O refrão repetido conta uma vez. */
+function stanzasOf(lyrics) {
+  return [
+    ...new Set(
+      String(lyrics || '')
+        .split(/\[[^\]]*\]/)
+        .map((block) => block.split('\n').map((l) => l.trim()).filter(Boolean).join('\n'))
+        .filter(Boolean)
+    ),
+  ];
+}
+
+/** Os pares que precisam rimar: o 2º verso com o 4º de cada estrofe. */
 function rhymePairs(lyrics) {
-  const stanzas = new Set(
-    String(lyrics || '')
-      .split(/\[[^\]]*\]/)
-      .map((block) => block.split('\n').map((l) => l.trim()).filter(Boolean).join('\n'))
-      .filter(Boolean)
-  );
   const pairs = [];
-  for (const stanza of stanzas) {
+  for (const stanza of stanzasOf(lyrics)) {
     const lines = stanza.split('\n');
     for (let i = 0; i + 3 < lines.length; i += 4) pairs.push([lines[i + 1], lines[i + 3]]);
   }
   return pairs;
 }
 
-/** De 0 a 1: quanto a letra rima. */
+/** De 0 a 1: quanto a letra (ou uma estrofe) rima. */
 function lyricRhyme(lyrics) {
   const pairs = rhymePairs(lyrics);
   return pairs.length ? pairs.reduce((sum, [a, b]) => sum + rhymeScore(a, b), 0) / pairs.length : 0;
 }
 
-/** Os pares de versos que não rimam direito, para pedir o conserto. */
+/** Os pares de versos que não rimam direito. */
 const brokenRhymes = (lyrics) => rhymePairs(lyrics).filter(([a, b]) => rhymeScore(a, b) < 1);
 
-module.exports = { rhymeScore, lyricRhyme, brokenRhymes };
+/** As estrofes que têm algum par sem rima, para pedir o conserto. */
+const brokenStanzas = (lyrics) => stanzasOf(lyrics).filter((stanza) => brokenRhymes(stanza).length);
+
+module.exports = { rhymeScore, lyricRhyme, brokenRhymes, brokenStanzas };

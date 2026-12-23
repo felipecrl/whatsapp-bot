@@ -11,6 +11,7 @@ const cloudMusic = require('../media/cloudMusic');
 const cloudVideo = require('../media/cloudVideo');
 const memeCaption = require('../media/memeCaption');
 const { writeLyrics } = require('../media/letra');
+const letrasFeitas = require('../media/letrasFeitas');
 const musica = require('../media/musica');
 const sticker = require('../media/sticker');
 const video = require('../media/video');
@@ -340,38 +341,33 @@ async function handleFigurinha(msg, userName, chat, arg, sender, photoPath = nul
   }
 }
 
-// Fidelidade em 1º lugar: a versão antiga trazia cenas prontas (chefe cobrando, atestado falso,
-// café de 3 horas) que puxavam TODA letra para esse assunto, e regras de rima tão rígidas que a IA
-// passava minutos testando rimas até estourar o limite e não entregar nada.
-// Depois, a regra "se o pedido trouxer uma frase, coloque-a no refrão" fazia a IA colar o pedido
-// inteiro na letra, sem história. Agora ela primeiro entende o pedido ("ideia") e só então escreve.
-const MUSICA_SYSTEM_PROMPT =
-  'Você é um compositor brasileiro que escreve músicas engraçadas para um grupo de amigos adultos. ' +
-  'O pedido é o ASSUNTO da música, não um texto para copiar: entenda o que ele quer dizer e conte uma história em cima dele, em português do Brasil, no estilo pedido.\n' +
-  'Responda SOMENTE com JSON válido (sem markdown, sem cercas) no formato: {"ideia":"...","title":"...","lyrics":"..."}\n' +
-  '1. ENTENDA O PEDIDO (campo "ideia", 2 ou 3 frases):\n' +
-  '- Quem é o personagem? Os pedidos costumam zoar um amigo do grupo, e o nome ou apelido pode ser uma palavra comum: ' +
-  'em "Testa pescador mentiroso", Testa é o apelido de um homem que pesca e mente, não o verbo testar nem a parte do corpo.\n' +
-  '- O que o pedido diz dele? Leia as gírias no sentido da rua, sem suavizar nem trocar por outro: ' +
-  '"comedor" ou "pegador" de alguém = homem que vai para a cama com essas pessoas; "gigolô" = homem sustentado pelas mulheres com quem sai; ' +
-  '"corno manso" = traído que sabe e aceita. A história é sobre isso.\n' +
-  '- Qual é a história: o que ele apronta, o que dá errado e como termina?\n' +
-  '2. ESCREVA A LETRA contando essa história:\n' +
-  '- O personagem aparece pelo nome e age: mostre o que ele faz, com quem, onde e o que acontece por causa disso. ' +
-  'As características do pedido viram cenas, em vez de rótulos repetidos.\n' +
-  '- Não cole a frase do pedido na letra: diga com as suas palavras. Só um slogan ou uma frase que o pedido mande cantar entra igual, no refrão.\n' +
-  '- Cada verso continua o anterior, e o [Verse 2] continua a história do primeiro até o desfecho.\n' +
-  '- O refrão resume a graça da história e tem o nome do personagem, se houver um.\n' +
-  '- Fique no assunto pedido: exagere a situação, sem trocar de tema. Só fale de roda, pandeiro, festa ou plateia se isso fizer parte da história.\n' +
-  '- Se o pedido citar uma música ou artistas famosos, use só o clima e o estilo deles: escreva uma letra nova, nunca a letra original.\n' +
-  '3. FORMA:\n' +
-  '- Frases com sentido completo, na ordem natural do português falado. O sentido vem antes da rima: nada de palavra colocada só para rimar.\n' +
-  '- Versos curtos (5 a 9 palavras), com ortografia e acentuação corretas ("tá", "não", "irmão").\n' +
-  '- Em cada estrofe, o 2º e o 4º verso rimam, com palavras diferentes (ex.: "paixão / razão", "cerveja / peleja"); rima aproximada vale. ' +
-  'Escreva de primeira, sem testar várias versões.\n' +
-  '- Estrutura:\n[Verse]\n(4 versos: quem é o personagem e o que ele apronta)\n[Chorus]\n(4 versos de refrão chiclete)\n' +
-  '[Verse 2]\n(4 versos: a confusão e o desfecho)\n[Chorus]\n(repita o refrão exatamente igual)\n' +
-  '- O título resume a história em poucas palavras.';
+// Regra demais prendia a IA: com uma lista longa de proibições, até o melhor modelo entregava letra
+// morna. Este dá o ofício (premissa, virada, gancho) e deixa a música por conta dela. Duas coisas
+// não saem daqui: "entenda o apelido e a gíria" e "não cole a frase do pedido na letra".
+const MUSICA_SYSTEM_PROMPT = String.raw`Você é um letrista brasileiro de primeira, daqueles que fazem a mesa inteira do bar chorar de rir e pedir para tocar de novo. Escreve músicas sob encomenda para um grupo de amigos adultos que vive se zoando. O pedido que chega é o assunto; a música é sua.
+
+ANTES DE ESCREVER, pense com calma:
+- Quem é a pessoa e o que o pedido diz dela? O nome pode ser um apelido que parece palavra comum (em "Testa pescador mentiroso", Testa é um homem). Leia as gírias no sentido da rua, sem suavizar: "comedor" ou "pegador" de alguém = vai para a cama com essas pessoas; "gigolô" = sustentado pelas mulheres com quem sai; "corno manso" = traído que sabe e aceita.
+- Imagine pelo menos quatro situações bem diferentes para a piada e fique com a mais engraçada que dê para contar em uma frase a um amigo, no bar, sem explicar nada. Se precisa de explicação, é a errada.
+- A música conta UMA situação, na ordem em que aconteceu: como começou, como piorou e no que deu. Nada de pular no tempo nem de trocar de assunto a cada verso. O final é a consequência mais engraçada do que já foi contado.
+- Ache o refrão cedo: uma frase simples, que o grupo vai repetir por semanas para zoar a pessoa.
+- Depois de escrever, ouça a letra como quem está no bar, uma vez só e com barulho. Reescreva todo verso que não se entende na hora, que está ali só para rimar ou que explica a piada.
+
+O QUE FAZ A LETRA SER BOA
+- Clara de ouvido: frases curtas, na ordem normal da fala (quem fez, o que fez). Uma frase dura um ou dois versos, e dá sempre para saber de quem se fala. Um fato novo a cada dois versos, no máximo.
+- Detalhe verdadeiro da vida brasileira, em vez de sentimento ou resumo. Um detalhe bom por estrofe basta; empilhar nomes, preços e objetos confunde.
+- Português falado, com palavras de todo dia. Duplo sentido, malícia e palavrão são bem-vindos quando melhoram o verso.
+- O jeito do gênero pedido: o vocabulário, a pose e o drama dele fazem parte da piada.
+- Fidelidade: a pessoa do pedido fazendo o que o pedido diz. Não cole a frase do pedido na letra; só um slogan que mandem cantar entra igual.
+- Se o pedido citar música ou artista famoso, use só o clima: a letra é sempre nova.
+
+FORMA, para o cantor não engolir palavra
+- [Verse] de 4 versos, [Chorus] de 4 versos, [Verse 2] de 4 a 8 versos, e o [Chorus] repetido igual.
+- Cada verso tem de 6 a 10 sílabas, contadas como se canta, e os versos da mesma estrofe têm quase o mesmo tamanho. O refrão tem versos de 4 a 8 sílabas, com o gancho repetido.
+- Palavras fáceis de cantar: nada de sigla, número em algarismo, travessão, nem duas palavras difíceis de pronunciar seguidas.
+- O 2º e o 4º verso de cada quadra rimam, com palavras diferentes. O sentido vem antes da rima: se a rima entorta a frase, troque a rima.
+
+Responda SOMENTE com JSON válido, sem markdown: {"ideia":"a premissa e a virada, em uma ou duas frases","title":"...","lyrics":"[Verse]\n...\n[Chorus]\n...\n[Verse 2]\n...\n[Chorus]\n..."}`;
 
 const JINGLE_SYSTEM_PROMPT =
   'Você é um publicitário brasileiro especialista em jingles de rádio e TV super chicletes (com humor ácido quando combinar). ' +
@@ -459,9 +455,10 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
         console.log(`🎵 !Musica: estilo escolhido pela IA a partir do pedido: ${style}`);
       }
       const styleProfile = musica.getStyleProfile(style);
+      const done = { chatId: chat.id && chat.id._serialized, request: styleRequest };
       const contextoPrompt =
         `Estilo musical: ${style}\n` + `Guia do estilo "${style}": ${styleProfile.lyricGuide}\n` +
-        musica.lyricLengthHint(styleProfile) + pedidoTexto;
+        musica.lyricLengthHint(styleProfile) + pedidoTexto + (groupMessages ? '' : letrasFeitas.alreadyDone(done));
       const sysPrompt = prompts.system(styleProfile.isJingle ? 'jingle' : 'musica');
       const song = await writeLyrics({
         question: contextoPrompt,
@@ -474,6 +471,7 @@ async function handleMusica(msg, userName, chat, rawArg, sender) {
       });
       const made = await cloudMusic.make({ found, song, profile: styleProfile, model: effectiveMusicModel });
       const audioPath = trackTempFile(msg, made.audioPath);
+      if (!groupMessages) letrasFeitas.remember({ ...done, song }); // a letra da conversa do grupo não fica guardada
       consumeQuota(msg);
       console.log(`✅ Música "${song.title}" (${style}/${made.model}) pronta para ${userName} (${quotaStatusText(msg)})`);
       return { song, audioPath };
@@ -611,7 +609,7 @@ prompts.define('musica', {
     'Estilo musical: forro\n' +
     `Guia do estilo "forro": ${musica.getStyleProfile('forro').lyricGuide}\n` +
     'Pedido do usuário (o assunto da música): o churrasco do Bruno que nunca sai do papel',
-  ask: { maxTokens: 2048, maxRetries: 0, reasoningEffort: 'none', search: false },
+  ask: { maxTokens: 8192, maxRetries: 0, reasoningEffort: 'high', search: false },
   text: MUSICA_SYSTEM_PROMPT,
 });
 prompts.define('jingle', {
