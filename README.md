@@ -304,7 +304,7 @@ src/services/            serviços de fora: ai.js (a IA de texto: local ou da in
   cloud/                 um arquivo por formato de IA paga: anthropic.js, openai.js, gemini.js, comfy.js (o ComfyUI pago), chat.js (os demais); prices.js (preços)
   firecrawl.js           busca na internet (conector); pesquisa.js (a resposta do !Pesquisa: serviços, busca ou memória)
   mcp.js                 conversa com os serviços MCP adicionados no painel
-src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme, letra.js a letra da música (rimas.js confere a rima)
+src/media/               gera imagem, figurinha, música e vídeo; memeCaption.js escreve a legenda do meme, letra.js a letra da música (rimas.js confere a rima; letrasFeitas.js lembra as que o grupo já ouviu, em data/letras.json)
 src/games/               jogos.js (os jogos em andamento em cada conversa) e impostor.js
 src/workflows/           os fluxos do ComfyUI (JSON) que src/media usa
 src/painel/              o servidor do painel: server.js (quem pode entrar e o caminho até a rota)

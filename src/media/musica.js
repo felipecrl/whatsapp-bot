@@ -851,15 +851,21 @@ async function inferStyle(request) {
   return RANDOM_STYLES[Math.floor(Math.random() * RANDOM_STYLES.length)];
 }
 
-/** Lê o JSON da IA. Ela às vezes quebra a linha de verdade dentro do texto, o que o JSON não aceita. */
-function parseLooseJson(text) {
+/** Lê o JSON da IA, que às vezes quebra a linha de verdade dentro do texto ou esquece a chave do fim. */
+function parseLooseJson(raw) {
+  const end = raw.lastIndexOf('}');
+  const text = end > 0 ? raw.slice(0, end + 1) : raw;
   try {
     return JSON.parse(text);
   } catch {
     const inStrings = text.replace(/"(?:[^"\\]|\\[\s\S])*"/g, (str) =>
       str.replace(/\r?\n/g, '\\n').replace(/\t/g, ' ')
     );
-    return JSON.parse(inStrings);
+    try {
+      return JSON.parse(inStrings);
+    } catch {
+      return JSON.parse(`${inStrings}}`); // esqueceu de fechar a chave
+    }
   }
 }
 
@@ -868,15 +874,15 @@ function parseMusicaAI(raw, fallbackStyle, fallbackTheme) {
   const profile = getStyleProfile(fallbackStyle);
   let text = String(raw || '').trim().replace(/```[a-zA-Z]*/g, '').trim();
   const first = text.indexOf('{');
-  const last = text.lastIndexOf('}');
-  if (first !== -1 && last > first) {
+  if (first !== -1) {
     try {
-      const obj = parseLooseJson(text.slice(first, last + 1));
+      const obj = parseLooseJson(text.slice(first));
       const title = String(obj.title || obj.titulo || '').trim();
       const lyrics = String(obj.lyrics || obj.letra || '').trim();
       if (lyrics) {
         return {
           title: title || `Hino de ${fallbackStyle}`,
+          idea: String(obj.ideia || '').trim(),
           tags: profile.tags,
           caption: profile.minimaxCaption,
           bpm: profile.bpm,
@@ -1024,14 +1030,15 @@ function resolveSongDuration(song, isMinimax = false) {
   }
   if (config.musica.durationSec) return config.musica.durationSec;
 
-  const bpm = Number(song && song.bpm) || 110;
-  let base = bpm <= 95 ? 85 : bpm <= 115 ? 75 : 65;
-
+  // Com pouco tempo, o ACE-Step engole versos inteiros em vez de cantar mais rápido: medido com a transcrição,
+  // 91 s para 20 versos de samba cantava 75% das palavras, e 118 s, 88%. Dois compassos por verso, mais a
+  // introdução e os respiros entre as estrofes.
+  const bpm = Math.min(128, Math.max(88, Number(song && song.bpm) || 110));
   const lineCount = String((song && song.lyrics) || '')
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l && !/^\[.*\]$/.test(l)).length;
-  if (lineCount > 16) base = Math.min(120, base + (lineCount - 16) * 4);
+  const base = Math.min(150, Math.max(60, Math.round((lineCount * 8 * 60) / bpm) + 20));
 
   return isMinimax ? Math.min(180, base + 10) : base;
 }
@@ -1109,8 +1116,9 @@ function copiedFromRequest(lines, request, normWord) {
  * Procura a frase do pedido colada em vários versos e a repetição que deixa a letra pobre (dispara uma reescrita).
  * Não conta como defeito: gancho repetido no refrão ("É Natal, é Natal") e palavras do próprio
  * pedido (nomes, slogan) — reescrever por causa delas fazia a IA tirar o nome da pessoa da letra.
+ * onlyCopied: só a frase colada (os modelos da internet repetem palavra de propósito).
  */
-function findLyricIssues(lyrics, request = '') {
+function findLyricIssues(lyrics, request = '', { onlyCopied = false } = {}) {
   const normWord = (w) =>
     String(w || '')
       .normalize('NFD')
@@ -1131,7 +1139,7 @@ function findLyricIssues(lyrics, request = '') {
     .filter((b) => b.lines.length > 0);
 
   for (const { isChorus, lines } of blocks) {
-    if (isChorus) continue;
+    if (isChorus || onlyCopied) continue;
     const ends = lines.map((l) => normWord(l.split(/\s+/).pop())).filter(Boolean);
     const seen = new Set();
     for (const w of ends) {
@@ -1162,6 +1170,7 @@ function findLyricIssues(lyrics, request = '') {
   }
   const copied = copiedFromRequest(uniqueLines, request, normWord);
   if (copied) return `a frase do pedido ("${copied}") foi colada em vários versos, em vez de virar história`;
+  if (onlyCopied) return null;
   for (const [w, n] of counts.entries()) {
     if (n >= 4) {
       return `a palavra "${w}" foi repetida ${n} vezes na letra`;
@@ -1178,7 +1187,6 @@ module.exports = {
   parseStyleAndTheme,
   inferStyle,
   randomStyle,
-  parseLooseJson,
   parseMusicaAI,
   findLyricIssues,
   generateSongAudio,
