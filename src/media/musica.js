@@ -915,10 +915,13 @@ function parseMusicaAI(raw, fallbackStyle, fallbackTheme) {
   };
 }
 
+/** Marca o fim para o ACE-Step: sem isso, ele corre com a letra ou engole versos. Só vai no áudio, não na letra do grupo. */
+const withEnding = (song) => (song.isJingle || /\[outro/i.test(song.lyrics) ? song.lyrics : `${song.lyrics.trim()}\n\n[Outro]`);
+
 function buildAceStepXLWorkflow({ song, duration, seed }) {
   const wf = comfy.loadWorkflow('ace_step_1_5_xl_turbo.json');
   wf['94'].inputs.tags = song.tags;
-  wf['94'].inputs.lyrics = song.lyrics;
+  wf['94'].inputs.lyrics = withEnding(song);
   wf['94'].inputs.language = 'pt';
   wf['94'].inputs.bpm = song.bpm;
   wf['94'].inputs.keyscale = song.keyscale || 'C major';
@@ -950,7 +953,7 @@ function buildAceStepAIOWorkflow({ song, duration, seed }) {
       inputs: {
         clip: ['ckpt', 1],
         tags: song.tags,
-        lyrics: song.lyrics,
+        lyrics: withEnding(song),
         seed,
         bpm: song.bpm,
         duration,
@@ -1019,9 +1022,28 @@ function lyricLengthHint(profile) {
   return '';
 }
 
+const SEC_PER_SYLLABLE = 0.52;
+
+/** As sílabas cantadas da letra, sem as marcações: grupos de vogais, juntando a do fim de uma palavra com a do começo da outra. */
+function countSyllables(lyrics) {
+  return String(lyrics || '')
+    .split('\n')
+    .filter((l) => l.trim() && !/^\s*\[.*\]\s*$/.test(l))
+    .map((l) =>
+      l
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z\s]/g, '')
+        .replace(/([gq])u(?=[ei])/g, '$1')
+        .replace(/([aeiou])\s+h?(?=[aeiou])/g, '$1')
+    )
+    .reduce((n, l) => n + (l.match(/[aeiou]+/g) || []).length, 0);
+}
+
 /**
- * Duração da música: a do jingle (~22s), a fixa (MUSICA_DURATION_SEC) ou a ideal pelo BPM e
- * pela letra. No MiniMax é o máximo: ele termina quando a letra acaba.
+ * Duração da música: a do jingle (~22s), a fixa (MUSICA_DURATION_SEC) ou a ideal pelas
+ * sílabas da letra. No MiniMax é o máximo: ele termina quando a letra acaba.
  */
 function resolveSongDuration(song, isMinimax = false) {
   if (isMinimax && config.musica.minimaxMaxDurationSec) return config.musica.minimaxMaxDurationSec;
@@ -1030,15 +1052,9 @@ function resolveSongDuration(song, isMinimax = false) {
   }
   if (config.musica.durationSec) return config.musica.durationSec;
 
-  // Com pouco tempo, o ACE-Step engole versos inteiros em vez de cantar mais rápido: medido com a transcrição,
-  // 91 s para 20 versos de samba cantava 75% das palavras, e 118 s, 88%. Dois compassos por verso, mais a
-  // introdução e os respiros entre as estrofes.
-  const bpm = Math.min(128, Math.max(88, Number(song && song.bpm) || 110));
-  const lineCount = String((song && song.lyrics) || '')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !/^\[.*\]$/.test(l)).length;
-  const base = Math.min(150, Math.max(60, Math.round((lineCount * 8 * 60) / bpm) + 20));
+  // Com pouco tempo, o ACE-Step engole versos inteiros; com tempo demais, a letra acaba e sobra instrumental.
+  // Medido nos áudios: o canto depende das sílabas (não do número de versos). Os 20 s são a introdução e o final.
+  const base = Math.min(150, Math.max(50, Math.round(20 + countSyllables(song && song.lyrics) * SEC_PER_SYLLABLE)));
 
   return isMinimax ? Math.min(180, base + 10) : base;
 }

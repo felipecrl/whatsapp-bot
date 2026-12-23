@@ -141,13 +141,16 @@ test('a IA fora do ar: lança o erro, sem insistir em todas as tentativas', asyn
   assert.ok(calls.length <= 3, String(calls.length));
 });
 
-test('a duração dá tempo de cantar todos os versos', () => {
+test('a duração segue as sílabas: nem engole versos, nem sobra instrumental', () => {
   const { resolveSongDuration } = require('../src/media/musica');
-  const lyrics = (n) => `[Verse]\n${Array(n).fill('um verso').join('\n')}`;
-  assert.strictEqual(resolveSongDuration({ bpm: 98, lyrics: lyrics(20) }), 118, 'com 91 s, sumiam versos');
-  assert.ok(resolveSongDuration({ bpm: 98, lyrics: lyrics(16) }) < 118);
-  assert.ok(resolveSongDuration({ bpm: 60, lyrics: lyrics(40) }) <= 150);
-  assert.strictEqual(resolveSongDuration({ bpm: 120, lyrics: lyrics(5), durationSec: 22 }), 22, 'o jingle tem a dele');
+  const lyrics = (line, n) => `[Verse]\n${Array(n).fill(line).join('\n')}`;
+  const short = resolveSongDuration({ bpm: 98, lyrics: lyrics('Testa chegou no portão', 20) }); // 7 sílabas
+  const long = resolveSongDuration({ bpm: 98, lyrics: lyrics('Testa chegou no portão da vizinha', 20) }); // 11 sílabas
+  assert.ok(short >= 80 && short <= 100, `${short}`);
+  assert.ok(long >= short + 25, `${long}`);
+  assert.strictEqual(resolveSongDuration({ lyrics: `${lyrics('Testa chegou no portão', 20)}\n\n[Outro]` }), short, 'a marcação não conta');
+  assert.ok(resolveSongDuration({ lyrics: lyrics('Testa chegou no portão da vizinha', 60) }) <= 150);
+  assert.strictEqual(resolveSongDuration({ bpm: 120, lyrics: lyrics('um verso', 5), durationSec: 22 }), 22, 'o jingle tem a dele');
 });
 
 test('a letra nova sabe as parecidas que o mesmo grupo já ouviu', () => {
