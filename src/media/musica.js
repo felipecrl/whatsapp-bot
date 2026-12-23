@@ -1178,6 +1178,7 @@ module.exports = {
   parseStyleAndTheme,
   inferStyle,
   randomStyle,
+  parseLooseJson,
   parseMusicaAI,
   findLyricIssues,
   generateSongAudio,
